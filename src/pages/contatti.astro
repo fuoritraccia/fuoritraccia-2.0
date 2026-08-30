@@ -1,0 +1,27 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+<BaseLayout title="Contatti" description="Scrivici per segnalazioni, collaborazioni o proposte.">
+  <section class="max-w-lg mx-auto px-6 py-16">
+    <p class="font-mono text-[11px] text-accent uppercase tracking-widest mb-3">Contatti</p>
+    <h1 class="text-3xl sm:text-4xl font-extrabold mb-6">Scrivici</h1>
+
+    <p class="text-zinc-400 mb-8 leading-relaxed">
+      Per segnalazioni su album non trovati o verificati male, proposte di collaborazione, richieste sulla privacy
+      o qualsiasi altra domanda: siamo qui.
+    </p>
+
+    <a
+      href="mailto:fuoritraccia.music@gmail.com"
+      class="inline-flex items-center gap-3 glass rounded-2xl px-6 py-4 hover:border-accent/30 transition group"
+    >
+      <span class="w-10 h-10 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center text-accent shrink-0">
+        <i class="fa-solid fa-envelope"></i>
+      </span>
+      <span>
+        <span class="block text-xs text-zinc-500">Scrivici a</span>
+        <span class="block font-semibold text-zinc-100 group-hover:text-accent transition">fuoritraccia.music@gmail.com</span>
+      </span>
+    </a>
+  </section>
+</BaseLayout>

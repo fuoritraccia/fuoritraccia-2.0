@@ -1,0 +1,50 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+<BaseLayout title="Privacy" description="Come FUORITRACCIA tratta i tuoi dati.">
+  <section class="max-w-2xl mx-auto px-6 py-16">
+    <p class="font-mono text-[11px] text-accent uppercase tracking-widest mb-3">Privacy</p>
+    <h1 class="text-3xl sm:text-4xl font-extrabold mb-8">Come trattiamo i tuoi dati</h1>
+
+    <div class="text-zinc-300 leading-relaxed space-y-6 text-sm">
+      <div>
+        <h2 class="text-zinc-100 font-semibold mb-2">La tua libreria</h2>
+        <p>
+          Gli album che salvi nella tua libreria personale restano esclusivamente sul tuo dispositivo, nella memoria
+          locale del browser (localStorage). Non li inviamo a nessun server, non li vediamo e non li conserviamo:
+          se cancelli i dati del browser o cambi dispositivo, la tua libreria non ti segue.
+        </p>
+      </div>
+
+      <div>
+        <h2 class="text-zinc-100 font-semibold mb-2">Le tue ricerche</h2>
+        <p>
+          Quando cerchi un mood o un'atmosfera, il testo viene inviato al servizio che genera i consigli musicali
+          e, per la verifica, alla piattaforma pubblica Discogs. Questi dati servono solo a produrre la risposta:
+          non costruiamo un profilo su di te e non conserviamo uno storico delle tue ricerche sui nostri sistemi.
+        </p>
+      </div>
+
+      <div>
+        <h2 class="text-zinc-100 font-semibold mb-2">Cookie e tracciamento</h2>
+        <p>
+          FUORITRACCIA non utilizza cookie di profilazione né strumenti di tracciamento pubblicitario.
+        </p>
+      </div>
+
+      <div>
+        <h2 class="text-zinc-100 font-semibold mb-2">Contatti</h2>
+        <p>
+          Per qualsiasi domanda sul trattamento dei tuoi dati, scrivici a
+          <a href="mailto:fuoritraccia.music@gmail.com" class="text-accent underline">fuoritraccia.music@gmail.com</a>.
+        </p>
+      </div>
+
+      <p class="text-zinc-600 text-xs pt-4 border-t border-white/5">
+        Questa pagina descrive in modo semplice e trasparente come funziona il sito. Non sostituisce una consulenza
+        legale: se hai bisogno di un'informativa privacy conforme al GDPR nella forma dovuta, fatti assistere da un
+        professionista prima della pubblicazione definitiva.
+      </p>
+    </div>
+  </section>
+</BaseLayout>

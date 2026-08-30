@@ -1,0 +1,30 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { getCollection, render } from "astro:content";
+
+export async function getStaticPaths() {
+  const items = await getCollection("archivio");
+  return items.map((item) => ({ params: { slug: item.slug }, props: { item } }));
+}
+
+const { item } = Astro.props;
+const { artist, title, genre, year, description } = item.data;
+const { Content } = await render(item);
+---
+<BaseLayout title={`${title} — ${artist}`} description={description}>
+  <article class="max-w-2xl mx-auto px-6 py-16">
+    <div class="flex items-center gap-2 mb-3">
+      <span class="font-mono text-[10px] text-accent bg-accent/10 border border-accent/20 px-2 py-1 rounded">{genre}</span>
+      <span class="font-mono text-xs text-zinc-500">{year}</span>
+    </div>
+    <h1 class="text-3xl sm:text-4xl font-extrabold mb-1">{title}</h1>
+    <p class="text-lg text-accent font-semibold mb-8">{artist}</p>
+    <p class="text-zinc-300 italic border-l-2 border-accent/40 pl-4 mb-8">{description}</p>
+    <div class="prose prose-invert prose-zinc max-w-none text-zinc-300 leading-relaxed">
+      <Content />
+    </div>
+    <a href={`/scopri?mood=${encodeURIComponent(`Album simili a "${title}" di ${artist}`)}`} class="inline-block mt-10 bg-accent hover:bg-accent-hover text-ink font-semibold text-sm px-6 py-3 rounded-xl transition">
+      Trova album simili
+    </a>
+  </article>
+</BaseLayout>

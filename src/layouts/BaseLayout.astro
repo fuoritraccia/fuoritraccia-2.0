@@ -1,0 +1,67 @@
+---
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const {
+  title,
+  description = "Scopri album ed EP completi guidati dall'intelligenza artificiale. Trova la musica giusta per ogni tua atmosfera.",
+} = Astro.props;
+---
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{title} | FUORITRACCIA</title>
+  <meta name="description" content={description} />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content={`${title} | FUORITRACCIA`} />
+  <meta property="og:description" content={description} />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-title" content="FUORITRACCIA" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+
+  <script is:inline>
+    (function () {
+      try {
+        var raw = localStorage.getItem("fuoritraccia_settings");
+        var s = raw ? JSON.parse(raw) : {};
+        var accents = {
+          orange: ["#f97316", "249 115 22", "#ea580c"],
+          blue: ["#3b82f6", "59 130 246", "#2563eb"],
+          emerald: ["#10b981", "16 185 129", "#059669"],
+        };
+        var a = accents[s.accent] || accents.orange;
+        var root = document.documentElement;
+        root.style.setProperty("--accent-color", a[0]);
+        root.style.setProperty("--accent-color-rgb", a[1]);
+        root.style.setProperty("--accent-hover", a[2]);
+        if (s.theme === "light") root.classList.add("light");
+      } catch (e) {}
+    })();
+  </script>
+
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+</head>
+<body class="text-zinc-100 min-h-screen flex flex-col overflow-x-hidden">
+  <div class="aurora-layer" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="grain-layer" aria-hidden="true"></div>
+
+  <Header />
+  <main class="flex-1 w-full">
+    <slot />
+  </main>
+  <Footer />
+</body>
+</html>

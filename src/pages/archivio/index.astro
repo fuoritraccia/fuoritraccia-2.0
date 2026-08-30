@@ -1,0 +1,30 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { getCollection } from "astro:content";
+
+const items = (await getCollection("archivio")).sort(
+  (a, b) => b.data.featuredAt.valueOf() - a.data.featuredAt.valueOf()
+);
+---
+<BaseLayout title="Archivio" description="Album selezionati ed editoriali da FUORITRACCIA.">
+  <section class="max-w-4xl mx-auto px-6 py-16">
+    <h1 class="text-3xl sm:text-4xl font-extrabold mb-2">Archivio</h1>
+    <p class="text-zinc-400 mb-10">Una selezione editoriale di album, oltre alla ricerca IA in tempo reale.</p>
+
+    {items.length === 0 ? (
+      <p class="text-zinc-500">Nessun album in archivio ancora.</p>
+    ) : (
+      <div class="grid sm:grid-cols-2 gap-4">
+        {items.map((item) => (
+          <a href={`/archivio/${item.slug}`} class="glass glass-lift rounded-2xl p-5 block">
+            <span class="font-mono text-[10px] text-accent bg-accent/10 border border-accent/20 px-2 py-1 rounded">
+              {item.data.genre}
+            </span>
+            <h2 class="text-lg font-bold mt-2">{item.data.title}</h2>
+            <p class="text-sm text-accent">{item.data.artist}</p>
+          </a>
+        ))}
+      </div>
+    )}
+  </section>
+</BaseLayout>

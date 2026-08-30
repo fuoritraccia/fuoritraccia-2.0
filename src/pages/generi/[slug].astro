@@ -1,0 +1,40 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { getCollection, render } from "astro:content";
+
+export async function getStaticPaths() {
+  const generi = await getCollection("generi");
+  return generi.map((g) => ({ params: { slug: g.slug }, props: { entry: g } }));
+}
+
+const { entry } = Astro.props;
+const { name, tagline, moodPrompt, highlights } = entry.data;
+const { Content } = await render(entry);
+const scopriUrl = `/scopri?mood=${encodeURIComponent(moodPrompt)}`;
+---
+<BaseLayout title={name} description={tagline}>
+  <section class="max-w-3xl mx-auto px-6 py-16">
+    <p class="font-mono text-[11px] text-accent uppercase tracking-widest mb-3">Genere</p>
+    <h1 class="text-4xl font-extrabold mb-3">{name}</h1>
+    <p class="text-zinc-400 text-lg mb-8">{tagline}</p>
+
+    <a href={scopriUrl} class="inline-block bg-accent hover:bg-accent-hover text-ink font-semibold text-sm px-6 py-3 rounded-xl transition mb-12">
+      Cerca album {name} ora
+    </a>
+
+    <div class="prose prose-invert prose-zinc max-w-none mb-12 text-zinc-300 leading-relaxed">
+      <Content />
+    </div>
+
+    <h2 class="text-sm font-semibold uppercase tracking-widest text-zinc-500 mb-4">Punti di partenza</h2>
+    <div class="grid sm:grid-cols-3 gap-4">
+      {highlights.map((h) => (
+        <div class="glass rounded-xl p-4">
+          <p class="font-mono text-[10px] text-zinc-500">{h.year}</p>
+          <p class="font-bold mt-1">{h.title}</p>
+          <p class="text-sm text-accent">{h.artist}</p>
+        </div>
+      ))}
+    </div>
+  </section>
+</BaseLayout>
