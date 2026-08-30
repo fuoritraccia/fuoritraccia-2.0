@@ -13,6 +13,46 @@ netlify dev
 - `GEMINI_API_KEY` (obbligatoria)
 - `DISCOGS_TOKEN` (opzionale, attiva la doppia verifica)
 - `GEMINI_MODEL` (opzionale — forza un modello specifico in cima alla catena di fallback, vedi sotto)
+- `PUBLIC_SUPABASE_URL` (opzionale — login) — URL del progetto Supabase
+- `PUBLIC_SUPABASE_ANON_KEY` (opzionale — login) — anon/public key del progetto Supabase
+
+Le due `PUBLIC_*` sono lette anche dal client (prefisso `PUBLIC_` di Astro): la anon
+key è pubblica per design, protetta lato Supabase da RLS. Vanno impostate **sia** in
+locale (`.env`) **sia** su Netlify. Finché sono vuote, il login è disattivato e il
+sito funziona come prima (nessuna barriera sul salvataggio).
+
+## Login opzionale (Supabase Auth — Google)
+
+Il tool di scoperta `/scopri` resta libero per chiunque. Il login viene chiesto
+**solo** quando un utente non autenticato prova a salvare un album nei preferiti:
+compare un modale, e dopo l'accesso l'azione si completa da sola (l'intento è
+serializzato in `localStorage` prima del redirect OAuth e ripreso da `AuthBridge`).
+
+### Setup del progetto Supabase
+1. Crea un progetto su [supabase.com](https://supabase.com) (free tier sufficiente).
+2. **Auth → Providers → Google**: abilita. Client ID/secret vengono dalla
+   [Google Cloud Console](https://console.cloud.google.com/) → *APIs & Services →
+   Credentials → OAuth client ID* (tipo *Web application*). Come *Authorized redirect
+   URI* incolla quello mostrato da Supabase: `https://<ref>.supabase.co/auth/v1/callback`.
+3. **Auth → URL Configuration**:
+   - *Site URL*: dominio di produzione (o `http://localhost:8888` in dev).
+   - *Redirect URLs*: aggiungi `http://localhost:8888/**`, `http://localhost:4321/**`
+     e `https://<dominio-produzione>/**`. Devono coprire ogni pagina da cui si può
+     premere "Salva" (il redirect torna sull'URL esatto di partenza).
+4. **Project Settings → API**: copia *Project URL* e *anon public key* nelle env var.
+5. Apple è previsto in uno step successivo (richiede Apple Developer a pagamento).
+
+### File coinvolti
+- `src/lib/supabase.js` — client singleton (null se non configurato)
+- `src/lib/auth.js` — store di auth vanilla + `requireAuth` + azione in sospeso
+- `src/hooks/useAuth.js` — hook `useAuth()` per le isole
+- `src/components/islands/AuthModal.jsx` — modale di login
+- `src/components/islands/AuthBridge.jsx` — montato in `BaseLayout`, apre il modale
+  e riesegue l'azione dopo il login (toast di conferma)
+- `src/components/islands/AuthButton.jsx` — stato utente nell'header
+
+I "Preferiti" restano su `localStorage` (`src/lib/library.js`): nessuna migrazione
+dati in questo step.
 
 ## Struttura completa del sito
 
@@ -63,7 +103,9 @@ Nota per il futuro: Google ha segnato come deprecato (ma ancora funzionante) il 
 ## Rimasto da fare
 - Riempire i contenuti reali (generi aggiuntivi, articoli blog, voci archivio, testi legali, "Chi siamo")
 - Favicon reali in `/public` (oggi solo referenziate in BaseLayout)
-- Accesso Google per la libreria e per le impostazioni (struttura dati già pronta per la migrazione, vedi `src/lib/library.js` e `src/lib/settings.js`)
+- Login: ✅ Google (Supabase Auth) — vedi sezione sopra. Ancora da fare: provider Apple,
+  migrazione dei preferiti da `localStorage` a Supabase, libreria "Collezione" separata
+- Sincronizzare anche le impostazioni (`src/lib/settings.js`) con l'account
 - Sostituire `site: "https://fuoritraccia.com"` in `astro.config.mjs` con il dominio reale quando lo hai
 - Micro-animazioni/transizioni diffuse (hover, cambi pagina, scroll) — seconda metà del redesign estetico richiesto
 - i18n vero per EN/ES (oggi solo la struttura del selettore lingua esiste)

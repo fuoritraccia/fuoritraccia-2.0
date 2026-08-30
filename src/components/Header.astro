@@ -1,5 +1,6 @@
 ---
 import SettingsMenu from "./islands/SettingsMenu.jsx";
+import AuthButton from "./islands/AuthButton.jsx";
 
 const links = [
   { href: "/libreria", label: "Libreria" },
@@ -26,6 +27,7 @@ const links = [
   </nav>
 
   <div class="flex items-center gap-2">
+    <AuthButton client:load />
     <SettingsMenu client:load />
     <a href="/scopri" class="bg-accent hover:bg-accent-hover text-ink font-semibold text-sm px-4 py-2.5 rounded-xl transition">
       Inizia

@@ -1,8 +1,25 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { saveAlbum, removeAlbum, isSaved } from "../../lib/library";
+import { requireAuth } from "../../lib/auth";
 
 export default function AlbumCard({ album, onFindSimilar, onOpenChat, compact = false }) {
   const [saved, setSaved] = useState(() => isSaved(album.artist, album.title));
+
+  // Sincronizza lo stato se il salvataggio avviene altrove (es. ripresa
+  // automatica dopo il login gestita da AuthBridge).
+  useEffect(() => {
+    function onFavoriteChanged(e) {
+      const d = e.detail || {};
+      if (
+        d.artist?.toLowerCase() === album.artist.toLowerCase() &&
+        d.title?.toLowerCase() === album.title.toLowerCase()
+      ) {
+        setSaved(Boolean(d.saved));
+      }
+    }
+    window.addEventListener("ft:favorite-changed", onFavoriteChanged);
+    return () => window.removeEventListener("ft:favorite-changed", onFavoriteChanged);
+  }, [album.artist, album.title]);
   const queryEnc = encodeURIComponent(`${album.artist} ${album.title}`);
 
   const platforms = [
@@ -18,10 +35,24 @@ export default function AlbumCard({ album, onFindSimilar, onOpenChat, compact = 
     if (saved) {
       removeAlbum(album.artist, album.title);
       setSaved(false);
-    } else {
-      saveAlbum(album);
-      setSaved(true);
+      return;
     }
+    // Se non loggato: AuthBridge apre il modale, memorizza l'intento e
+    // completa il salvataggio da solo dopo il login.
+    requireAuth({
+      type: "save-favorite",
+      payload: {
+        artist: album.artist,
+        title: album.title,
+        genre: album.genre || "",
+        year: album.year || "",
+        description: album.description || "",
+      },
+      run: () => {
+        saveAlbum(album);
+        setSaved(true);
+      },
+    });
   }
 
   return (

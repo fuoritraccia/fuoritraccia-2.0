@@ -1,6 +1,7 @@
 ---
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
+import AuthBridge from "../components/islands/AuthBridge.jsx";
 import "../styles/global.css";
 
 interface Props {
@@ -63,5 +64,6 @@ const {
     <slot />
   </main>
   <Footer />
+  <AuthBridge client:idle />
 </body>
 </html>
