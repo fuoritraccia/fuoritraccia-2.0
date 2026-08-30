@@ -54,6 +54,41 @@ serializzato in `localStorage` prima del redirect OAuth e ripreso da `AuthBridge
 I "Preferiti" restano su `localStorage` (`src/lib/library.js`): nessuna migrazione
 dati in questo step.
 
+## Collezione (`/collezione`) — dischi fisici posseduti
+
+Sezione **distinta e non collegata** ai Preferiti. Archivio dei vinili/CD che
+l'utente possiede fisicamente, salvato su Supabase (tabella `collection_items`).
+
+- **Richiede login** per vedere e modificare. Nessuna vista pubblica: l'isola
+  mostra un muro di accesso e la **RLS** blocca qualsiasi lettura senza sessione.
+- Pagina con ricerca testuale + filtri per formato, artista e decennio.
+- **Import da Excel/CSV**: `src/components/islands/CollectionImport.jsx` — scelta
+  file `.xlsx`/`.csv`, parsing con SheetJS (caricato con `import()` dinamico, ~160 kB
+  gzip, fuori dal bundle principale), UI di mappatura colonne file → campi tabella
+  con auto-match sui nomi header e anteprima, poi inserimento in **batch da 500
+  righe** con barra di progresso. Gestisce 2000+ righe senza bloccare la UI.
+  Report finale: righe importate / scartate (dati obbligatori mancanti) / fallite,
+  con dettaglio riga per riga.
+
+### Attivare la tabella
+Esegui la migration **una volta** sul progetto Supabase:
+- Dashboard → *SQL Editor* → incolla `supabase/migrations/0001_collection_items.sql` → *Run*
+- oppure con la CLI: `supabase db push`
+
+### File coinvolti
+- `supabase/migrations/0001_collection_items.sql` — schema + indici + trigger + RLS
+- `src/lib/collection.js` — data layer, costanti (`FORMATS`/`CONDITIONS`/`DB_FIELDS`),
+  normalizzatori per l'import (`normalizeFormat`/`normalizeCondition`/`coerceYear`…),
+  `bulkInsert()` a batch
+- `src/components/islands/CollectionApp.jsx` — pagina (gate auth, lista, filtri)
+- `src/components/islands/CollectionItemForm.jsx` — modale aggiungi/modifica
+- `src/components/islands/CollectionImport.jsx` — wizard di import
+- `src/pages/collezione.astro`
+
+La condivisione della collezione tra più account non è implementata ma lo schema è
+predisposto (`user_id` + RLS): basterà una tabella `collection_shares` e una policy
+`select` aggiuntiva, senza toccare `collection_items`.
+
 ## Struttura completa del sito
 
 **Pagine con contenuto reale, pronte:**
@@ -103,8 +138,9 @@ Nota per il futuro: Google ha segnato come deprecato (ma ancora funzionante) il 
 ## Rimasto da fare
 - Riempire i contenuti reali (generi aggiuntivi, articoli blog, voci archivio, testi legali, "Chi siamo")
 - Favicon reali in `/public` (oggi solo referenziate in BaseLayout)
-- Login: ✅ Google (Supabase Auth) — vedi sezione sopra. Ancora da fare: provider Apple,
-  migrazione dei preferiti da `localStorage` a Supabase, libreria "Collezione" separata
+- Login: ✅ Google (Supabase Auth). Collezione: ✅ `/collezione` + import Excel/CSV.
+  Ancora da fare: provider Apple, migrazione dei preferiti da `localStorage` a Supabase,
+  condivisione della Collezione tra account
 - Sincronizzare anche le impostazioni (`src/lib/settings.js`) con l'account
 - Sostituire `site: "https://fuoritraccia.com"` in `astro.config.mjs` con il dominio reale quando lo hai
 - Micro-animazioni/transizioni diffuse (hover, cambi pagina, scroll) — seconda metà del redesign estetico richiesto

@@ -1,0 +1,244 @@
+import { supabase, isSupabaseConfigured } from "./supabase";
+import { getAuthState } from "./auth";
+
+export const TABLE = "collection_items";
+
+// Valori canonici (coincidono con i CHECK della migration 0001).
+export const FORMATS = [
+  "Vinile 33 giri",
+  "Vinile 45 giri",
+  "Vinile 78 giri",
+  "CD",
+  "Musicassetta",
+  "Altro",
+];
+
+export const CONDITIONS = [
+  { value: "M", label: "Mint (M)" },
+  { value: "NM", label: "Near Mint (NM)" },
+  { value: "VG+", label: "Very Good Plus (VG+)" },
+  { value: "VG", label: "Very Good (VG)" },
+  { value: "G+", label: "Good Plus (G+)" },
+  { value: "G", label: "Good (G)" },
+  { value: "F", label: "Fair (F)" },
+  { value: "P", label: "Poor (P)" },
+];
+
+/**
+ * Definizione dei campi scrivibili. Usata sia dal form manuale sia dalla
+ * UI di mappatura colonne dell'import.
+ * type: text | year | format | condition | boolean | date | url
+ */
+export const DB_FIELDS = [
+  { key: "title", label: "Titolo album", type: "text", required: true },
+  { key: "artist", label: "Artista", type: "text", required: true },
+  { key: "original_year", label: "Anno di uscita originale", type: "year" },
+  { key: "edition_year", label: "Anno edizione posseduta", type: "year" },
+  { key: "edition_desc", label: "Descrizione edizione", type: "text" },
+  { key: "format", label: "Formato", type: "format" },
+  { key: "label", label: "Etichetta discografica", type: "text" },
+  { key: "catalog_number", label: "Numero di catalogo", type: "text" },
+  { key: "country", label: "Paese di stampa", type: "text" },
+  { key: "media_condition", label: "Condizione disco", type: "condition" },
+  { key: "sleeve_condition", label: "Condizione copertina", type: "condition" },
+  { key: "is_sealed", label: "Nuovo / sigillato", type: "boolean" },
+  { key: "cover_url", label: "URL copertina", type: "url" },
+  { key: "notes", label: "Note", type: "text" },
+  { key: "added_at", label: "Data di aggiunta", type: "date" },
+];
+
+const REQUIRED_FIELDS = DB_FIELDS.filter((f) => f.required).map((f) => f.key);
+
+// --- Normalizzatori (usati dall'import per non far scartare righe dal CHECK) ---
+
+export function normalizeFormat(raw) {
+  if (raw == null) return null;
+  const s = String(raw).trim().toLowerCase();
+  if (!s) return null;
+  if (FORMATS.map((f) => f.toLowerCase()).includes(s)) {
+    return FORMATS.find((f) => f.toLowerCase() === s);
+  }
+  if (/\bcd\b|compact disc/.test(s)) return "CD";
+  if (/cassett|musicass|\bmc\b|\bk7\b|\btape\b/.test(s)) return "Musicassetta";
+  if (/78/.test(s)) return "Vinile 78 giri";
+  if (/45|7["']|7\s*in|\bsingle\b|\bep\b/.test(s)) return "Vinile 45 giri";
+  if (/33|lp\b|12["']|vinyl|vinile|album/.test(s)) return "Vinile 33 giri";
+  return "Altro";
+}
+
+export function normalizeCondition(raw) {
+  if (raw == null) return null;
+  const s = String(raw).trim().toLowerCase().replace(/\s+/g, " ");
+  if (!s) return null;
+  if (/near ?mint|^nm$|^m-$|m minus/.test(s)) return "NM";
+  if (/mint|^m$/.test(s)) return "M";
+  if (/very good ?(\+|plus)|vg ?(\+|plus)|^vg\+?$|^vgp$/.test(s)) return "VG+";
+  if (/very good|^vg$/.test(s)) return "VG";
+  if (/good ?(\+|plus)|g ?(\+|plus)|^gp$/.test(s)) return "G+";
+  if (/good|^g$/.test(s)) return "G";
+  if (/fair|^f$/.test(s)) return "F";
+  if (/poor|^p$/.test(s)) return "P";
+  return null;
+}
+
+export function coerceYear(raw) {
+  if (raw == null || raw === "") return null;
+  const m = String(raw).match(/\d{4}/);
+  if (!m) {
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) && n >= 1860 && n <= 2100 ? n : null;
+  }
+  const n = parseInt(m[0], 10);
+  return n >= 1860 && n <= 2100 ? n : null;
+}
+
+export function coerceBool(raw) {
+  if (raw == null) return false;
+  if (typeof raw === "boolean") return raw;
+  return /^(true|1|s[iì]|yes|y|x|sealed|sigillat|nuovo|new)/i.test(String(raw).trim());
+}
+
+export function coerceDate(raw) {
+  if (raw == null || raw === "") return null;
+  if (raw instanceof Date && !isNaN(raw)) return raw.toISOString();
+  const d = new Date(raw);
+  return isNaN(d) ? null : d.toISOString();
+}
+
+const CLEAN = (v) => {
+  if (v == null) return null;
+  const s = String(v).trim();
+  return s === "" ? null : s;
+};
+
+/**
+ * Costruisce una riga pronta per il DB a partire da un oggetto grezzo del
+ * file e da una mappatura { dbFieldKey: fileColumnName }.
+ * Restituisce { row, errors: string[] }.
+ */
+export function buildRow(rawObj, mapping) {
+  const row = {};
+  for (const field of DB_FIELDS) {
+    const col = mapping[field.key];
+    if (!col) continue;
+    const raw = rawObj[col];
+    switch (field.type) {
+      case "year":
+        row[field.key] = coerceYear(raw);
+        break;
+      case "format":
+        row[field.key] = normalizeFormat(raw);
+        break;
+      case "condition":
+        row[field.key] = normalizeCondition(raw);
+        break;
+      case "boolean":
+        row[field.key] = coerceBool(raw);
+        break;
+      case "date":
+        row[field.key] = coerceDate(raw);
+        break;
+      default:
+        row[field.key] = CLEAN(raw);
+    }
+  }
+  const errors = [];
+  for (const key of REQUIRED_FIELDS) {
+    if (!row[key]) errors.push(`campo obbligatorio mancante: ${key}`);
+  }
+  return { row, errors };
+}
+
+// --- Accesso dati ---
+
+function requireClient() {
+  if (!isSupabaseConfigured) throw new Error("Supabase non configurato");
+  return supabase;
+}
+
+function currentUserId() {
+  const id = getAuthState().user?.id;
+  if (!id) throw new Error("Devi accedere per gestire la collezione");
+  return id;
+}
+
+export async function listItems() {
+  const { data, error } = await requireClient()
+    .from(TABLE)
+    .select("*")
+    .order("added_at", { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function createItem(values) {
+  const { data, error } = await requireClient()
+    .from(TABLE)
+    .insert({ ...values, user_id: currentUserId() })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateItem(id, patch) {
+  const { data, error } = await requireClient()
+    .from(TABLE)
+    .update(patch)
+    .eq("id", id)
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteItem(id) {
+  const { error } = await requireClient().from(TABLE).delete().eq("id", id);
+  if (error) throw error;
+}
+
+/**
+ * Inserimento in blocco a batch, non blocca la UI.
+ * @param {object[]} rows righe già validate/normalizzate (senza user_id)
+ * @param {{ batchSize?: number, onProgress?: (done:number,total:number)=>void }} opts
+ * @returns {Promise<{ inserted: number, failed: { index: number, message: string }[] }>}
+ */
+export async function bulkInsert(rows, { batchSize = 500, onProgress } = {}) {
+  const client = requireClient();
+  const userId = currentUserId();
+  const total = rows.length;
+  let inserted = 0;
+  const failed = [];
+
+  for (let start = 0; start < total; start += batchSize) {
+    const slice = rows.slice(start, start + batchSize);
+    const payload = slice.map((r) => ({ ...r, user_id: userId }));
+    const { error, count } = await client
+      .from(TABLE)
+      .insert(payload, { count: "exact" });
+
+    if (error) {
+      // il batch intero non è passato: prova riga per riga per isolare i problemi
+      for (let i = 0; i < slice.length; i++) {
+        const one = { ...slice[i], user_id: userId };
+        const res = await client.from(TABLE).insert(one);
+        if (res.error) {
+          failed.push({ index: start + i, message: res.error.message });
+        } else {
+          inserted++;
+        }
+        if (onProgress) onProgress(Math.min(start + i + 1, total), total);
+      }
+    } else {
+      inserted += count ?? slice.length;
+    }
+    if (onProgress) onProgress(Math.min(start + slice.length, total), total);
+  }
+
+  return { inserted, failed };
+}
+
+export function decadeOf(year) {
+  const y = coerceYear(year);
+  return y ? `${Math.floor(y / 10) * 10}s` : null;
+}

@@ -2,8 +2,9 @@ import { createClient } from "@supabase/supabase-js";
 
 // Le chiavi sono pubbliche per design (la anon key è protetta lato Supabase da RLS),
 // quindi possono essere inlinate nel bundle client con il prefisso PUBLIC_ di Astro.
-const url = import.meta.env.PUBLIC_SUPABASE_URL;
-const anonKey = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
+const env = import.meta.env || {};
+const url = env.PUBLIC_SUPABASE_URL;
+const anonKey = env.PUBLIC_SUPABASE_ANON_KEY;
 
 /**
  * true solo se entrambe le env var sono presenti. Quando è false il sito
