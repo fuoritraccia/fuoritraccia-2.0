@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@astrojs/react": "^3.6.0",
-    "@astrojs/sitemap": "^3.2.0",
+    "@astrojs/sitemap": "3.4.2",
     "@astrojs/tailwind": "^5.1.0",
     "@google/genai": "^0.15.0",
     "@supabase/supabase-js": "^2.112.4",
