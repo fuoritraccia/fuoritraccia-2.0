@@ -104,6 +104,14 @@ header, main, footer { position: relative; z-index: 2; }
   .card-accordion { transition: none; }
 }
 
+/* FT-RISE — comparsa morbida di sottofiltri e risultati in /scopri, anche
+   quando si torna indietro nella cronologia. */
+@keyframes ft-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.ft-rise { animation: ft-rise .4s var(--ease-out) both; }
+
 .chat-bubble-user { background: var(--accent-color); color: white; border-radius: 16px 16px 0px 16px; align-self: flex-end; }
 .chat-bubble-ai { background: rgba(255,255,255,0.05); color: #e4e4e7; border-radius: 16px 16px 16px 0px; align-self: flex-start; border: 1px solid rgba(255,255,255,0.1); }
 
