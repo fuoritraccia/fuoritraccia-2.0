@@ -19,7 +19,11 @@ export default function AlbumChat({ album, onClose }) {
           </button>
         </div>
 
-        <AlbumChatThread album={album} variant="modal" />
+        <AlbumChatThread
+          album={album}
+          variant="modal"
+          greeting={`Ciao! Dimmi pure, di cosa vorresti parlare riguardo a "${album.title}" di ${album.artist}?`}
+        />
       </div>
     </div>
   );

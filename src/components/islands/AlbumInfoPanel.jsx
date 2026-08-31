@@ -31,9 +31,8 @@ export default function AlbumInfoPanel({ album, open }) {
     setLoading(true);
     setError("");
     const ctx = [album.genre, album.year].filter(Boolean).join(", ");
-    const prompt = `Sei l'assistente musicale di FUORITRACCIA. Scrivi una descrizione approfondita e argomentata dell'album "${album.title}" di ${album.artist}${ctx ? ` (${ctx})` : ""}.
-Copri in modo discorsivo: il contesto in cui nasce, lo stile e il sound che lo caratterizzano, e perché vale la pena ascoltarlo oggi.
-Tono appassionato ma diretto e concreto, in italiano. Niente elenchi puntati, niente formattazione markdown (nessun asterisco o underscore). Massimo 2 paragrafi brevi (120-150 parole in totale).`;
+    const prompt = `Sei l'assistente musicale di FUORITRACCIA. In 2-3 frasi (massimo ~55 parole), spiega cosa rende speciale l'album "${album.title}" di ${album.artist}${ctx ? ` (${ctx})` : ""}: il suo carattere e il suo sound, e perché vale la pena ascoltarlo.
+Tono appassionato ma diretto, in italiano. Niente elenchi, niente formattazione markdown (nessun asterisco o underscore).`;
 
     try {
       const res = await fetch("/.netlify/functions/gemini", {
@@ -99,12 +98,9 @@ Tono appassionato ma diretto e concreto, in italiano. Niente elenchi puntati, ni
       {(text || (error && !loading)) && (
         <div className="mt-4 pt-4 border-t border-zinc-800/40">
           <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-zinc-500 mb-3">
-            <i className="fa-solid fa-comment-dots mr-1.5"></i> Chiedi all'IA di FUORITRACCIA
+            <i className="fa-solid fa-comment-dots mr-1.5"></i> Chiedi a FUORITRACCIA
           </p>
-          <AlbumChatThread
-            album={album}
-            greeting={`Sono qui per "${album.title}" di ${album.artist}. Chiedimi quello che vuoi su questo disco.`}
-          />
+          <AlbumChatThread album={album} />
         </div>
       )}
     </div>

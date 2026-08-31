@@ -5,13 +5,15 @@ const GEMINI_MODEL = "gemini-3.5-flash-lite";
 const VARIANTS = {
   inline: {
     root: "flex flex-col gap-3",
-    scroll: "overflow-y-auto flex flex-col gap-2.5 max-h-60 pr-1",
+    scroll: "overflow-y-auto flex flex-col gap-2.5 max-h-60 pr-1 empty:hidden",
     inputWrap: "flex items-center gap-2",
+    placeholder: "Chiedi qualcosa su questo disco…",
   },
   modal: {
     root: "flex-1 min-h-0 flex flex-col",
     scroll: "flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 p-4",
     inputWrap: "flex items-center gap-2 p-3 border-t border-white/10",
+    placeholder: "Scrivi un messaggio...",
   },
 };
 
@@ -22,14 +24,11 @@ const VARIANTS = {
  */
 export default function AlbumChatThread({ album, greeting, variant = "inline" }) {
   const v = VARIANTS[variant] || VARIANTS.inline;
-  const [messages, setMessages] = useState([
-    {
-      sender: "ai",
-      text:
-        greeting ||
-        `Ciao! Dimmi pure, di cosa vorresti parlare riguardo a "${album.title}" di ${album.artist}?`,
-    },
-  ]);
+  // Nessun messaggio automatico: la chat parte vuota, a meno che chi la usa
+  // non passi esplicitamente un messaggio di benvenuto (es. la modale).
+  const [messages, setMessages] = useState(
+    greeting ? [{ sender: "ai", text: greeting }] : []
+  );
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const scrollRef = useRef(null);
@@ -96,7 +95,7 @@ Rispondi in modo conciso e utile (massimo 2-3 frasi).`;
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-          placeholder="Scrivi un messaggio..."
+          placeholder={v.placeholder}
           className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent"
         />
         <button
