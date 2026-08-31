@@ -1,9 +1,17 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import AlbumCard from "./AlbumCard";
-import { pickSessionMoods } from "../../data/moods";
 import { pickMonoliti } from "../../data/monoliti";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+const ATMOSPHERES = [
+  { emoji: "⚡", label: "Carica", prompt: "Musica ad alto ritmo, adrenalinica ed energizzante. Rock, Metal, Punk, Hip-Hop tirato, Elettronica spinta o Pop ritmato." },
+  { emoji: "🛋️", label: "Rilassante", prompt: "Musica morbida, avvolgente, acustica o soffusa. Neo-Soul, Jazz serale, Folk acustico, Lo-Fi, R&B o Slow Pop." },
+  { emoji: "🎧", label: "Concentrata", prompt: "Musica strumentale, ipnotica o priva di parti vocali invasive. Ambient, Post-Rock, Classica contemporanea, Minimal Techno o Lo-Fi Beats." },
+  { emoji: "🍹", label: "Allegra", prompt: "Groove travolgenti, ritmi ballabili e sonorità solari. House, Funk, Nu-Disco, Pop radiofonico, Reggaeton o Latin Groove." },
+  { emoji: "🌌", label: "Introspettiva", prompt: "Musica espansiva e immersiva, viaggi sonori mentali, atmosfere psichedeliche o progressive, testi filosofici o onirici. Prog rock, psichedelia, space rock, art rock — pensa a un ascolto ad occhi chiusi, non a una canzone di sottofondo." },
+  { emoji: "🎲", label: "Stupiscimi", prompt: "Sorprendimi con un genere o un'epoca inaspettata, lontana dal mainstream. Qualcosa di eclettico, imprevedibile, fuori dagli schemi soliti — un disco che difficilmente avrei scoperto da solo." },
+];
 
 const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel formato:
 {"albums":[{"artist":"...","title":"...","genre":"...","year":"....","description":"una frase evocativa"}],"subfilters":["...","..."]}
@@ -53,10 +61,14 @@ export default function SearchApp() {
   const [activeLabel, setActiveLabel] = useState("");
   const [expandedKey, setExpandedKey] = useState(null);
   const [viewNonce, setViewNonce] = useState(0);
-  const [moods, setMoods] = useState([]); // popolati lato client per non rompere l'hydration
+  const [listening, setListening] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
 
   const promptRef = useRef("");
   const reqIdRef = useRef(0);
+  const recognitionRef = useRef(null);
+  const scrollAnchorRef = useRef(null);
+  const scrollPendingRef = useRef(false);
 
   const hasResults = Array.isArray(results) && results.length > 0;
   const searchActive = hasResults || loading || error;
@@ -93,6 +105,7 @@ export default function SearchApp() {
     setExpandedKey(null);
     setViewNonce((n) => n + 1);
     setLoading(false);
+    if (histMode !== "replace") scrollPendingRef.current = true;
     const entry = { ftSearch: { promptText, label, albums, subfilters: subs, ...extra } };
     if (histMode === "replace") window.history.replaceState(entry, "", url);
     else window.history.pushState(entry, "", url);
@@ -170,17 +183,64 @@ export default function SearchApp() {
     else showMonoliti();
   }
 
-  function onTextareaKey(e) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      submitFree();
+  // --- Inserimento vocale (Web Speech API) ---
+  useEffect(() => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    setVoiceSupported(true);
+    const rec = new SR();
+    rec.lang = "it-IT";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (e) => {
+      let txt = "";
+      for (let i = 0; i < e.results.length; i++) txt += e.results[i][0].transcript;
+      setQuery(txt);
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    recognitionRef.current = rec;
+    return () => {
+      try {
+        rec.abort();
+      } catch {
+        /* noop */
+      }
+    };
+  }, []);
+
+  function toggleVoice() {
+    const rec = recognitionRef.current;
+    if (!rec) return;
+    if (listening) {
+      rec.stop();
+      setListening(false);
+      return;
+    }
+    try {
+      setQuery("");
+      rec.start();
+      setListening(true);
+    } catch {
+      /* start() lanciato mentre già attivo: ignora */
     }
   }
 
-  // Mood a rotazione (solo lato client)
+  // Scorri automaticamente ai risultati (sottofiltri in cima) dopo una
+  // ricerca/monoliti avviati dall'utente — non sul tasto indietro.
   useEffect(() => {
-    setMoods(pickSessionMoods(6));
-  }, []);
+    if (!scrollPendingRef.current) return;
+    scrollPendingRef.current = false;
+    const el = scrollAnchorRef.current;
+    if (!el) return;
+    // doppio rAF: aspetta che il nuovo layout (sottofiltri + risultati) sia
+    // completo prima di calcolare la posizione di scroll
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        el.scrollIntoView({ behavior: "smooth", block: "start" })
+      )
+    );
+  }, [viewNonce]);
 
   // Avvio: ripristina da history.state, oppure ?mood= / ?r=
   useEffect(() => {
@@ -234,62 +294,69 @@ export default function SearchApp() {
       {/* CAMPO LIBERO — elemento principale */}
       <div className="w-full max-w-2xl mx-auto">
         {!searchActive && (
-          <div className="text-center mb-5 ft-rise">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Cosa ti va di ascoltare?
-            </h1>
-            <p className="text-sm text-zinc-400 mt-2">
-              Una frase, un'immagine, uno stato d'animo. Al resto pensa l'IA.
-            </p>
-          </div>
+          <h1 className="text-center text-2xl sm:text-3xl font-extrabold tracking-tight mb-5">
+            Cosa ti va di ascoltare?
+          </h1>
         )}
 
         <div className="relative">
-          <textarea
-            rows={2}
+          <i className="fa-solid fa-magnifying-glass absolute left-6 top-1/2 -translate-y-1/2 text-zinc-400 z-10"></i>
+          <input
+            type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={onTextareaKey}
+            onKeyDown={(e) => e.key === "Enter" && submitFree()}
             placeholder="Racconta cosa vuoi ascoltare, o come ti senti…"
-            className="glass w-full rounded-2xl py-4 pl-5 pr-14 resize-none placeholder-zinc-500 focus:outline-none focus:border-accent focus:bg-white/10 transition shadow-lg text-base sm:text-lg leading-relaxed"
+            className={`glass w-full rounded-full py-5 pl-14 ${
+              voiceSupported ? "pr-24" : "pr-16"
+            } placeholder-zinc-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/20 transition shadow-lg text-lg`}
           />
+
+          {voiceSupported && (
+            <button
+              onClick={toggleVoice}
+              aria-label={listening ? "Interrompi dettatura" : "Dettatura vocale"}
+              className={`absolute right-[3.25rem] top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center transition ${
+                listening ? "text-accent bg-accent/10" : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              <i className={`fa-solid ${listening ? "fa-microphone-lines fa-fade" : "fa-microphone"}`}></i>
+            </button>
+          )}
+
           <button
             onClick={submitFree}
             disabled={loading}
             aria-label="Cerca"
-            className="absolute right-3 bottom-3 bg-accent hover:bg-accent-hover text-ink w-9 h-9 rounded-xl flex items-center justify-center transition disabled:opacity-50"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 bg-accent hover:bg-accent-hover text-ink w-9 h-9 rounded-full flex items-center justify-center transition disabled:opacity-50"
           >
-            <i className="fa-solid fa-arrow-up text-sm"></i>
+            <i className="fa-solid fa-arrow-right text-sm"></i>
           </button>
         </div>
-
-        {!searchActive && (
-          <p className="text-center text-xs text-zinc-600 mt-2.5">
-            Premi invio a vuoto per i dischi che tutti dovrebbero conoscere
-          </p>
-        )}
       </div>
 
-      {/* MOOD — posizione secondaria, si nascondono su mobile nella vista risultati */}
-      {moods.length > 0 && (
-        <div className={`ft-rise mt-10 sm:mt-12 ${searchActive ? "hidden sm:block" : "block"}`}>
-          <p className="text-center text-[11px] font-semibold text-zinc-600 uppercase tracking-widest mb-4">
-            …o parti da qui
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 max-w-3xl mx-auto">
-            {moods.map((m) => (
-              <button
-                key={m}
-                onClick={() => runSearch(m, { label: m })}
-                disabled={loading}
-                className="glass rounded-full px-4 py-2 text-sm text-zinc-300 transition hover:-translate-y-0.5 hover:border-accent/40 hover:text-accent disabled:opacity-50 disabled:hover:translate-y-0"
-              >
-                {m}
-              </button>
-            ))}
-          </div>
+      {/* ATMOSFERE — posizione secondaria; su mobile spariscono nei risultati */}
+      <div className={searchActive ? "hidden sm:block" : "block"}>
+        <p className="text-center text-sm text-zinc-500 mt-10 mb-6">
+          …o parti da qui: cerchi un'atmosfera?
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4 max-w-5xl mx-auto">
+          {ATMOSPHERES.map((a) => (
+            <button
+              key={a.label}
+              onClick={() => runSearch(a.prompt, { label: a.label })}
+              disabled={loading}
+              className="glass rounded-2xl p-6 flex flex-col items-center justify-center gap-3 hover:-translate-y-1 transition disabled:opacity-50 disabled:hover:translate-y-0"
+            >
+              <span className="text-4xl">{a.emoji}</span>
+              <span className="font-semibold text-lg">{a.label}</span>
+            </button>
+          ))}
         </div>
-      )}
+      </div>
+
+      {/* Ancora per lo scroll automatico ai risultati */}
+      <div ref={scrollAnchorRef} className="scroll-mt-4"></div>
 
       {/* SOTTOFILTRI */}
       {(hasResults || loading) && subfilters.length > 0 && (

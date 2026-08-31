@@ -93,9 +93,10 @@ predisposto (`user_id` + RLS): basterà una tabella `collection_shares` e una po
 
 **Pagine con contenuto reale, pronte:**
 - `/` — Home
-- `/scopri` — tool di scoperta. Campo di testo libero protagonista → pipeline IA (`gemini`).
-  - **Invio a vuoto** → i "monoliti": lista **curata** in `src/data/monoliti.js` (1 disco per genere, ruota per sessione), nessuna chiamata IA. I sottofiltri diventano i nomi dei generi.
-  - **Card mood** in posizione secondaria: pescate a rotazione (per sessione) da `src/data/moods.js` (`MOOD_POOL`, ~30 voci). Il tap invia il testo del mood alla stessa pipeline, come se fosse stato scritto nella barra.
+- `/scopri` — tool di scoperta. Barra di ricerca libera protagonista (con dettatura vocale via Web Speech API, `it-IT`) → pipeline IA (`gemini`).
+  - **Invio a vuoto** → i "monoliti": lista **curata** in `src/data/monoliti.js` (9 generi × 3 dischi, 1 per genere ruotato per sessione via `src/data/rotation.js`), nessuna chiamata IA. I sottofiltri diventano i nomi dei generi.
+  - **Card atmosfera** in posizione secondaria ("…o parti da qui: cerchi un'atmosfera?"): 6 fisse (Carica, Rilassante, Concentrata, Allegra, Introspettiva, Stupiscimi). Il tap invia il prompt del mood alla stessa pipeline.
+  - Dopo invio/tap la pagina scorre automaticamente ai risultati (sottofiltri in cima); il tasto indietro **non** forza lo scroll.
   - Card risultati a fisarmonica; pannello "i" con approfondimento IA lazy + chat sull'album; sottofiltri IA; cronologia browser (tasto indietro ripristina i risultati senza richiamare l'IA).
   - Accetta `?mood=...` (da /generi, /archivio) e `?r=<slug>` / `?r=monoliti`.
 - `/libreria` — libreria personale (localStorage), soglia IA a 50 album
@@ -135,7 +136,7 @@ Nota per il futuro: Google ha segnato come deprecato (ma ancora funzionante) il 
 - **Colore accento dinamico**: `tailwind.config.cjs` ora lega `accent` a una CSS variable (`--accent-color-rgb`), quindi cambiare colore dal pannello impostazioni ricolora tutto il sito a runtime, senza rebuild
 - **Modalità giorno**: prima passata funzionante via override mirato delle utility Tailwind più usate (vedi blocco `html.light` in `global.css`) — copre la maggior parte delle superfici ma non è un refactor completo componente per componente; se emergono zone poco leggibili vanno rifinite lì
 - **Home**: la vecchia card mood singola (`MoodShowcase`) è stata sostituita da `MoodMarquee.jsx` — due righe di chip che scorrono automaticamente in direzioni opposte, integrate nello sfondo, non cliccabili (puramente decorative)
-- **`/scopri` — gerarchia**: il campo di testo libero è l'elemento principale; le card mood sono scese in posizione secondaria ("…o parti da qui") e non sono più 6 nomi fissi ma un pool ampio (`src/data/moods.js`) da cui si pesca a rotazione per sessione. Le vecchie 6 atmosfere fisse (Carica/Calma/Focus/…) sono state rimosse.
+- **`/scopri` — gerarchia**: la barra di ricerca libera (con dettatura vocale) è l'elemento principale; le 6 card atmosfera sono scese in posizione secondaria ("…o parti da qui: cerchi un'atmosfera?"). Dopo una ricerca la pagina scorre automaticamente ai risultati.
 
 **Ancora da fare su questo fronte:** micro-animazioni/transizioni più diffuse (hover, cambi pagina, scroll) e sfondi ancora più elaborati — richiesta esplicita di "sensazione fluida generale", questa è la prima parte (struttura + impostazioni + naming), la seconda parte (movimento diffuso) è da affrontare a parte.
 

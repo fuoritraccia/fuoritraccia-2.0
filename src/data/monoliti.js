@@ -1,4 +1,4 @@
-import { mulberry32, getSessionSeed } from "./moods";
+import { mulberry32, getSessionSeed } from "./rotation";
 
 /**
  * I "monoliti": i dischi imprescindibili di ogni grande genere. Lista curata
