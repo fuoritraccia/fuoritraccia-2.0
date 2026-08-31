@@ -122,7 +122,7 @@ Il footer linka Chi siamo · Contatti · Privacy.
 
 **Tecnico:**
 - `/404` personalizzata
-- `@astrojs/sitemap` + `robots.txt` — ⚠️ la generazione della sitemap va in errore al build (`@astrojs/sitemap@3.7` non compatibile con `astro@4.16`: `astro:build:done` con `_routes` undefined). Le pagine vengono comunque generate; da sistemare pinnando la sitemap a una versione compatibile con Astro 4.
+- `@astrojs/sitemap` (pinnato a `3.4.2` — le 3.7.x rompono il build con Astro 4) + `robots.txt`
 - `netlify.toml` con build command, publish dir, functions dir già configurati
 - Non ci sono più Content Collections (`src/content/` rimosso): generi, blog e archivio erano collection, ora rimossi/curati staticamente.
 
@@ -144,6 +144,21 @@ Nota per il futuro: Google ha segnato come deprecato (ma ancora funzionante) il 
 - `netlify/functions/gemini.js` — con fallback automatico tra modelli
 - `netlify/functions/discogs.js` — proxy Discogs per la Collezione
 
+## Logo
+
+Il simbolo nell'header è l'icona Font Awesome `wave-square` (solid) dentro un
+riquadro arrotondato tinta accento (`Header.astro`). Export standalone in
+`public/brand/`:
+- `logo.svg` / `logo-512.png` / `logo-1024.png` — badge arancione pieno + onda
+  scura, angoli trasparenti (logo ufficiale: consenso Google, social, ecc.)
+- `logo-faithful.svg` / `logo-faithful-512.png` — replica esatta del trattamento
+  dell'header (riquadro tinta 10%, bordo 20%, onda arancione), tutto trasparente
+- `public/favicon.svg` e `public/apple-touch-icon.png` (180×180) generati dallo
+  stesso mark
+
+Nota licenza: l'icona `wave-square` è Font Awesome Free (CC BY 4.0), che richiede
+attribuzione da qualche parte se usata pubblicamente.
+
 ## Redesign estetico (in corso)
 - **Nav**: rimosso il CTA "Inizia" dall'header; "Inizia a cercare" è la prima voce di nav. Su mobile la nav è una riga scrollabile sotto logo+account.
 - **Impostazioni** (pagina `/impostazioni`, `SettingsPanel.jsx`): tema chiaro/scuro, 3 colori accento (arancione/blu/smeraldo), selettore lingua (solo Italiano attivo, EN/ES visibili ma disabilitati in attesa di i18n vero). Tutto persistito in `localStorage` (`fuoritraccia_settings`), applicato anche prima del primo paint via script inline in `BaseLayout.astro` per evitare il flash del tema sbagliato
@@ -155,8 +170,7 @@ Nota per il futuro: Google ha segnato come deprecato (ma ancora funzionante) il 
 **Ancora da fare su questo fronte:** micro-animazioni/transizioni più diffuse (hover, cambi pagina, scroll) e sfondi ancora più elaborati — richiesta esplicita di "sensazione fluida generale", questa è la prima parte (struttura + impostazioni + naming), la seconda parte (movimento diffuso) è da affrontare a parte.
 
 ## Rimasto da fare
-- Pinnare `@astrojs/sitemap` a una versione compatibile con Astro 4 (build sitemap in errore)
-- Favicon reali in `/public` (oggi solo referenziate in BaseLayout)
+- Icone/PWA complete (oggi ci sono `public/favicon.svg` e `public/apple-touch-icon.png`; manca eventuale `favicon.ico` / manifest)
 - Login: ✅ Google (Supabase Auth). Collezione: ✅ `/collezione` + import Excel/CSV.
   Ancora da fare: provider Apple, migrazione dei preferiti da `localStorage` a Supabase,
   condivisione della Collezione tra account
