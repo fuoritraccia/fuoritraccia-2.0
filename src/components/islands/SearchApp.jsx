@@ -1,16 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import AlbumCard from "./AlbumCard";
+import { pickSessionMoods } from "../../data/moods";
+import { pickMonoliti } from "../../data/monoliti";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
-
-const ATMOSPHERES = [
-  { emoji: "⚡", label: "Carica", prompt: "Musica ad alto ritmo, adrenalinica ed energizzante. Rock, Metal, Punk, Hip-Hop tirato, Elettronica spinta o Pop ritmato." },
-  { emoji: "🛋️", label: "Calma", prompt: "Musica morbida, avvolgente, acustica o soffusa. Neo-Soul, Jazz serale, Folk acustico, Lo-Fi, R&B o Slow Pop." },
-  { emoji: "☕", label: "Focus", prompt: "Musica strumentale, ipnotica o priva di parti vocali invasive. Ambient, Post-Rock, Classica contemporanea, Minimal Techno o Lo-Fi Beats." },
-  { emoji: "🍹", label: "Allegria", prompt: "Groove travolgenti, ritmi ballabili e sonorità solari. House, Funk, Nu-Disco, Pop radiofonico, Reggaeton o Latin Groove." },
-  { emoji: "🌌", label: "Introspezione", prompt: "Musica espansiva e immersiva, viaggi sonori mentali, atmosfere psichedeliche o progressive, testi filosofici o onirici. Prog rock, psichedelia, space rock, art rock — pensa a un ascolto ad occhi chiusi, non a una canzone di sottofondo." },
-  { emoji: "🎲", label: "Stupiscimi", prompt: "Sorprendimi con un genere o un'epoca inaspettata, lontana dal mainstream. Qualcosa di eclettico, imprevedibile, fuori dagli schemi soliti — un disco che difficilmente avrei scoperto da solo." },
-];
 
 const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel formato:
 {"albums":[{"artist":"...","title":"...","genre":"...","year":"....","description":"una frase evocativa"}],"subfilters":["...","..."]}
@@ -18,6 +11,9 @@ const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel for
 - "subfilters": da 4 a 6 etichette BREVI (1-3 parole) per raffinare o variare QUESTA ricerca specifica:
   generi musicali più circoscritti o mood affini al contesto di partenza. Devono essere pertinenti a
   questa richiesta (non generici), diversi tra loro, senza nomi di artisti o album.`;
+
+const MONOLITI_PROMPT_BASE =
+  "i dischi più imprescindibili e fondamentali, i pilastri di ogni grande genere musicale";
 
 function sanitizeSubfilters(arr) {
   if (!Array.isArray(arr)) return [];
@@ -37,13 +33,15 @@ function sanitizeSubfilters(arr) {
 }
 
 function slugify(s) {
-  return String(s || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "")
-    .slice(0, 48) || "risultati";
+  return (
+    String(s || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "")
+      .slice(0, 48) || "risultati"
+  );
 }
 
 export default function SearchApp() {
@@ -54,15 +52,17 @@ export default function SearchApp() {
   const [subfilters, setSubfilters] = useState([]);
   const [activeLabel, setActiveLabel] = useState("");
   const [expandedKey, setExpandedKey] = useState(null);
-  const [viewNonce, setViewNonce] = useState(0); // rimonta risultati/sottofiltri per la transizione
+  const [viewNonce, setViewNonce] = useState(0);
+  const [moods, setMoods] = useState([]); // popolati lato client per non rompere l'hydration
 
-  const promptRef = useRef(""); // prompt completo del nodo di ricerca corrente
-  const reqIdRef = useRef(0); // scarta le risposte sorpassate da una richiesta più recente
+  const promptRef = useRef("");
+  const reqIdRef = useRef(0);
 
   const hasResults = Array.isArray(results) && results.length > 0;
+  const searchActive = hasResults || loading || error;
 
   const applyState = useCallback((ft) => {
-    reqIdRef.current++; // annulla eventuali fetch in volo
+    reqIdRef.current++;
     promptRef.current = ft.promptText || "";
     setLoading(false);
     setError("");
@@ -84,6 +84,19 @@ export default function SearchApp() {
     setExpandedKey(null);
     setViewNonce((n) => n + 1);
   }, []);
+
+  function commitView({ promptText, label, albums, subs, url, histMode, extra = {} }) {
+    promptRef.current = promptText;
+    setResults(albums);
+    setSubfilters(subs);
+    setActiveLabel(label);
+    setExpandedKey(null);
+    setViewNonce((n) => n + 1);
+    setLoading(false);
+    const entry = { ftSearch: { promptText, label, albums, subfilters: subs, ...extra } };
+    if (histMode === "replace") window.history.replaceState(entry, "", url);
+    else window.history.pushState(entry, "", url);
+  }
 
   async function runSearch(promptText, { label = "", history: histMode = "push" } = {}) {
     if (!promptText || !promptText.trim()) return;
@@ -107,7 +120,7 @@ export default function SearchApp() {
         }),
       });
       const data = await res.json();
-      if (reqId !== reqIdRef.current) return; // sorpassata
+      if (reqId !== reqIdRef.current) return;
 
       const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!raw) throw new Error("Risposta vuota");
@@ -120,21 +133,14 @@ export default function SearchApp() {
         return;
       }
 
-      const subs = sanitizeSubfilters(parsed.subfilters);
-
-      promptRef.current = promptText;
-      setResults(parsed.albums);
-      setSubfilters(subs);
-      setActiveLabel(label || "");
-      setViewNonce((n) => n + 1);
-      setLoading(false);
-
-      const entry = {
-        ftSearch: { promptText, label: label || "", albums: parsed.albums, subfilters: subs },
-      };
-      const url = `${window.location.pathname}?r=${slugify(label || promptText)}`;
-      if (histMode === "replace") window.history.replaceState(entry, "", url);
-      else window.history.pushState(entry, "", url);
+      commitView({
+        promptText,
+        label: label || "",
+        albums: parsed.albums,
+        subs: sanitizeSubfilters(parsed.subfilters),
+        url: `${window.location.pathname}?r=${slugify(label || promptText)}`,
+        histMode,
+      });
     } catch {
       if (reqId !== reqIdRef.current) return;
       setError("Qualcosa è andato storto nella ricerca. Riprova tra poco.");
@@ -142,8 +148,41 @@ export default function SearchApp() {
     }
   }
 
-  // Avvio: ripristina da history.state (reload di una pagina risultati) oppure
-  // esegui la ricerca iniziale se si arriva con ?mood= / ?r=
+  // Enter a vuoto: i "monoliti" (lista curata, nessuna chiamata IA)
+  function showMonoliti(histMode = "push") {
+    reqIdRef.current++;
+    const albums = pickMonoliti();
+    commitView({
+      promptText: MONOLITI_PROMPT_BASE,
+      label: "Monoliti",
+      albums,
+      subs: albums.map((a) => a.genre),
+      url: `${window.location.pathname}?r=monoliti`,
+      histMode,
+      extra: { monoliti: true },
+    });
+    setError("");
+  }
+
+  function submitFree() {
+    const q = query.trim();
+    if (q) runSearch(q, { label: q });
+    else showMonoliti();
+  }
+
+  function onTextareaKey(e) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      submitFree();
+    }
+  }
+
+  // Mood a rotazione (solo lato client)
+  useEffect(() => {
+    setMoods(pickSessionMoods(6));
+  }, []);
+
+  // Avvio: ripristina da history.state, oppure ?mood= / ?r=
   useEffect(() => {
     const saved = window.history.state?.ftSearch;
     if (saved?.albums?.length) {
@@ -155,12 +194,10 @@ export default function SearchApp() {
     const rParam = params.get("r");
     if (moodParam) {
       runSearch(moodParam, { label: "", history: "replace" });
+    } else if (rParam === "monoliti") {
+      showMonoliti("replace");
     } else if (rParam) {
-      const preset = ATMOSPHERES.find((a) => slugify(a.label) === rParam);
-      runSearch(preset ? preset.prompt : rParam.replace(/-/g, " "), {
-        label: preset ? preset.label : "",
-        history: "replace",
-      });
+      runSearch(rParam.replace(/-/g, " "), { label: "", history: "replace" });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -181,7 +218,7 @@ export default function SearchApp() {
     const exclude = (results || []).map((a) => `${a.artist} – ${a.title}`).join("; ");
     const prompt =
       `${base}\n\nOra restringi e varia la selezione in questa direzione: "${sub}". ` +
-      `Resta coerente con il mood iniziale. Proponi 3 album DIVERSI da questi già mostrati: ${exclude}.`;
+      `Resta coerente con il punto di partenza. Proponi 3 album DIVERSI da questi già mostrati: ${exclude}.`;
     runSearch(prompt, { label: sub });
   }
 
@@ -192,42 +229,69 @@ export default function SearchApp() {
     );
   }
 
-  const searchActive = hasResults || loading || error;
-
   return (
     <div className="max-w-5xl mx-auto px-6 pb-16 pt-6 sm:pt-10">
-      <div className="w-full max-w-2xl mx-auto relative">
-        <i className="fa-solid fa-magnifying-glass absolute left-6 top-1/2 -translate-y-1/2 text-zinc-400 z-10"></i>
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && runSearch(query, { label: query })}
-          placeholder="Cosa stai cercando?"
-          className="glass w-full rounded-full py-5 pl-14 pr-6 placeholder-zinc-500 focus:outline-none focus:border-accent focus:bg-white/10 transition shadow-lg text-lg"
-        />
-      </div>
+      {/* CAMPO LIBERO — elemento principale */}
+      <div className="w-full max-w-2xl mx-auto">
+        {!searchActive && (
+          <div className="text-center mb-5 ft-rise">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+              Cosa ti va di ascoltare?
+            </h1>
+            <p className="text-sm text-zinc-400 mt-2">
+              Una frase, un'immagine, uno stato d'animo. Al resto pensa l'IA.
+            </p>
+          </div>
+        )}
 
-      {/* Card mood: nella schermata dei risultati spariscono su mobile, restano su desktop */}
-      <div className={searchActive ? "hidden sm:block" : "block"}>
-        <p className="text-center text-xs font-semibold text-zinc-500 uppercase tracking-widest mt-10 mb-6">
-          Oppure scegli un'atmosfera
-        </p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4 max-w-5xl mx-auto">
-          {ATMOSPHERES.map((a) => (
-            <button
-              key={a.label}
-              onClick={() => runSearch(a.prompt, { label: a.label })}
-              className="glass rounded-2xl p-6 flex flex-col items-center justify-center gap-3 hover:-translate-y-1 transition"
-            >
-              <span className="text-4xl">{a.emoji}</span>
-              <span className="font-semibold text-lg">{a.label}</span>
-            </button>
-          ))}
+        <div className="relative">
+          <textarea
+            rows={2}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onTextareaKey}
+            placeholder="Racconta cosa vuoi ascoltare, o come ti senti…"
+            className="glass w-full rounded-2xl py-4 pl-5 pr-14 resize-none placeholder-zinc-500 focus:outline-none focus:border-accent focus:bg-white/10 transition shadow-lg text-base sm:text-lg leading-relaxed"
+          />
+          <button
+            onClick={submitFree}
+            disabled={loading}
+            aria-label="Cerca"
+            className="absolute right-3 bottom-3 bg-accent hover:bg-accent-hover text-ink w-9 h-9 rounded-xl flex items-center justify-center transition disabled:opacity-50"
+          >
+            <i className="fa-solid fa-arrow-up text-sm"></i>
+          </button>
         </div>
+
+        {!searchActive && (
+          <p className="text-center text-xs text-zinc-600 mt-2.5">
+            Premi invio a vuoto per i dischi che tutti dovrebbero conoscere
+          </p>
+        )}
       </div>
 
-      {/* Sottofiltri generati dall'IA per raffinare la ricerca */}
+      {/* MOOD — posizione secondaria, si nascondono su mobile nella vista risultati */}
+      {moods.length > 0 && (
+        <div className={`ft-rise mt-10 sm:mt-12 ${searchActive ? "hidden sm:block" : "block"}`}>
+          <p className="text-center text-[11px] font-semibold text-zinc-600 uppercase tracking-widest mb-4">
+            …o parti da qui
+          </p>
+          <div className="flex flex-wrap justify-center gap-2 max-w-3xl mx-auto">
+            {moods.map((m) => (
+              <button
+                key={m}
+                onClick={() => runSearch(m, { label: m })}
+                disabled={loading}
+                className="glass rounded-full px-4 py-2 text-sm text-zinc-300 transition hover:-translate-y-0.5 hover:border-accent/40 hover:text-accent disabled:opacity-50 disabled:hover:translate-y-0"
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* SOTTOFILTRI */}
       {(hasResults || loading) && subfilters.length > 0 && (
         <div key={`sf-${viewNonce}`} className="ft-rise mt-10 sm:mt-12">
           <p className="text-xs font-semibold text-zinc-500 uppercase tracking-widest mb-3 flex items-center gap-2">
@@ -236,7 +300,9 @@ export default function SearchApp() {
             {activeLabel && (
               <>
                 <span className="text-zinc-600">·</span>
-                <span className="normal-case tracking-normal font-medium text-zinc-300">{activeLabel}</span>
+                <span className="normal-case tracking-normal font-medium text-zinc-300 truncate max-w-[16rem]">
+                  {activeLabel}
+                </span>
               </>
             )}
           </p>
