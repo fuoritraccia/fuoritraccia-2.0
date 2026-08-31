@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import AlbumCard from "./AlbumCard";
-import AlbumChat from "./AlbumChat";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
@@ -54,7 +53,6 @@ export default function SearchApp() {
   const [results, setResults] = useState(null);
   const [subfilters, setSubfilters] = useState([]);
   const [activeLabel, setActiveLabel] = useState("");
-  const [chatAlbum, setChatAlbum] = useState(null);
   const [expandedKey, setExpandedKey] = useState(null);
   const [viewNonce, setViewNonce] = useState(0); // rimonta risultati/sottofiltri per la transizione
 
@@ -281,7 +279,6 @@ export default function SearchApp() {
                 expanded={expandedKey === key}
                 onToggle={() => setExpandedKey((k) => (k === key ? null : key))}
                 onFindSimilar={findSimilar}
-                onOpenChat={setChatAlbum}
               />
             );
           })}
@@ -293,8 +290,6 @@ export default function SearchApp() {
           <i className="fa-solid fa-record-vinyl fa-spin mr-2"></i> Aggiorno i risultati...
         </div>
       )}
-
-      {chatAlbum && <AlbumChat album={chatAlbum} onClose={() => setChatAlbum(null)} />}
     </div>
   );
 }

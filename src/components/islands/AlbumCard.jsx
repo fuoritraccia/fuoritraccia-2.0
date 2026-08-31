@@ -1,17 +1,26 @@
-import { useState, useEffect, useId } from "react";
+import { useState, useEffect, useId, useRef } from "react";
 import { saveAlbum, removeAlbum, isSaved } from "../../lib/library";
 import { requireAuth } from "../../lib/auth";
+import AlbumInfoPanel from "./AlbumInfoPanel";
 
 export default function AlbumCard({
   album,
   onFindSimilar,
-  onOpenChat,
   expanded = false,
   onToggle,
   compact = false,
 }) {
   const [saved, setSaved] = useState(() => isSaved(album.artist, album.title));
+  const [infoOpen, setInfoOpen] = useState(false);
   const panelId = useId();
+  const infoId = useId();
+  const infoWrapRef = useRef(null);
+
+  // I contenuti del pannello "i" non devono essere focalizzabili quando è chiuso
+  useEffect(() => {
+    const el = infoWrapRef.current;
+    if (el) el.inert = !(infoOpen && expanded);
+  }, [infoOpen, expanded]);
 
   // Sincronizza lo stato se il salvataggio avviene altrove (es. ripresa
   // automatica dopo il login gestita da AuthBridge).
@@ -147,13 +156,6 @@ export default function AlbumCard({
                 <i className="fa-solid fa-wand-magic-sparkles"></i> Più come questo
               </button>
               <button
-                onClick={() => onOpenChat?.(album)}
-                tabIndex={expanded ? 0 : -1}
-                className="flex-1 text-xs font-medium bg-zinc-900/40 border border-accent/30 text-accent hover:bg-accent/10 rounded-lg px-3 py-2.5 transition flex items-center justify-center gap-1.5 min-w-[100px]"
-              >
-                <i className="fa-solid fa-comment-dots"></i> Chiedi
-              </button>
-              <button
                 onClick={toggleSave}
                 tabIndex={expanded ? 0 : -1}
                 className={`flex-1 text-xs font-medium rounded-lg px-3 py-2.5 transition flex items-center justify-center gap-1.5 min-w-[130px] ${
@@ -165,6 +167,28 @@ export default function AlbumCard({
                 <i className={`fa-solid ${saved ? "fa-check" : "fa-bookmark"}`}></i>
                 {saved ? "Già in libreria" : "Salva in libreria"}
               </button>
+              <button
+                onClick={() => setInfoOpen((o) => !o)}
+                tabIndex={expanded ? 0 : -1}
+                aria-label="Approfondimento e chat su questo album"
+                aria-expanded={infoOpen}
+                aria-controls={infoId}
+                className={`shrink-0 w-11 h-[42px] rounded-lg border flex items-center justify-center text-sm transition ${
+                  infoOpen
+                    ? "bg-accent/15 border-accent/40 text-accent"
+                    : "bg-zinc-900/40 border-accent/30 text-accent hover:bg-accent/10"
+                }`}
+              >
+                <i className="fa-solid fa-circle-info"></i>
+              </button>
+            </div>
+
+            {/* Pannello "i": approfondimento IA (lazy, on demand) + chat
+                sull'album. Unica parte della card che genera chiamate IA. */}
+            <div id={infoId} className={`card-accordion ${infoOpen ? "is-open" : ""}`}>
+              <div className="card-accordion__inner" ref={infoWrapRef}>
+                <AlbumInfoPanel album={album} open={infoOpen && expanded} />
+              </div>
             </div>
           </div>
         </div>
