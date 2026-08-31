@@ -89,6 +89,21 @@ header, main, footer { position: relative; z-index: 2; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+/* CARD ACCORDION — /scopri: la card dei risultati si allunga rivelando i
+   pulsanti (streaming, "Più come questo", "Chiedi", "Salva"). Transizione
+   vera sull'altezza via grid-template-rows 0fr -> 1fr, così le card sotto
+   scorrono in modo fluido invece di saltare. */
+.card-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows .32s var(--ease-fluid);
+}
+.card-accordion.is-open { grid-template-rows: 1fr; }
+.card-accordion__inner { overflow: hidden; min-height: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .card-accordion { transition: none; }
+}
+
 .chat-bubble-user { background: var(--accent-color); color: white; border-radius: 16px 16px 0px 16px; align-self: flex-end; }
 .chat-bubble-ai { background: rgba(255,255,255,0.05); color: #e4e4e7; border-radius: 16px 16px 16px 0px; align-self: flex-start; border: 1px solid rgba(255,255,255,0.1); }
 

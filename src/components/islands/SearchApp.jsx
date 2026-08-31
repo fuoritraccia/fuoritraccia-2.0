@@ -23,6 +23,7 @@ export default function SearchApp() {
   const [error, setError] = useState("");
   const [results, setResults] = useState(null);
   const [chatAlbum, setChatAlbum] = useState(null);
+  const [expandedKey, setExpandedKey] = useState(null); // card espansa (una sola per volta)
 
   // Se arriviamo da /generi/[slug] con un mood pre-impostato, lanciamo subito la ricerca
   useEffect(() => {
@@ -37,6 +38,7 @@ export default function SearchApp() {
     setLoading(true);
     setError("");
     setResults(null);
+    setExpandedKey(null); // i nuovi risultati partono tutti chiusi
 
     const prompt = `Un utente cerca musica descrivendo cosi il suo mood/richiesta: "${promptText}".\n${RESPONSE_SCHEMA_HINT}`;
 
@@ -113,15 +115,20 @@ export default function SearchApp() {
       {error && <p className="mt-10 text-center text-sm text-red-400">{error}</p>}
 
       {results && (
-        <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {results.map((album) => (
-            <AlbumCard
-              key={`${album.artist}-${album.title}`}
-              album={album}
-              onFindSimilar={findSimilar}
-              onOpenChat={setChatAlbum}
-            />
-          ))}
+        <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 items-start">
+          {results.map((album) => {
+            const key = `${album.artist}-${album.title}`;
+            return (
+              <AlbumCard
+                key={key}
+                album={album}
+                expanded={expandedKey === key}
+                onToggle={() => setExpandedKey((k) => (k === key ? null : key))}
+                onFindSimilar={findSimilar}
+                onOpenChat={setChatAlbum}
+              />
+            );
+          })}
         </div>
       )}
 
