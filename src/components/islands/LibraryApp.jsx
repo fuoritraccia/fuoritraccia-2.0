@@ -90,7 +90,7 @@ export default function LibraryApp() {
       {pickError && <p className="text-sm text-red-400 -mt-5 mb-6">{pickError}</p>}
 
       {albums.length === 0 ? (
-        <p className="text-zinc-500 text-sm">Non hai ancora salvato nessun album. Vai su <a href="/scopri" className="text-accent underline">/scopri</a> per iniziare.</p>
+        <p className="text-zinc-500 text-sm">Non hai ancora salvato nessun album. I dischi che salvi durante la scoperta li ritrovi qui.</p>
       ) : (
         <>
           <div className="flex gap-2 flex-wrap mb-5">

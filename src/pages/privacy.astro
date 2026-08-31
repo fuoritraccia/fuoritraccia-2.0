@@ -8,34 +8,51 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
     <div class="text-zinc-300 leading-relaxed space-y-6 text-sm">
       <div>
-        <h2 class="text-zinc-100 font-semibold mb-2">La tua libreria</h2>
+        <h2 class="text-zinc-100 font-semibold mb-2">Account e accesso</h2>
         <p>
-          Gli album che salvi nella tua libreria personale restano esclusivamente sul tuo dispositivo, nella memoria
-          locale del browser (localStorage). Non li inviamo a nessun server, non li vediamo e non li conserviamo:
-          se cancelli i dati del browser o cambi dispositivo, la tua libreria non ti segue.
+          Puoi usare il sito e il tool di scoperta senza registrarti. L'accesso serve solo se vuoi
+          salvare album nei Preferiti o costruire la tua Collezione. L'autenticazione avviene tramite
+          Google: è Google a verificare la tua identità, noi riceviamo il tuo indirizzo email e un
+          identificativo dell'account, niente password.
+        </p>
+      </div>
+
+      <div>
+        <h2 class="text-zinc-100 font-semibold mb-2">I tuoi Preferiti e la tua Collezione</h2>
+        <p>
+          Gli album che salvi sono conservati in modo persistente su un database gestito tramite
+          Supabase e restano legati al tuo account: li ritrovi da qualsiasi dispositivo dopo aver
+          effettuato l'accesso. Ogni utente vede e modifica soltanto i propri dati. Non li cediamo a
+          terzi e non li usiamo per profilarti. Puoi chiedere in qualsiasi momento la cancellazione
+          completa del tuo account e di tutti i dati collegati scrivendo all'indirizzo di contatto.
         </p>
       </div>
 
       <div>
         <h2 class="text-zinc-100 font-semibold mb-2">Le tue ricerche</h2>
         <p>
-          Quando cerchi un mood o un'atmosfera, il testo viene inviato al servizio che genera i consigli musicali
-          e, per la verifica, alla piattaforma pubblica Discogs. Questi dati servono solo a produrre la risposta:
-          non costruiamo un profilo su di te e non conserviamo uno storico delle tue ricerche sui nostri sistemi.
+          Quando cerchi un mood o un'atmosfera, il testo viene inviato al servizio che genera i consigli
+          musicali e, per la verifica, alla piattaforma pubblica Discogs. Questi dati servono solo a
+          produrre la risposta: non costruiamo un profilo su di te e non conserviamo uno storico delle
+          tue ricerche sui nostri sistemi.
         </p>
       </div>
 
       <div>
-        <h2 class="text-zinc-100 font-semibold mb-2">Cookie e tracciamento</h2>
+        <h2 class="text-zinc-100 font-semibold mb-2">Cookie e archiviazione locale</h2>
         <p>
           FUORITRACCIA non utilizza cookie di profilazione né strumenti di tracciamento pubblicitario.
+          Quando accedi, Supabase salva nel tuo browser un token di sessione: serve unicamente a
+          tenerti connesso e puoi eliminarlo uscendo dall'account o cancellando i dati del sito. Le
+          preferenze di aspetto (tema, colore, lingua) restano anch'esse solo nel tuo browser.
         </p>
       </div>
 
       <div>
         <h2 class="text-zinc-100 font-semibold mb-2">Contatti</h2>
         <p>
-          Per qualsiasi domanda sul trattamento dei tuoi dati, scrivici a
+          Per qualsiasi domanda sul trattamento dei tuoi dati, o per richiedere la cancellazione del tuo
+          account, scrivici a
           <a href="mailto:fuoritraccia.music@gmail.com" class="text-accent underline">fuoritraccia.music@gmail.com</a>.
         </p>
       </div>

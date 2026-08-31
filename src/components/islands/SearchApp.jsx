@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import AlbumCard from "./AlbumCard";
-import { pickMonoliti } from "../../data/monoliti";
+import { pickMonoliti } from "../../data/genres";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 

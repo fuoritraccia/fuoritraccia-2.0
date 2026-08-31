@@ -104,27 +104,27 @@ predisposto (`user_id` + RLS): basterà una tabella `collection_shares` e una po
 
 ## Struttura completa del sito
 
-**Pagine con contenuto reale, pronte:**
+Ordine di navigazione (header): **Inizia a cercare · Libreria · Collezione · Generi · Impostazioni**.
+Il footer linka Chi siamo · Contatti · Privacy.
+
 - `/` — Home
 - `/scopri` — tool di scoperta. Barra di ricerca libera protagonista (con dettatura vocale via Web Speech API, `it-IT`) → pipeline IA (`gemini`).
-  - **Invio a vuoto** → i "monoliti": lista **curata** in `src/data/monoliti.js` (9 generi × 3 dischi, 1 per genere ruotato per sessione via `src/data/rotation.js`), nessuna chiamata IA. I sottofiltri diventano i nomi dei generi.
-  - **Card atmosfera** in posizione secondaria ("…o parti da qui: cerchi un'atmosfera?"): 6 fisse (Carica, Rilassante, Concentrata, Allegra, Introspettiva, Stupiscimi). Il tap invia il prompt del mood alla stessa pipeline.
+  - **Invio a vuoto** → i "monoliti": 1 disco per genere dalla lista curata `src/data/genres.js` (12 generi × 3), ruotato per sessione (`src/data/rotation.js`), nessuna chiamata IA. I sottofiltri diventano i nomi dei generi.
+  - **Card atmosfera** secondarie ("…o parti da qui: cerchi un'atmosfera?"): 6 fisse (Carica, Rilassante, Concentrata, Allegra, Introspettiva, Stupiscimi).
   - Dopo invio/tap la pagina scorre automaticamente ai risultati (sottofiltri in cima); il tasto indietro **non** forza lo scroll.
-  - Card risultati a fisarmonica; pannello "i" con approfondimento IA lazy + chat sull'album; sottofiltri IA; cronologia browser (tasto indietro ripristina i risultati senza richiamare l'IA).
-  - Accetta `?mood=...` (da /generi, /archivio) e `?r=<slug>` / `?r=monoliti`.
-- `/libreria` — libreria personale (localStorage), soglia IA a 50 album
-- `/come-funziona`, `/chi-siamo` — testo reale scritto
-- `/contatti`, `/privacy` — testo reale ma con placeholder da sostituire (email vera, informativa legale vera)
-
-**Pagine strutturate come Content Collections — la struttura c'è già, vanno solo riempiti i contenuti (nessun codice da toccare):**
-- `/generi` + `/generi/[slug]` — 4 generi di esempio in `src/content/generi/*.md`. Aggiungi un file `.md` con lo stesso frontmatter (name, tagline, moodPrompt, highlights) per aggiungerne uno nuovo
-- `/blog` + `/blog/[slug]` — 1 articolo di esempio in `src/content/blog/*.md` (title, excerpt, publishedAt, testo Markdown)
-- `/archivio` + `/archivio/[slug]` — 1 voce di esempio in `src/content/archivio/*.md` (artist, title, genre, year, description, featuredAt, testo Markdown)
+  - Card risultati a fisarmonica; pannello "i" con approfondimento IA lazy + chat sull'album; sottofiltri IA; cronologia browser (tasto indietro ripristina i risultati senza richiamare l'IA). Accetta `?mood=...` (da /generi) e `?r=<slug>` / `?r=monoliti`.
+- `/libreria` — Preferiti (Supabase, richiede login), soglia IA a 50 album
+- `/collezione` — dischi fisici (Supabase, richiede login); "Aggiungi disco" via ricerca Discogs
+- `/generi` — panoramica statica di 12 generi principali con 3 caposaldi ciascuno (`src/data/genres.js`), ognuno con link a `/scopri?mood=…`. **Nessun accenno esplicito a "IA"** nei testi.
+- `/impostazioni` — tema / colore accento / lingua (`SettingsPanel.jsx`, persistito in `localStorage`)
+- `/chi-siamo` — include in fondo il testo "Solo album, sempre verificati" (ex pagina Come funziona)
+- `/contatti`, `/privacy` — testo reale; la privacy riflette lo storage su Supabase legato all'account
 
 **Tecnico:**
 - `/404` personalizzata
-- Sitemap generata automaticamente al build (`@astrojs/sitemap`) + `robots.txt` già collegato
+- `@astrojs/sitemap` + `robots.txt` — ⚠️ la generazione della sitemap va in errore al build (`@astrojs/sitemap@3.7` non compatibile con `astro@4.16`: `astro:build:done` con `_routes` undefined). Le pagine vengono comunque generate; da sistemare pinnando la sitemap a una versione compatibile con Astro 4.
 - `netlify.toml` con build command, publish dir, functions dir già configurati
+- Non ci sono più Content Collections (`src/content/` rimosso): generi, blog e archivio erano collection, ora rimossi/curati staticamente.
 
 ## Il fix al problema Gemini
 Due cause distinte, risolte in sequenza:
@@ -138,14 +138,15 @@ Puoi forzare un ordine diverso con la variabile d'ambiente `GEMINI_MODEL` senza 
 Nota per il futuro: Google ha segnato come deprecato (ma ancora funzionante) il parametro `temperature` nelle release notes di agosto 2026, in favore di un nuovo meccanismo di controllo. Se in futuro smette di funzionare, il punto da rivedere è commentato direttamente in `gemini.js`.
 
 ## File chiave
-- `src/lib/library.js` — logica libreria personale (localStorage)
-- `src/content/` — tutti i contenuti editoriali (generi, blog, archivio) come Markdown
+- `src/lib/library.js` — logica Preferiti (oggi ancora localStorage lato client)
+- `src/data/genres.js` — mappa curata dei generi + `pickMonoliti()` per /scopri
 - `src/components/islands/` — le isole React interattive
 - `netlify/functions/gemini.js` — con fallback automatico tra modelli
+- `netlify/functions/discogs.js` — proxy Discogs per la Collezione
 
 ## Redesign estetico (in corso)
-- **Nav**: tolto il link "Scopri" (ridondante col CTA), CTA header rinominato "Inizia"
-- **Impostazioni** (icona ingranaggio in header, `SettingsMenu.jsx`): tema chiaro/scuro, 3 colori accento (arancione/blu/smeraldo), selettore lingua (solo Italiano attivo, EN/ES visibili ma disabilitati in attesa di i18n vero). Tutto persistito in `localStorage` (`fuoritraccia_settings`), applicato anche prima del primo paint via script inline in `BaseLayout.astro` per evitare il flash del tema sbagliato
+- **Nav**: rimosso il CTA "Inizia" dall'header; "Inizia a cercare" è la prima voce di nav. Su mobile la nav è una riga scrollabile sotto logo+account.
+- **Impostazioni** (pagina `/impostazioni`, `SettingsPanel.jsx`): tema chiaro/scuro, 3 colori accento (arancione/blu/smeraldo), selettore lingua (solo Italiano attivo, EN/ES visibili ma disabilitati in attesa di i18n vero). Tutto persistito in `localStorage` (`fuoritraccia_settings`), applicato anche prima del primo paint via script inline in `BaseLayout.astro` per evitare il flash del tema sbagliato
 - **Colore accento dinamico**: `tailwind.config.cjs` ora lega `accent` a una CSS variable (`--accent-color-rgb`), quindi cambiare colore dal pannello impostazioni ricolora tutto il sito a runtime, senza rebuild
 - **Modalità giorno**: prima passata funzionante via override mirato delle utility Tailwind più usate (vedi blocco `html.light` in `global.css`) — copre la maggior parte delle superfici ma non è un refactor completo componente per componente; se emergono zone poco leggibili vanno rifinite lì
 - **Home**: la vecchia card mood singola (`MoodShowcase`) è stata sostituita da `MoodMarquee.jsx` — due righe di chip che scorrono automaticamente in direzioni opposte, integrate nello sfondo, non cliccabili (puramente decorative)
@@ -154,12 +155,12 @@ Nota per il futuro: Google ha segnato come deprecato (ma ancora funzionante) il 
 **Ancora da fare su questo fronte:** micro-animazioni/transizioni più diffuse (hover, cambi pagina, scroll) e sfondi ancora più elaborati — richiesta esplicita di "sensazione fluida generale", questa è la prima parte (struttura + impostazioni + naming), la seconda parte (movimento diffuso) è da affrontare a parte.
 
 ## Rimasto da fare
-- Riempire i contenuti reali (generi aggiuntivi, articoli blog, voci archivio, testi legali, "Chi siamo")
+- Pinnare `@astrojs/sitemap` a una versione compatibile con Astro 4 (build sitemap in errore)
 - Favicon reali in `/public` (oggi solo referenziate in BaseLayout)
 - Login: ✅ Google (Supabase Auth). Collezione: ✅ `/collezione` + import Excel/CSV.
   Ancora da fare: provider Apple, migrazione dei preferiti da `localStorage` a Supabase,
   condivisione della Collezione tra account
-- Sincronizzare anche le impostazioni (`src/lib/settings.js`) con l'account
+- Migrare i Preferiti da localStorage a Supabase; sincronizzare anche le impostazioni con l'account
 - Sostituire `site: "https://fuoritraccia.com"` in `astro.config.mjs` con il dominio reale quando lo hai
 - Micro-animazioni/transizioni diffuse (hover, cambi pagina, scroll) — seconda metà del redesign estetico richiesto
 - i18n vero per EN/ES (oggi solo la struttura del selettore lingua esiste)
