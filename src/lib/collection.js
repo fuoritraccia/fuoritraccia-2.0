@@ -44,6 +44,8 @@ export const DB_FIELDS = [
   { key: "is_sealed", label: "Nuovo / sigillato", type: "boolean" },
   { key: "cover_url", label: "URL copertina", type: "url" },
   { key: "notes", label: "Note", type: "text" },
+  { key: "acquired_from", label: "Dove l'hai preso", type: "text" },
+  { key: "price_paid", label: "Prezzo pagato", type: "number" },
   { key: "added_at", label: "Data di aggiunta", type: "date" },
 ];
 
@@ -92,6 +94,12 @@ export function coerceYear(raw) {
   return n >= 1860 && n <= 2100 ? n : null;
 }
 
+export function coerceNumber(raw) {
+  if (raw == null || raw === "") return null;
+  const n = parseFloat(String(raw).replace(/[^\d.,-]/g, "").replace(",", "."));
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
+}
+
 export function coerceBool(raw) {
   if (raw == null) return false;
   if (typeof raw === "boolean") return raw;
@@ -134,6 +142,9 @@ export function buildRow(rawObj, mapping) {
         break;
       case "boolean":
         row[field.key] = coerceBool(raw);
+        break;
+      case "number":
+        row[field.key] = coerceNumber(raw);
         break;
       case "date":
         row[field.key] = coerceDate(raw);
@@ -241,4 +252,78 @@ export async function bulkInsert(rows, { batchSize = 500, onProgress } = {}) {
 export function decadeOf(year) {
   const y = coerceYear(year);
   return y ? `${Math.floor(y / 10) * 10}s` : null;
+}
+
+export const CURRENCIES = ["EUR", "USD", "GBP"];
+export const CURRENCY_SYMBOL = { EUR: "€", USD: "$", GBP: "£" };
+
+/** Stato iniziale del form (tutte stringhe, pronto per gli input controllati). */
+export function emptyItem() {
+  return {
+    title: "",
+    artist: "",
+    original_year: "",
+    edition_year: "",
+    edition_desc: "",
+    format: "",
+    label: "",
+    catalog_number: "",
+    country: "",
+    media_condition: "",
+    sleeve_condition: "",
+    is_sealed: false,
+    cover_url: "",
+    notes: "",
+    acquired_from: "",
+    price_paid: "",
+    price_currency: "EUR",
+    discogs_release_id: null,
+    discogs_url: "",
+  };
+}
+
+/** Prende una riga del DB e la porta nella forma del form (stringhe negli input). */
+export function itemToForm(item) {
+  const base = emptyItem();
+  if (!item) return base;
+  const s = (v) => (v == null ? "" : String(v));
+  return {
+    ...base,
+    ...item,
+    original_year: s(item.original_year),
+    edition_year: s(item.edition_year),
+    price_paid: s(item.price_paid),
+    price_currency: item.price_currency || "EUR",
+    is_sealed: Boolean(item.is_sealed),
+  };
+}
+
+/** Form -> payload pronto per l'insert/update su collection_items. */
+export function toItemPayload(f) {
+  const num = (v) => (v === "" || v == null ? null : parseInt(v, 10));
+  const str = (v) => {
+    const t = (v ?? "").toString().trim();
+    return t === "" ? null : t;
+  };
+  return {
+    title: (f.title || "").trim(),
+    artist: (f.artist || "").trim(),
+    original_year: num(f.original_year),
+    edition_year: num(f.edition_year),
+    edition_desc: str(f.edition_desc),
+    format: f.format || null,
+    label: str(f.label),
+    catalog_number: str(f.catalog_number),
+    country: str(f.country),
+    media_condition: f.media_condition || null,
+    sleeve_condition: f.sleeve_condition || null,
+    is_sealed: Boolean(f.is_sealed),
+    cover_url: str(f.cover_url),
+    notes: str(f.notes),
+    acquired_from: str(f.acquired_from),
+    price_paid: coerceNumber(f.price_paid),
+    price_currency: f.price_currency || "EUR",
+    discogs_release_id: f.discogs_release_id || null,
+    discogs_url: str(f.discogs_url),
+  };
 }

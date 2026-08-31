@@ -1,0 +1,129 @@
+// Proxy server-side per l'API Discogs. Tiene il DISCOGS_TOKEN fuori dal client
+// e gestisce i rate limit (429) con retry/backoff.
+
+const BASE = "https://api.discogs.com";
+const UA = "FuoriTracciaApp/1.0 +https://fuoritraccia.com";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(statusCode, body) {
+  return { statusCode, headers: { ...CORS, "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function discogsFetch(path, token, tries = 0) {
+  const sep = path.includes("?") ? "&" : "?";
+  const res = await fetch(`${BASE}${path}${sep}token=${token}`, {
+    headers: { "User-Agent": UA, Accept: "application/json" },
+  });
+
+  if (res.status === 429 && tries < 3) {
+    const retryAfter = parseInt(res.headers.get("Retry-After") || "0", 10);
+    const wait = retryAfter > 0 ? retryAfter * 1000 : Math.pow(2, tries) * 1000;
+    await sleep(wait);
+    return discogsFetch(path, token, tries + 1);
+  }
+  if (!res.ok) {
+    const err = new Error(`Discogs ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+function cleanName(s) {
+  return String(s || "").replace(/\s*\(\d+\)\s*$/, "").trim();
+}
+
+function normalizeSearchHit(hit) {
+  return {
+    id: hit.id,
+    title: hit.title || "", // "Artista - Titolo"
+    year: hit.year || "",
+    country: hit.country || "",
+    label: Array.isArray(hit.label) ? hit.label[0] : hit.label || "",
+    catno: hit.catno || "",
+    format: Array.isArray(hit.format) ? hit.format.join(", ") : hit.format || "",
+    thumb: hit.cover_image || hit.thumb || "",
+  };
+}
+
+function normalizeRelease(rel, originalYear) {
+  const fmt = (rel.formats || [])[0] || {};
+  const descriptions = (fmt.descriptions || []).filter(Boolean);
+  const editionDesc = [
+    ...descriptions.filter((d) => !/^(lp|album)$/i.test(d)),
+    fmt.text,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const lbl = (rel.labels || [])[0] || {};
+
+  return {
+    id: rel.id,
+    title: rel.title || "",
+    artist: (rel.artists || []).map((a) => cleanName(a.name)).filter(Boolean).join(", "),
+    editionYear: rel.year || "",
+    originalYear: originalYear || rel.year || "",
+    country: rel.country || "",
+    label: cleanName(lbl.name),
+    catno: lbl.catno || "",
+    formatRaw: [fmt.name, ...descriptions, fmt.text].filter(Boolean).join(" "),
+    editionDesc,
+    cover: (rel.images || [])[0]?.uri || (rel.images || [])[0]?.resource_url || "",
+    discogsUrl: `https://www.discogs.com/release/${rel.id}`,
+  };
+}
+
+exports.handler = async function (event) {
+  if (event.httpMethod === "OPTIONS") return { statusCode: 200, headers: CORS, body: "" };
+
+  const token = process.env.DISCOGS_TOKEN;
+  if (!token) return json(500, { error: "DISCOGS_TOKEN non configurato" });
+
+  let body;
+  try {
+    body = JSON.parse(event.body || "{}");
+  } catch {
+    return json(400, { error: "Body non valido" });
+  }
+
+  try {
+    if (body.action === "search") {
+      const q = String(body.q || "").trim();
+      if (q.length < 2) return json(400, { error: "Query troppo corta" });
+      const data = await discogsFetch(
+        `/database/search?type=release&per_page=12&q=${encodeURIComponent(q)}`,
+        token
+      );
+      return json(200, { results: (data.results || []).map(normalizeSearchHit) });
+    }
+
+    if (body.action === "release") {
+      const id = String(body.id || "").replace(/\D/g, "");
+      if (!id) return json(400, { error: "id mancante" });
+      const rel = await discogsFetch(`/releases/${id}`, token);
+      let originalYear = rel.year || null;
+      if (rel.master_id) {
+        try {
+          const master = await discogsFetch(`/masters/${rel.master_id}`, token);
+          if (master.year) originalYear = master.year;
+        } catch {
+          /* master non disponibile: teniamo l'anno dell'edizione */
+        }
+      }
+      return json(200, { release: normalizeRelease(rel, originalYear) });
+    }
+
+    return json(400, { error: "Azione non valida" });
+  } catch (err) {
+    if (err.status === 429) return json(429, { error: "Discogs è occupato in questo momento. Riprova tra qualche secondo." });
+    return json(502, { error: "Non riesco a contattare Discogs adesso." });
+  }
+};

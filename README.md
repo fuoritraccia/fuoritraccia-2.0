@@ -62,6 +62,13 @@ l'utente possiede fisicamente, salvato su Supabase (tabella `collection_items`).
 - **Richiede login** per vedere e modificare. Nessuna vista pubblica: l'isola
   mostra un muro di accesso e la **RLS** blocca qualsiasi lettura senza sessione.
 - Pagina con ricerca testuale + filtri per formato, artista e decennio.
+- **Aggiungi disco** (`CollectionAddFlow.jsx`): ricerca l'edizione su **Discogs**
+  (proxy `netlify/functions/discogs.js`, tiene la `DISCOGS_TOKEN` lato server e
+  gestisce i 429 con retry/backoff), l'utente sceglie l'edizione, si apre un form
+  precompilato (anno originale dal *master*, anno edizione, etichetta, catalogo,
+  formato, paese, copertina) + i campi personali (condizioni, dove l'hai preso,
+  prezzo pagato + valuta, note). Se Discogs non trova nulla → inserimento manuale
+  completo. Ricerca debounced (600 ms), risultati con transizione `ft-rise`.
 - **Import da Excel/CSV**: `src/components/islands/CollectionImport.jsx` — scelta
   file `.xlsx`/`.csv`, parsing con SheetJS (caricato con `import()` dinamico, ~160 kB
   gzip, fuori dal bundle principale), UI di mappatura colonne file → campi tabella
@@ -71,17 +78,23 @@ l'utente possiede fisicamente, salvato su Supabase (tabella `collection_items`).
   con dettaglio riga per riga.
 
 ### Attivare la tabella
-Esegui la migration **una volta** sul progetto Supabase:
-- Dashboard → *SQL Editor* → incolla `supabase/migrations/0001_collection_items.sql` → *Run*
-- oppure con la CLI: `supabase db push`
+Esegui le migration **in ordine, una volta** sul progetto Supabase (Dashboard →
+*SQL Editor* → incolla → *Run*, oppure `supabase db push`):
+- `supabase/migrations/0001_collection_items.sql` — schema + indici + trigger + RLS
+- `supabase/migrations/0002_collection_personal_fields.sql` — campi `acquired_from`,
+  `price_paid`, `price_currency`, `discogs_release_id`, `discogs_url`
+
+La funzione Discogs richiede la env var `DISCOGS_TOKEN` (già usata anche da `gemini.js`).
 
 ### File coinvolti
-- `supabase/migrations/0001_collection_items.sql` — schema + indici + trigger + RLS
-- `src/lib/collection.js` — data layer, costanti (`FORMATS`/`CONDITIONS`/`DB_FIELDS`),
-  normalizzatori per l'import (`normalizeFormat`/`normalizeCondition`/`coerceYear`…),
-  `bulkInsert()` a batch
+- `supabase/migrations/0001_*.sql`, `0002_*.sql`
+- `netlify/functions/discogs.js` — proxy Discogs (search + release+master, 429 backoff)
+- `src/lib/discogs.js` — client (`searchDiscogs`, `getDiscogsRelease`, `releaseToForm`)
+- `src/lib/collection.js` — data layer, costanti, `emptyItem()`/`itemToForm()`/`toItemPayload()`
 - `src/components/islands/CollectionApp.jsx` — pagina (gate auth, lista, filtri)
-- `src/components/islands/CollectionItemForm.jsx` — modale aggiungi/modifica
+- `src/components/islands/CollectionAddFlow.jsx` — flusso Aggiungi (ricerca Discogs → form)
+- `src/components/islands/CollectionFields.jsx` — campi del form condivisi
+- `src/components/islands/CollectionItemForm.jsx` — modale di modifica
 - `src/components/islands/CollectionImport.jsx` — wizard di import
 - `src/pages/collezione.astro`
 

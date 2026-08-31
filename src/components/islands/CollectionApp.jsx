@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../hooks/useAuth";
 import { listItems, deleteItem, decadeOf } from "../../lib/collection";
 import CollectionItemForm from "./CollectionItemForm";
+import CollectionAddFlow from "./CollectionAddFlow";
 import CollectionImport from "./CollectionImport";
 
 export default function CollectionApp() {
@@ -18,7 +19,8 @@ export default function CollectionApp() {
   const [fArtist, setFArtist] = useState("");
   const [fDecade, setFDecade] = useState("");
 
-  const [editing, setEditing] = useState(null); // item | {} (nuovo) | null
+  const [editing, setEditing] = useState(null); // item da modificare | null
+  const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
 
   async function reload() {
@@ -148,7 +150,7 @@ export default function CollectionApp() {
             <i className="fa-solid fa-file-import text-xs"></i> Importa
           </button>
           <button
-            onClick={() => setEditing({})}
+            onClick={() => setAdding(true)}
             className="text-sm font-semibold bg-accent hover:bg-accent-hover text-ink rounded-lg px-3.5 py-2 transition flex items-center gap-2"
           >
             <i className="fa-solid fa-plus text-xs"></i> Aggiungi disco
@@ -192,7 +194,7 @@ export default function CollectionApp() {
       {!dataLoading && items.length === 0 && (
         <div className="text-center py-16 text-sm text-zinc-500">
           <p className="mb-4">La tua collezione è vuota.</p>
-          <button onClick={() => setEditing({})} className="text-accent underline mr-4">Aggiungi il primo disco</button>
+          <button onClick={() => setAdding(true)} className="text-accent underline mr-4">Aggiungi il primo disco</button>
           <button onClick={() => setImporting(true)} className="text-accent underline">Importa da Excel</button>
         </div>
       )}
@@ -229,9 +231,12 @@ export default function CollectionApp() {
         </div>
       )}
 
+      {adding && (
+        <CollectionAddFlow onClose={() => setAdding(false)} onSaved={onSaved} />
+      )}
       {editing && (
         <CollectionItemForm
-          item={editing.id ? editing : null}
+          item={editing}
           onClose={() => setEditing(null)}
           onSaved={onSaved}
         />
