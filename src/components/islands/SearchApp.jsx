@@ -85,6 +85,7 @@ export default function SearchApp() {
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [ctx, setCtx] = useState(null); // contesto ora/giorno/stagione, solo dopo il mount
   const [featSalt, setFeatSalt] = useState(0);
+  const [vetrinaOpen, setVetrinaOpen] = useState(false); // isola: chiusa su mobile, sempre aperta su lg (CSS)
 
   const baseIntentRef = useRef(""); // intento originale dell'utente (non cresce col drill-down)
   const reqIdRef = useRef(0);
@@ -233,14 +234,9 @@ export default function SearchApp() {
   }, []);
 
   const featured = useMemo(
-    () => (ctx ? pickFeatured(ctx, 4, featSalt) : []),
+    () => (ctx ? pickFeatured(ctx, 3, featSalt) : []),
     [ctx, featSalt]
   );
-
-  function exploreFeatured(a) {
-    const phrase = `Album nello stesso spirito di "${a.title}" di ${a.artist}: 3 dischi affini ma diversi da questo.`;
-    runSearch(phrase, { label: a.title, intent: phrase });
-  }
 
   // --- Inserimento vocale (Web Speech API) ---
   useEffect(() => {
@@ -394,37 +390,77 @@ export default function SearchApp() {
         </div>
       </div>
 
-      {/* VETRINA CONTESTUALE — solo home, prima di una ricerca */}
+      {/* VETRINA CONTESTUALE — solo home, prima di una ricerca.
+          Su mobile è un'isola che si apre al tap; su desktop è sempre aperta. */}
       {!searchActive && ctx && featured.length > 0 && (
-        <div className="ft-rise mt-12 max-w-4xl mx-auto">
-          <div className="flex items-baseline justify-between gap-3 mb-4">
-            <p className="text-sm text-zinc-500">
-              <span className="text-zinc-300">{ctx.label}</span>
+        <div className="ft-rise mt-12 max-w-5xl mx-auto">
+          {/* Testata isola — solo mobile */}
+          <button
+            onClick={() => setVetrinaOpen((o) => !o)}
+            aria-expanded={vetrinaOpen}
+            className="lg:hidden tap w-full glass rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-left"
+          >
+            <span className="text-sm min-w-0 truncate">
+              <span className="text-zinc-300 font-medium">{ctx.label}</span>
               <span className="text-zinc-600"> · </span>
-              {ctx.hint}
-            </p>
-            <button
-              onClick={() => setFeatSalt((s) => s + 1)}
-              aria-label="Rimescola i consigli"
-              className="tap text-zinc-500 hover:text-accent text-xs flex items-center gap-1.5 shrink-0"
-            >
-              <i className="fa-solid fa-shuffle"></i> rimescola
-            </button>
-          </div>
-          <div key={`feat-${featSalt}`} className="ft-rise grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {featured.map((a) => (
-              <button
-                key={`${a.artist}-${a.title}`}
-                onClick={() => exploreFeatured(a)}
-                disabled={loading}
-                className="tap glass glass-lift rounded-xl p-4 text-left flex flex-col gap-1 transition disabled:opacity-50"
-              >
-                <span className="font-mono text-[10px] text-zinc-500">{a.year}</span>
-                <span className="font-bold leading-snug">{a.title}</span>
-                <span className="text-sm text-accent">{a.artist}</span>
-                <span className="text-[11px] text-zinc-500 leading-relaxed mt-1">{a.blurb}</span>
-              </button>
-            ))}
+              <span className="text-zinc-500">{featured.length} dischi per adesso</span>
+            </span>
+            <i
+              className={`fa-solid fa-chevron-down text-xs shrink-0 transition-transform duration-300 ${
+                vetrinaOpen ? "rotate-180 text-accent" : "text-zinc-500"
+              }`}
+            ></i>
+          </button>
+
+          <div className={`vetrina-panel ${vetrinaOpen ? "is-open" : ""}`}>
+            <div>
+              <div className="pt-4 lg:pt-0">
+                {/* Riga contestuale — desktop */}
+                <div className="hidden lg:flex items-baseline justify-between gap-3 mb-4">
+                  <p className="text-sm text-zinc-500">
+                    <span className="text-zinc-300">{ctx.label}</span>
+                    <span className="text-zinc-600"> · </span>
+                    {ctx.hint}
+                  </p>
+                  <button
+                    onClick={() => setFeatSalt((s) => s + 1)}
+                    aria-label="Rimescola i consigli"
+                    className="tap text-zinc-500 hover:text-accent text-xs flex items-center gap-1.5 shrink-0"
+                  >
+                    <i className="fa-solid fa-shuffle"></i> rimescola
+                  </button>
+                </div>
+                {/* Rimescola — mobile, dentro il pannello */}
+                <div className="lg:hidden flex justify-end mb-3">
+                  <button
+                    onClick={() => setFeatSalt((s) => s + 1)}
+                    aria-label="Rimescola i consigli"
+                    className="tap text-zinc-500 hover:text-accent text-xs flex items-center gap-1.5"
+                  >
+                    <i className="fa-solid fa-shuffle"></i> rimescola
+                  </button>
+                </div>
+
+                <div
+                  key={`feat-${featSalt}`}
+                  className="ft-rise grid gap-4 sm:grid-cols-2 lg:grid-cols-3 items-start"
+                >
+                  {featured.map((a) => {
+                    const k = `${a.artist}-${a.title}`;
+                    return (
+                      <AlbumCard
+                        key={k}
+                        album={{ ...a, description: a.blurb }}
+                        compact
+                        expanded={expandedKey === k}
+                        onToggle={() => setExpandedKey((x) => (x === k ? null : k))}
+                        onFindSimilar={findSimilar}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

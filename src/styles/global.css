@@ -146,6 +146,21 @@ header, main, footer { position: relative; z-index: 2; }
 }
 .ft-rise { animation: ft-rise .4s var(--ease-out) both; }
 
+/* VETRINA — su mobile è un'isola che si apre al tap; su desktop sempre aperta */
+.vetrina-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows .32s var(--ease-fluid);
+}
+.vetrina-panel.is-open { grid-template-rows: 1fr; }
+.vetrina-panel > div { overflow: hidden; min-height: 0; }
+@media (min-width: 1024px) {
+  .vetrina-panel { grid-template-rows: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vetrina-panel { transition: none; }
+}
+
 .chat-bubble-user { background: var(--accent-color); color: white; border-radius: 16px 16px 0px 16px; align-self: flex-end; }
 .chat-bubble-ai { background: rgba(255,255,255,0.05); color: #e4e4e7; border-radius: 16px 16px 16px 0px; align-self: flex-start; border: 1px solid rgba(255,255,255,0.1); }
 
