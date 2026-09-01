@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../hooks/useAuth";
 import { listItems, deleteItem, decadeOf } from "../../lib/collection";
+import { getProfile } from "../../lib/profile";
 import CollectionItemForm from "./CollectionItemForm";
 import CollectionAddFlow from "./CollectionAddFlow";
 import CollectionImport from "./CollectionImport";
+import CollectionSync from "./CollectionSync";
 
 export default function CollectionApp() {
   const { user, loading, configured } = useAuth();
@@ -22,6 +24,8 @@ export default function CollectionApp() {
   const [editing, setEditing] = useState(null); // item da modificare | null
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [discogsUser, setDiscogsUser] = useState(null);
 
   async function reload() {
     if (!user) return;
@@ -37,8 +41,13 @@ export default function CollectionApp() {
   }
 
   useEffect(() => {
-    if (user) reload();
-    else setItems([]);
+    if (user) {
+      reload();
+      getProfile().then((p) => setDiscogsUser(p?.discogs_username || null)).catch(() => {});
+    } else {
+      setItems([]);
+      setDiscogsUser(null);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
@@ -142,16 +151,27 @@ export default function CollectionApp() {
             {items.length} {items.length === 1 ? "disco" : "dischi"}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() =>
+              discogsUser
+                ? setSyncing(true)
+                : (window.location.href = "/impostazioni#discogs")
+            }
+            title={discogsUser ? `Collezione Discogs: ${discogsUser}` : "Collega Discogs nelle Impostazioni"}
+            className="tap text-sm font-medium bg-white/5 border border-white/10 hover:border-accent/30 hover:text-accent rounded-lg px-3.5 py-2 transition flex items-center gap-2"
+          >
+            <i className="fa-solid fa-rotate text-xs"></i> Sincronizza da Discogs
+          </button>
           <button
             onClick={() => setImporting(true)}
-            className="text-sm font-medium bg-white/5 border border-white/10 hover:border-accent/30 hover:text-accent rounded-lg px-3.5 py-2 transition flex items-center gap-2"
+            className="tap text-sm font-medium bg-white/5 border border-white/10 hover:border-accent/30 hover:text-accent rounded-lg px-3.5 py-2 transition flex items-center gap-2"
           >
             <i className="fa-solid fa-file-import text-xs"></i> Importa
           </button>
           <button
             onClick={() => setAdding(true)}
-            className="text-sm font-semibold bg-accent hover:bg-accent-hover text-ink rounded-lg px-3.5 py-2 transition flex items-center gap-2"
+            className="tap text-sm font-semibold bg-accent hover:bg-accent-hover text-ink rounded-lg px-3.5 py-2 transition flex items-center gap-2"
           >
             <i className="fa-solid fa-plus text-xs"></i> Aggiungi disco
           </button>
@@ -245,6 +265,13 @@ export default function CollectionApp() {
         <CollectionImport
           onClose={() => setImporting(false)}
           onImported={reload}
+        />
+      )}
+      {syncing && discogsUser && (
+        <CollectionSync
+          username={discogsUser}
+          onClose={() => setSyncing(false)}
+          onDone={reload}
         />
       )}
     </div>

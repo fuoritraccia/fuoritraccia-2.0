@@ -254,6 +254,87 @@ export function decadeOf(year) {
   return y ? `${Math.floor(y / 10) * 10}s` : null;
 }
 
+// --- Sincronizzazione dalla collezione pubblica Discogs ---
+
+function discogsItemToRow(it) {
+  return {
+    title: (it.title || "").trim(),
+    artist: (it.artist || "").trim(),
+    original_year: coerceYear(it.year),
+    edition_year: coerceYear(it.year),
+    format: normalizeFormat(it.formatRaw),
+    label: CLEAN(it.label),
+    catalog_number: CLEAN(it.catno),
+    country: CLEAN(it.country),
+    media_condition: normalizeCondition(it.mediaCondition),
+    sleeve_condition: normalizeCondition(it.sleeveCondition),
+    cover_url: CLEAN(it.cover),
+    notes: CLEAN(it.userNotes),
+    discogs_release_id: it.discogs_release_id || null,
+    discogs_url: CLEAN(it.discogsUrl),
+  };
+}
+
+/**
+ * Importa/aggiorna la collezione da Discogs. Matcha per `discogs_release_id`:
+ * gli item già presenti vengono saltati (le note personali non si toccano).
+ * @param {string} username
+ * @param {{ onProgress?: (p:{page:number,pages:number,added:number,skipped:number,failed:number})=>void }} opts
+ * @returns {Promise<{ added:number, skipped:number, failed:number }>}
+ */
+export async function syncFromDiscogs(username, { onProgress } = {}) {
+  const client = requireClient();
+  const userId = currentUserId();
+  if (!username) throw new Error("Nessun account Discogs collegato.");
+
+  // id release già in collezione
+  const { data: existing, error: exErr } = await client
+    .from(TABLE)
+    .select("discogs_release_id")
+    .eq("user_id", userId)
+    .not("discogs_release_id", "is", null);
+  if (exErr) throw exErr;
+  const have = new Set((existing || []).map((r) => Number(r.discogs_release_id)));
+
+  let page = 1;
+  let pages = 1;
+  let added = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  do {
+    const res = await fetch("/.netlify/functions/discogs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "collection", username, page }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Sincronizzazione non riuscita.");
+    pages = data.pagination?.pages || 1;
+
+    const toInsert = [];
+    for (const it of data.items || []) {
+      const id = Number(it.discogs_release_id);
+      if (!id || have.has(id)) {
+        skipped++;
+        continue;
+      }
+      have.add(id);
+      toInsert.push({ ...discogsItemToRow(it), user_id: userId });
+    }
+    if (toInsert.length) {
+      const { error, count } = await client.from(TABLE).insert(toInsert, { count: "exact" });
+      if (error) failed += toInsert.length;
+      else added += count ?? toInsert.length;
+    }
+
+    onProgress?.({ page, pages, added, skipped, failed });
+    page++;
+  } while (page <= pages);
+
+  return { added, skipped, failed };
+}
+
 export const CURRENCIES = ["EUR", "USD", "GBP"];
 export const CURRENCY_SYMBOL = { EUR: "€", USD: "$", GBP: "£" };
 

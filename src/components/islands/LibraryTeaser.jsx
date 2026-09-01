@@ -17,7 +17,7 @@ export default function LibraryTeaser() {
         <div className="max-w-2xl mx-auto text-center">
           <h2 className="text-xl font-bold mb-2">La tua libreria</h2>
           <p className="text-sm text-zinc-500 mb-5">Salva gli album che scopri e costruisci una libreria ordinata, senza algoritmi che decidono per te.</p>
-          <a href="/scopri" className="inline-block bg-accent hover:bg-accent-hover text-ink font-semibold text-sm px-5 py-2.5 rounded-xl transition">
+          <a href="/" className="inline-block bg-accent hover:bg-accent-hover text-ink font-semibold text-sm px-5 py-2.5 rounded-xl transition">
             Inizia a cercare
           </a>
         </div>

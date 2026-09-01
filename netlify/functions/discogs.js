@@ -53,6 +53,30 @@ function normalizeSearchHit(hit) {
   };
 }
 
+function normalizeCollectionItem(r) {
+  const bi = r.basic_information || {};
+  const fmt = (bi.formats || [])[0] || {};
+  const lbl = (bi.labels || [])[0] || {};
+  const notes = Array.isArray(r.notes) ? r.notes : [];
+  const noteVal = (id) => notes.find((n) => n.field_id === id)?.value || "";
+  return {
+    discogs_release_id: bi.id || null,
+    title: bi.title || "",
+    artist: (bi.artists || []).map((a) => cleanName(a.name)).filter(Boolean).join(", "),
+    year: bi.year || "",
+    formatRaw: [fmt.name, ...(fmt.descriptions || []), fmt.text].filter(Boolean).join(" "),
+    label: cleanName(lbl.name),
+    catno: lbl.catno || "",
+    country: "",
+    cover: bi.cover_image || bi.thumb || "",
+    discogsUrl: bi.id ? `https://www.discogs.com/release/${bi.id}` : "",
+    // campi standard della collezione Discogs: 1 = Media Condition, 2 = Sleeve Condition, 3 = Notes
+    mediaCondition: noteVal(1),
+    sleeveCondition: noteVal(2),
+    userNotes: noteVal(3),
+  };
+}
+
 function normalizeRelease(rel, originalYear) {
   const fmt = (rel.formats || [])[0] || {};
   const descriptions = (fmt.descriptions || []).filter(Boolean);
@@ -121,9 +145,26 @@ exports.handler = async function (event) {
       return json(200, { release: normalizeRelease(rel, originalYear) });
     }
 
+    if (body.action === "collection") {
+      const username = String(body.username || "").trim().replace(/[^A-Za-z0-9._-]/g, "");
+      if (!username) return json(400, { error: "Username Discogs mancante." });
+      const page = Math.max(1, parseInt(body.page, 10) || 1);
+      const data = await discogsFetch(
+        `/users/${encodeURIComponent(username)}/collection/folders/0/releases?per_page=100&page=${page}&sort=added&sort_order=desc`,
+        token
+      );
+      return json(200, {
+        pagination: data.pagination || { page, pages: 1, items: 0 },
+        items: (data.releases || []).map(normalizeCollectionItem),
+      });
+    }
+
     return json(400, { error: "Azione non valida" });
   } catch (err) {
     if (err.status === 429) return json(429, { error: "Discogs è occupato in questo momento. Riprova tra qualche secondo." });
+    if (err.status === 404) return json(404, { error: "Utente Discogs non trovato." });
+    if (err.status === 401 || err.status === 403)
+      return json(403, { error: "Questa collezione non è pubblica. Rendila pubblica su Discogs e riprova." });
     return json(502, { error: "Non riesco a contattare Discogs adesso." });
   }
 };

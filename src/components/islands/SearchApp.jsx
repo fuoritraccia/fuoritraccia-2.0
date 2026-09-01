@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import AlbumCard from "./AlbumCard";
 import SearchSkeleton from "./SearchSkeleton";
 import { pickMonoliti } from "../../data/genres";
+import { getContext, pickFeatured } from "../../data/featured";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
@@ -82,6 +83,8 @@ export default function SearchApp() {
   const [viewNonce, setViewNonce] = useState(0);
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
+  const [ctx, setCtx] = useState(null); // contesto ora/giorno/stagione, solo dopo il mount
+  const [featSalt, setFeatSalt] = useState(0);
 
   const baseIntentRef = useRef(""); // intento originale dell'utente (non cresce col drill-down)
   const reqIdRef = useRef(0);
@@ -146,10 +149,13 @@ export default function SearchApp() {
 
     const prompt = `Un utente cerca musica descrivendo così il suo mood/richiesta: "${promptText}".\n${RESPONSE_SCHEMA_HINT}`;
 
+    const ctrl = new AbortController();
+    const killer = setTimeout(() => ctrl.abort(), 28000);
     try {
       const res = await fetch("/.netlify/functions/gemini", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: ctrl.signal,
         body: JSON.stringify({
           model: GEMINI_MODEL,
           payload: {
@@ -158,6 +164,7 @@ export default function SearchApp() {
           },
         }),
       });
+      clearTimeout(killer);
       const data = await res.json();
       if (reqId !== reqIdRef.current) return;
 
@@ -185,9 +192,14 @@ export default function SearchApp() {
         histMode,
         intent,
       });
-    } catch {
+    } catch (e) {
+      clearTimeout(killer);
       if (reqId !== reqIdRef.current) return;
-      setError("Qualcosa è andato storto nella ricerca. Riprova tra poco.");
+      setError(
+        e?.name === "AbortError"
+          ? "La ricerca ci sta mettendo troppo. Riprova tra un momento."
+          : "Qualcosa è andato storto nella ricerca. Riprova tra poco."
+      );
       setLoading(false);
     }
   }
@@ -213,6 +225,21 @@ export default function SearchApp() {
     const q = query.trim();
     if (q) runSearch(q, { label: q, intent: q });
     else showMonoliti();
+  }
+
+  // Contesto (ora/giorno/stagione) calcolato solo lato client
+  useEffect(() => {
+    setCtx(getContext());
+  }, []);
+
+  const featured = useMemo(
+    () => (ctx ? pickFeatured(ctx, 4, featSalt) : []),
+    [ctx, featSalt]
+  );
+
+  function exploreFeatured(a) {
+    const phrase = `Album nello stesso spirito di "${a.title}" di ${a.artist}: 3 dischi affini ma diversi da questo.`;
+    runSearch(phrase, { label: a.title, intent: phrase });
   }
 
   // --- Inserimento vocale (Web Speech API) ---
@@ -367,9 +394,44 @@ export default function SearchApp() {
         </div>
       </div>
 
+      {/* VETRINA CONTESTUALE — solo home, prima di una ricerca */}
+      {!searchActive && ctx && featured.length > 0 && (
+        <div className="ft-rise mt-12 max-w-4xl mx-auto">
+          <div className="flex items-baseline justify-between gap-3 mb-4">
+            <p className="text-sm text-zinc-500">
+              <span className="text-zinc-300">{ctx.label}</span>
+              <span className="text-zinc-600"> · </span>
+              {ctx.hint}
+            </p>
+            <button
+              onClick={() => setFeatSalt((s) => s + 1)}
+              aria-label="Rimescola i consigli"
+              className="tap text-zinc-500 hover:text-accent text-xs flex items-center gap-1.5 shrink-0"
+            >
+              <i className="fa-solid fa-shuffle"></i> rimescola
+            </button>
+          </div>
+          <div key={`feat-${featSalt}`} className="ft-rise grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {featured.map((a) => (
+              <button
+                key={`${a.artist}-${a.title}`}
+                onClick={() => exploreFeatured(a)}
+                disabled={loading}
+                className="tap glass glass-lift rounded-xl p-4 text-left flex flex-col gap-1 transition disabled:opacity-50"
+              >
+                <span className="font-mono text-[10px] text-zinc-500">{a.year}</span>
+                <span className="font-bold leading-snug">{a.title}</span>
+                <span className="text-sm text-accent">{a.artist}</span>
+                <span className="text-[11px] text-zinc-500 leading-relaxed mt-1">{a.blurb}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ATMOSFERE — posizione secondaria; su mobile spariscono nei risultati */}
       <div className={searchActive ? "hidden sm:block" : "block"}>
-        <p className="text-center text-sm text-zinc-500 mt-10 mb-6">
+        <p className="text-center text-sm text-zinc-500 mt-12 mb-6">
           …o parti da qui: cerchi un'atmosfera?
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4 max-w-5xl mx-auto">

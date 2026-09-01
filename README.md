@@ -77,19 +77,32 @@ l'utente possiede fisicamente, salvato su Supabase (tabella `collection_items`).
   Report finale: righe importate / scartate (dati obbligatori mancanti) / fallite,
   con dettaglio riga per riga.
 
-### Attivare la tabella
+### Collegare Discogs e sincronizzare
+Il collegamento è **solo dati**, non un metodo di login (resti dentro con Google).
+Non serve OAuth né una app Discogs: usiamo il `DISCOGS_TOKEN` esistente, che legge
+qualsiasi collezione **pubblica**.
+1. Impostazioni → **Connessioni → Discogs**: inserisci il tuo username (la collezione
+   deve essere pubblica). Salvato in `user_profiles.discogs_username` (migration 0003).
+2. `/collezione` → **Sincronizza da Discogs**: scorre tutte le pagine, matcha per
+   `discogs_release_id` (non per titolo), inserisce solo i nuovi. Le tue note personali
+   sugli item già presenti **non** vengono toccate. Report finale aggiunti / già presenti / falliti.
+
+*(Spotify: rimandato a uno step dedicato.)*
+
+### Attivare le tabelle
 Esegui le migration **in ordine, una volta** sul progetto Supabase (Dashboard →
 *SQL Editor* → incolla → *Run*, oppure `supabase db push`):
-- `supabase/migrations/0001_collection_items.sql` — schema + indici + trigger + RLS
-- `supabase/migrations/0002_collection_personal_fields.sql` — campi `acquired_from`,
-  `price_paid`, `price_currency`, `discogs_release_id`, `discogs_url`
+- `0001_collection_items.sql` — schema Collezione + indici + trigger + RLS
+- `0002_collection_personal_fields.sql` — campi personali + `discogs_release_id`
+- `0003_user_profiles.sql` — tabella `user_profiles` (username Discogs), RLS owner-only
 
 La funzione Discogs richiede la env var `DISCOGS_TOKEN` (già usata anche da `gemini.js`).
 
 ### File coinvolti
-- `supabase/migrations/0001_*.sql`, `0002_*.sql`
-- `netlify/functions/discogs.js` — proxy Discogs (search + release+master, 429 backoff)
-- `src/lib/discogs.js` — client (`searchDiscogs`, `getDiscogsRelease`, `releaseToForm`)
+- `supabase/migrations/0001..0003_*.sql`
+- `netlify/functions/discogs.js` — proxy Discogs (search / release+master / **collection**, 429 backoff)
+- `src/lib/discogs.js` — client ricerca; `src/lib/profile.js` — collegamento account
+- `src/components/islands/CollectionSync.jsx` — modale di sincronizzazione
 - `src/lib/collection.js` — data layer, costanti, `emptyItem()`/`itemToForm()`/`toItemPayload()`
 - `src/components/islands/CollectionApp.jsx` — pagina (gate auth, lista, filtri)
 - `src/components/islands/CollectionAddFlow.jsx` — flusso Aggiungi (ricerca Discogs → form)
@@ -104,17 +117,16 @@ predisposto (`user_id` + RLS): basterà una tabella `collection_shares` e una po
 
 ## Struttura completa del sito
 
-Ordine di navigazione (header): **Inizia a cercare · Libreria · Collezione · Generi · Impostazioni**.
+Ordine di navigazione (header): **Libreria · Collezione · Generi · Impostazioni**.
 Il footer linka Chi siamo · Contatti · Privacy.
 
-- `/` — Home
-- `/scopri` — tool di scoperta. Barra di ricerca libera protagonista (con dettatura vocale via Web Speech API, `it-IT`) → pipeline IA (`gemini`).
-  - **Invio a vuoto** → i "monoliti": 1 disco per genere dalla lista curata `src/data/genres.js` (12 generi × 3), ruotato per sessione (`src/data/rotation.js`), nessuna chiamata IA. I sottofiltri diventano i nomi dei generi.
-  - **Card atmosfera** secondarie ("…o parti da qui: cerchi un'atmosfera?"): 6 fisse (Carica, Rilassante, Concentrata, Allegra, Introspettiva, Stupiscimi).
-  - Dopo invio/tap la pagina scorre automaticamente ai risultati (sottofiltri in cima); il tasto indietro **non** forza lo scroll.
-  - Card risultati a fisarmonica; pannello "i" con approfondimento IA lazy + chat sull'album; sottofiltri IA; cronologia browser (tasto indietro ripristina i risultati senza richiamare l'IA). Accetta `?mood=...` (da /generi) e `?r=<slug>` / `?r=monoliti`.
+- `/` — **è il tool di scoperta** (`SearchApp`). Barra di ricerca libera protagonista (con dettatura vocale via Web Speech API, `it-IT`) → pipeline IA (`gemini`). `/scopri` fa 301 a `/` (`public/_redirects`, query preservata).
+  - **Vetrina "In evidenza adesso"**: 4 album che cambiano con ora/giorno/stagione (`src/data/featured.js`, ~37 album taggati `energy`+mood; `getContext()` + `pickFeatured()`). Riga contestuale non invasiva ("Martedì sera · per scaricare la giornata") + pulsante "rimescola". Tap su una card → ricerca "nello stesso spirito". Solo lato client (niente mismatch di hydration sull'orario).
+  - **Invio a vuoto** → i "monoliti": 1 disco per genere dalla lista curata `src/data/genres.js`.
+  - **Card atmosfera** secondarie: 6 fisse (Carica, Rilassante, Concentrata, Allegra, Introspettiva, Stupiscimi).
+  - Card risultati a fisarmonica; pannello "i" (approfondimento IA lazy + chat); sottofiltri smart; cronologia browser (indietro ripristina senza richiamare l'IA); timeout client a 28s sulla ricerca. Accetta `?mood=...` (da /generi) e `?r=<slug>` / `?r=monoliti`.
 - `/libreria` — Preferiti (Supabase, richiede login), soglia IA a 50 album
-- `/collezione` — dischi fisici (Supabase, richiede login); "Aggiungi disco" via ricerca Discogs
+- `/collezione` — dischi fisici (Supabase, richiede login); "Aggiungi disco" via ricerca Discogs; **"Sincronizza da Discogs"** se hai collegato l'account nelle Impostazioni
 - `/generi` — panoramica statica di 12 generi principali con 3 caposaldi ciascuno (`src/data/genres.js`), ognuno con link a `/scopri?mood=…`. **Nessun accenno esplicito a "IA"** nei testi.
 - `/impostazioni` — tema / colore accento / lingua (`SettingsPanel.jsx`, persistito in `localStorage`)
 - `/chi-siamo` — include in fondo il testo "Solo album, sempre verificati" (ex pagina Come funziona)
