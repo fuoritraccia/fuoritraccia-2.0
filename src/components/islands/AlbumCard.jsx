@@ -84,7 +84,9 @@ export default function AlbumCard({
     <div
       className={`album-card glass ${expanded ? "" : "glass-lift"} rounded-2xl ${
         compact ? "p-4" : "p-5 sm:p-8"
-      } flex flex-col group relative`}
+      } flex flex-col group relative transition-transform duration-150 ${
+        expanded ? "" : "active:scale-[.99]"
+      }`}
     >
       <div className="vinyl-peek" aria-hidden="true"></div>
 
@@ -139,7 +141,7 @@ export default function AlbumCard({
                     target="_blank"
                     rel="noreferrer"
                     tabIndex={expanded ? 0 : -1}
-                    className="flex items-center gap-1.5 bg-zinc-900/40 border border-zinc-800 hover:bg-zinc-800/80 rounded-lg px-3 py-2 text-xs font-medium transition shrink-0"
+                    className="tap flex items-center gap-1.5 bg-zinc-900/40 border border-zinc-800 hover:bg-zinc-800/80 rounded-lg px-3 py-2 text-xs font-medium transition shrink-0"
                   >
                     <i className={p.icon}></i> {p.label}
                   </a>
@@ -151,14 +153,14 @@ export default function AlbumCard({
               <button
                 onClick={() => onFindSimilar?.(album)}
                 tabIndex={expanded ? 0 : -1}
-                className="flex-1 text-xs font-medium bg-zinc-900/40 border border-accent/30 text-accent hover:bg-accent/10 rounded-lg px-3 py-2.5 transition flex items-center justify-center gap-1.5 min-w-[120px]"
+                className="tap flex-1 text-xs font-medium bg-zinc-900/40 border border-accent/30 text-accent hover:bg-accent/10 rounded-lg px-3 py-2.5 transition flex items-center justify-center gap-1.5 min-w-[120px]"
               >
                 <i className="fa-solid fa-wand-magic-sparkles"></i> Più come questo
               </button>
               <button
                 onClick={toggleSave}
                 tabIndex={expanded ? 0 : -1}
-                className={`flex-1 text-xs font-medium rounded-lg px-3 py-2.5 transition flex items-center justify-center gap-1.5 min-w-[130px] ${
+                className={`tap flex-1 text-xs font-medium rounded-lg px-3 py-2.5 transition flex items-center justify-center gap-1.5 min-w-[130px] ${
                   saved
                     ? "bg-white/6 border border-white/10 text-zinc-400"
                     : "bg-accent/10 border border-accent/30 text-accent hover:bg-accent/15"
@@ -173,7 +175,7 @@ export default function AlbumCard({
                 aria-label="Approfondimento e chat su questo album"
                 aria-expanded={infoOpen}
                 aria-controls={infoId}
-                className={`shrink-0 w-11 h-[42px] rounded-lg border flex items-center justify-center text-sm transition ${
+                className={`tap shrink-0 w-11 h-[42px] rounded-lg border flex items-center justify-center text-sm transition ${
                   infoOpen
                     ? "bg-accent/15 border-accent/40 text-accent"
                     : "bg-zinc-900/40 border-accent/30 text-accent hover:bg-accent/10"

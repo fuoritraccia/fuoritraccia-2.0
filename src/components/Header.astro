@@ -1,28 +1,39 @@
 ---
 import AuthButton from "./islands/AuthButton.jsx";
+import { NAV_LINKS } from "../data/nav.js";
 
-const links = [
-  { href: "/scopri", label: "Inizia a cercare" },
-  { href: "/libreria", label: "Libreria" },
-  { href: "/collezione", label: "Collezione" },
-  { href: "/generi", label: "Generi" },
-  { href: "/impostazioni", label: "Impostazioni" },
-];
+const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 ---
 <header class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-5">
   <div class="flex items-center justify-between gap-4">
-    <a href="/" class="flex items-center gap-2.5 group shrink-0">
-      <div class="w-10 h-10 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center text-accent shrink-0 transition-transform duration-500 group-hover:rotate-[360deg]">
+    <div class="flex items-center gap-2.5 shrink-0">
+      <button
+        type="button"
+        id="ft-menu-btn"
+        aria-label="Apri il menu"
+        class="lg:hidden tap w-10 h-10 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center text-accent"
+      >
         <i class="fa-solid fa-wave-square text-lg"></i>
-      </div>
-      <span class="text-xl sm:text-2xl font-extrabold tracking-wider">
+      </button>
+      <a
+        href="/"
+        aria-label="Home"
+        class="hidden lg:flex w-10 h-10 rounded-xl bg-accent/10 border border-accent/20 items-center justify-center text-accent transition-transform duration-500 hover:rotate-[360deg]"
+      >
+        <i class="fa-solid fa-wave-square text-lg"></i>
+      </a>
+      <a href="/" class="text-xl sm:text-2xl font-extrabold tracking-wider">
         <span class="text-zinc-100">FUORI</span><span class="text-accent">TRACCIA</span>
-      </span>
-    </a>
+      </a>
+    </div>
 
     <nav class="hidden lg:flex flex-1 items-center justify-center gap-6 text-sm text-zinc-400" aria-label="Navigazione principale">
-      {links.map((l) => (
-        <a href={l.href} class="whitespace-nowrap hover:text-zinc-100 transition">{l.label}</a>
+      {NAV_LINKS.map((l) => (
+        <a
+          href={l.href}
+          aria-current={path === l.href.replace(/\/$/, "") ? "page" : undefined}
+          class="whitespace-nowrap transition hover:text-zinc-100 aria-[current=page]:text-zinc-100"
+        >{l.label}</a>
       ))}
     </nav>
 
@@ -30,13 +41,11 @@ const links = [
       <AuthButton client:load />
     </div>
   </div>
-
-  <nav
-    class="lg:hidden mt-3 -mx-4 px-4 sm:-mx-6 sm:px-6 flex items-center gap-5 text-[13px] text-zinc-400 overflow-x-auto no-scrollbar"
-    aria-label="Navigazione principale"
-  >
-    {links.map((l) => (
-      <a href={l.href} class="whitespace-nowrap hover:text-zinc-100 transition">{l.label}</a>
-    ))}
-  </nav>
 </header>
+
+<script>
+  // Il bottone logo (mobile) apre il drawer, che vive a livello di <body>.
+  document.getElementById("ft-menu-btn")?.addEventListener("click", () => {
+    window.dispatchEvent(new CustomEvent("ft:toggle-drawer"));
+  });
+</script>

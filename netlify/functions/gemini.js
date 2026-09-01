@@ -139,12 +139,13 @@ ZERO CREATIVITÀ SUI DATI SOGGETTIVI/STORICI:
         const parsedData = JSON.parse(cleanJson);
 
         if (parsedData.albums && Array.isArray(parsedData.albums)) {
-          const verifiedAlbums = [];
-          for (const album of parsedData.albums) {
-            const exists = await verifyWithDiscogs(album.artist, album.title, discogsToken);
-            if (exists) verifiedAlbums.push(album);
-          }
-          parsedData.albums = verifiedAlbums;
+          // Verifica i 3 album in parallelo (prima erano in serie -> ~1s di latenza in meno)
+          const checks = await Promise.all(
+            parsedData.albums.map((album) =>
+              verifyWithDiscogs(album.artist, album.title, discogsToken)
+            )
+          );
+          parsedData.albums = parsedData.albums.filter((_, i) => checks[i]);
           responseText = JSON.stringify(parsedData);
         }
       } catch (e) {

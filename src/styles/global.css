@@ -20,6 +20,40 @@ body {
   background-color: var(--void);
   color: #f4f4f5;
   position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Feedback al tocco: risposta visiva immediata prima di qualsiasi rete.
+   Applicato a elementi cliccabili; su iOS il no-op touchstart in BaseLayout
+   fa scattare :active senza ritardo. */
+button, a, [role="button"], summary, label.tap { touch-action: manipulation; }
+.tap { transition: transform .12s var(--ease-out), filter .12s var(--ease-out); }
+.tap:active { transform: scale(.97); filter: brightness(.94); }
+@media (hover: none) {
+  .glass-lift:active { transform: translateY(-2px) scale(.985); }
+}
+
+/* SKELETON — placeholder animati durante le attese */
+@keyframes ft-shimmer {
+  from { background-position: -180% 0; }
+  to   { background-position: 180% 0; }
+}
+.skeleton {
+  background-color: rgba(255,255,255,.05);
+  background-image: linear-gradient(90deg, transparent 0%, rgba(255,255,255,.08) 45%, rgba(255,255,255,.12) 50%, rgba(255,255,255,.08) 55%, transparent 100%);
+  background-size: 220% 100%;
+  animation: ft-shimmer 1.5s ease-in-out infinite;
+  border-radius: 8px;
+}
+html.light .skeleton {
+  background-color: rgba(0,0,0,.04);
+  background-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.05) 45%, rgba(0,0,0,.08) 50%, rgba(0,0,0,.05) 55%, transparent 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tap { transition: none; }
+  .tap:active { transform: none; }
+  .skeleton { animation: none; }
 }
 
 .font-mono { font-family: 'JetBrains Mono', monospace; letter-spacing: 0.02em; }
@@ -87,7 +121,7 @@ header, main, footer { position: relative; z-index: 2; }
 @keyframes spin-vinyl { from { transform: translateY(-50%) translateX(-46px) rotate(50deg); } to { transform: translateY(-50%) translateX(-46px) rotate(410deg); } }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
-.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; overscroll-behavior: contain; }
 
 /* CARD ACCORDION — /scopri: la card dei risultati si allunga rivelando i
    pulsanti (streaming, "Più come questo", "Chiedi", "Salva"). Transizione

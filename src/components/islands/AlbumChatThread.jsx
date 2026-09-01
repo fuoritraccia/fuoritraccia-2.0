@@ -101,7 +101,7 @@ Rispondi in modo conciso e utile (massimo 2-3 frasi).`;
         <button
           onClick={sendMessage}
           disabled={sending}
-          className="bg-accent hover:bg-accent-hover text-ink w-10 h-10 rounded-xl flex items-center justify-center shrink-0 disabled:opacity-50"
+          className="tap bg-accent hover:bg-accent-hover text-ink w-10 h-10 rounded-xl flex items-center justify-center shrink-0 disabled:opacity-50"
           aria-label="Invia"
         >
           <i className="fa-solid fa-paper-plane text-sm"></i>

@@ -159,15 +159,23 @@ riquadro arrotondato tinta accento (`Header.astro`). Export standalone in
 Nota licenza: l'icona `wave-square` è Font Awesome Free (CC BY 4.0), che richiede
 attribuzione da qualche parte se usata pubblicamente.
 
+## Fluidità / "sensazione app" (fatto)
+- **View Transitions native di Astro** (`<ViewTransitions />` in `BaseLayout`): il cambio pagina è un crossfade veloce, niente reload visibile. `transition:persist` su header e layer aurora/grain. `prefetch` (`viewport`) in `astro.config.mjs` → i link sono precaricati.
+  - Hook `astro:before-preparation`: le navigazioni con stessa pathname (i cambi `?r=` di `/scopri`) non passano per il router VT, così `SearchApp` gestisce da solo la sua cronologia.
+- **Menu mobile a drawer** (`MobileNav.astro`, a livello di `<body>` per lo stacking): si apre toccando il badge del logo, slide laterale da sinistra (`transform`, 0.32s `--ease-fluid`), backdrop, scroll-lock, chiusura con backdrop/X/ESC/tap voce. Su desktop resta la nav orizzontale (`NAV_LINKS` in `src/data/nav.js`).
+- **Feedback al tocco**: classe `.tap` (scale + brightness su `:active`) su card, pill, bottoni; `-webkit-tap-highlight-color: transparent` + no-op `touchstart` per far scattare `:active` subito su iOS.
+- **Skeleton animati** (`.skeleton` + keyframe `ft-shimmer`): `SearchSkeleton` durante la ricerca (al posto della griglia "congelata"), righe-scheletro nel pannello "i".
+- **Perf reale**: verifica Discogs in `Promise.all` (era in serie); prompt di `refine` a lunghezza costante (`baseIntentRef`, non cresce col drill-down); `MoodMarquee` reso statico (niente hydration), `LibraryTeaser` `client:visible`, `SettingsPanel` `client:idle`.
+- Tutte le animazioni rispettano `prefers-reduced-motion`.
+
 ## Redesign estetico (in corso)
-- **Nav**: rimosso il CTA "Inizia" dall'header; "Inizia a cercare" è la prima voce di nav. Su mobile la nav è una riga scrollabile sotto logo+account.
+- **Nav**: rimosso il CTA "Inizia" dall'header; "Inizia a cercare" è la prima voce di nav.
 - **Impostazioni** (pagina `/impostazioni`, `SettingsPanel.jsx`): tema chiaro/scuro, 3 colori accento (arancione/blu/smeraldo), selettore lingua (solo Italiano attivo, EN/ES visibili ma disabilitati in attesa di i18n vero). Tutto persistito in `localStorage` (`fuoritraccia_settings`), applicato anche prima del primo paint via script inline in `BaseLayout.astro` per evitare il flash del tema sbagliato
 - **Colore accento dinamico**: `tailwind.config.cjs` ora lega `accent` a una CSS variable (`--accent-color-rgb`), quindi cambiare colore dal pannello impostazioni ricolora tutto il sito a runtime, senza rebuild
 - **Modalità giorno**: prima passata funzionante via override mirato delle utility Tailwind più usate (vedi blocco `html.light` in `global.css`) — copre la maggior parte delle superfici ma non è un refactor completo componente per componente; se emergono zone poco leggibili vanno rifinite lì
-- **Home**: la vecchia card mood singola (`MoodShowcase`) è stata sostituita da `MoodMarquee.jsx` — due righe di chip che scorrono automaticamente in direzioni opposte, integrate nello sfondo, non cliccabili (puramente decorative)
-- **`/scopri` — gerarchia**: la barra di ricerca libera (con dettatura vocale) è l'elemento principale; le 6 card atmosfera sono scese in posizione secondaria ("…o parti da qui: cerchi un'atmosfera?"). Dopo una ricerca la pagina scorre automaticamente ai risultati.
-
-**Ancora da fare su questo fronte:** micro-animazioni/transizioni più diffuse (hover, cambi pagina, scroll) e sfondi ancora più elaborati — richiesta esplicita di "sensazione fluida generale", questa è la prima parte (struttura + impostazioni + naming), la seconda parte (movimento diffuso) è da affrontare a parte.
+- **Home**: `MoodMarquee.astro` — due righe di chip che scorrono (solo CSS, nessun JS), decorative.
+- **`/scopri` — gerarchia**: barra di ricerca libera (con dettatura vocale) protagonista; 6 card atmosfera secondarie. Dopo una ricerca la pagina scorre ai risultati.
+- **Sottofiltri smart**: niente più etichetta "Affina la ricerca". Il modello genera leve tipizzate — `genre`/`era` (scavi dentro) e `axis` (es. "più ruvido", "meno conosciuti"; mostrate con un'icona ↕). Ancorati ai 3 album usciti, non solo alla query. Igiene lato client (dedup contro query/contesto).
 
 ## Rimasto da fare
 - Icone/PWA complete (oggi ci sono `public/favicon.svg` e `public/apple-touch-icon.png`; manca eventuale `favicon.ico` / manifest)
@@ -176,5 +184,5 @@ attribuzione da qualche parte se usata pubblicamente.
   condivisione della Collezione tra account
 - Migrare i Preferiti da localStorage a Supabase; sincronizzare anche le impostazioni con l'account
 - Sostituire `site: "https://fuoritraccia.com"` in `astro.config.mjs` con il dominio reale quando lo hai
-- Micro-animazioni/transizioni diffuse (hover, cambi pagina, scroll) — seconda metà del redesign estetico richiesto
+- Menu hamburger anche sotto i 768px come voce a parte non c'è: il drawer è già mobile-first, ma un check su tablet stretti non guasta
 - i18n vero per EN/ES (oggi solo la struttura del selettore lingua esiste)

@@ -1,7 +1,9 @@
 ---
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
+import MobileNav from "../components/MobileNav.astro";
 import AuthBridge from "../components/islands/AuthBridge.jsx";
+import { ViewTransitions } from "astro:transitions";
 import "../styles/global.css";
 
 interface Props {
@@ -11,14 +13,14 @@ interface Props {
 
 const {
   title,
-  description = "Scopri album ed EP completi guidati dall'intelligenza artificiale. Trova la musica giusta per ogni tua atmosfera.",
+  description = "Scopri album ed EP completi. Trova la musica giusta per ogni tua atmosfera.",
 } = Astro.props;
 ---
 <!DOCTYPE html>
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>{title} | FUORITRACCIA</title>
   <meta name="description" content={description} />
 
@@ -31,6 +33,11 @@ const {
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-title" content="FUORITRACCIA" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0c0c11" />
+
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
   <script is:inline>
     (function () {
@@ -54,16 +61,39 @@ const {
 
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <ViewTransitions />
 </head>
 <body class="text-zinc-100 min-h-screen flex flex-col overflow-x-hidden">
-  <div class="aurora-layer" aria-hidden="true"><span></span><span></span><span></span></div>
-  <div class="grain-layer" aria-hidden="true"></div>
+  <div class="aurora-layer" aria-hidden="true" transition:persist="aurora"><span></span><span></span><span></span></div>
+  <div class="grain-layer" aria-hidden="true" transition:persist="grain"></div>
 
-  <Header />
+  <Header transition:persist="header" />
   <main class="flex-1 w-full">
     <slot />
   </main>
   <Footer />
-  <AuthBridge client:idle />
+  <MobileNav />
+  <AuthBridge client:idle transition:persist="authbridge" />
+
+  <script is:inline>
+    // Feedback :active immediato su iOS (senza questo Safari ritarda lo stato attivo)
+    document.addEventListener("touchstart", function () {}, { passive: true });
+
+    // Le navigazioni interne di /scopri (cambio ?r=) sono gestite da SearchApp
+    // con la sua cronologia: non farle passare per il router di Astro.
+    document.addEventListener("astro:before-preparation", function (event) {
+      try {
+        if (event.from && event.to && event.from.pathname === event.to.pathname) {
+          event.preventDefault();
+        }
+      } catch (e) {}
+    });
+
+    // Chiudi il drawer mobile a ogni cambio pagina
+    document.addEventListener("astro:before-swap", function () {
+      window.dispatchEvent(new CustomEvent("ft:close-drawer"));
+    });
+  </script>
 </body>
 </html>

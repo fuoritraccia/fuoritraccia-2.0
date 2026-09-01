@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import AlbumCard from "./AlbumCard";
+import SearchSkeleton from "./SearchSkeleton";
 import { pickMonoliti } from "../../data/genres";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -14,27 +15,45 @@ const ATMOSPHERES = [
 ];
 
 const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel formato:
-{"albums":[{"artist":"...","title":"...","genre":"...","year":"....","description":"una frase evocativa"}],"subfilters":["...","..."]}
+{"albums":[{"artist":"...","title":"...","genre":"...","year":"....","description":"una frase evocativa"}],"subfilters":[{"label":"...","kind":"genre"}]}
 - "albums": esattamente 3 album reali e verificabili, mai singoli, mai brani sciolti.
-- "subfilters": da 4 a 6 etichette BREVI (1-3 parole) per raffinare o variare QUESTA ricerca specifica:
-  generi musicali più circoscritti o mood affini al contesto di partenza. Devono essere pertinenti a
-  questa richiesta (non generici), diversi tra loro, senza nomi di artisti o album.`;
+- "subfilters": 4-6 leve per cambiare i PROSSIMI 3 risultati rispetto a quelli qui sopra. Ogni voce è un oggetto {"label":"...","kind":"..."}:
+  * kind "genre" = un sotto-genere o una scena più circoscritta (es. "post-bop", "shoegaze britannico")
+  * kind "era"   = un'epoca precisa (es. "anni '70", "primi 2000")
+  * kind "axis"  = uno spostamento lungo una dimensione (es. "più ruvido", "più strumentale", "meno conosciuti", "più recenti")
+  Includi 2-3 voci genre/era e 1-2 voci axis. Etichette brevi (1-3 parole), minuscole, diverse tra loro,
+  niente aggettivi generici, niente nomi di artisti o album, niente cose già vere di tutti e 3 gli album qui sopra.`;
 
 const MONOLITI_PROMPT_BASE =
   "i dischi più imprescindibili e fondamentali, i pilastri di ogni grande genere musicale";
 
-function sanitizeSubfilters(arr) {
+const KINDS = new Set(["genre", "era", "axis"]);
+
+/** Normalizza i sottofiltri (stringhe vecchie o oggetti nuovi) in { label, kind }. */
+function normalizeSubfilters(arr, { query = "", activeLabel = "", prev = [] } = {}) {
   if (!Array.isArray(arr)) return [];
+  const stop = new Set(
+    [query, activeLabel, ...prev.map((p) => (typeof p === "string" ? p : p.label))]
+      .join(" ")
+      .toLowerCase()
+      .split(/[^a-zà-ù0-9']+/i)
+      .filter(Boolean)
+  );
   const seen = new Set();
   const out = [];
   for (const raw of arr) {
-    if (typeof raw !== "string") continue;
-    const s = raw.trim().replace(/^["'•\-\s]+/, "").replace(/["'\s]+$/, "");
-    if (!s || s.length > 40) continue;
-    const k = s.toLowerCase();
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(s);
+    const obj = typeof raw === "string" ? { label: raw, kind: "genre" } : raw || {};
+    let label = String(obj.label || "").trim().replace(/^["'•\-\s]+/, "").replace(/["'\s]+$/, "");
+    if (!label || label.length > 36) continue;
+    const kind = KINDS.has(obj.kind) ? obj.kind : "genre";
+    const key = label.toLowerCase();
+    if (seen.has(key)) continue;
+    // scarta se coincide esattamente col contesto già attivo o con la query
+    if (key === activeLabel.toLowerCase() || key === query.toLowerCase()) continue;
+    // scarta se è una parola singola già presente nella query/contesto
+    if (!label.includes(" ") && stop.has(key)) continue;
+    seen.add(key);
+    out.push({ label, kind });
     if (out.length >= 6) break;
   }
   return out;
@@ -64,7 +83,7 @@ export default function SearchApp() {
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
 
-  const promptRef = useRef("");
+  const baseIntentRef = useRef(""); // intento originale dell'utente (non cresce col drill-down)
   const reqIdRef = useRef(0);
   const recognitionRef = useRef(null);
   const scrollAnchorRef = useRef(null);
@@ -75,11 +94,11 @@ export default function SearchApp() {
 
   const applyState = useCallback((ft) => {
     reqIdRef.current++;
-    promptRef.current = ft.promptText || "";
+    baseIntentRef.current = ft.intent || ft.promptText || "";
     setLoading(false);
     setError("");
     setResults(ft.albums && ft.albums.length ? ft.albums : null);
-    setSubfilters(ft.subfilters || []);
+    setSubfilters(normalizeSubfilters(ft.subfilters));
     setActiveLabel(ft.label || "");
     setExpandedKey(null);
     setViewNonce((n) => n + 1);
@@ -87,7 +106,7 @@ export default function SearchApp() {
 
   const clearToStart = useCallback(() => {
     reqIdRef.current++;
-    promptRef.current = "";
+    baseIntentRef.current = "";
     setLoading(false);
     setError("");
     setResults(null);
@@ -97,8 +116,8 @@ export default function SearchApp() {
     setViewNonce((n) => n + 1);
   }, []);
 
-  function commitView({ promptText, label, albums, subs, url, histMode, extra = {} }) {
-    promptRef.current = promptText;
+  function commitView({ promptText, label, albums, subs, url, histMode, intent, extra = {} }) {
+    if (intent != null) baseIntentRef.current = intent;
     setResults(albums);
     setSubfilters(subs);
     setActiveLabel(label);
@@ -106,17 +125,24 @@ export default function SearchApp() {
     setViewNonce((n) => n + 1);
     setLoading(false);
     if (histMode !== "replace") scrollPendingRef.current = true;
-    const entry = { ftSearch: { promptText, label, albums, subfilters: subs, ...extra } };
+    const entry = {
+      ftSearch: { promptText, label, albums, subfilters: subs, intent: baseIntentRef.current, ...extra },
+    };
     if (histMode === "replace") window.history.replaceState(entry, "", url);
     else window.history.pushState(entry, "", url);
   }
 
-  async function runSearch(promptText, { label = "", history: histMode = "push" } = {}) {
+  async function runSearch(promptText, { label = "", history: histMode = "push", intent } = {}) {
     if (!promptText || !promptText.trim()) return;
     const reqId = ++reqIdRef.current;
     setLoading(true);
     setError("");
     setExpandedKey(null);
+    if (histMode === "push") {
+      // porta subito l'utente sullo skeleton, senza aspettare la risposta
+      scrollPendingRef.current = true;
+      setViewNonce((n) => n + 1);
+    }
 
     const prompt = `Un utente cerca musica descrivendo così il suo mood/richiesta: "${promptText}".\n${RESPONSE_SCHEMA_HINT}`;
 
@@ -150,9 +176,14 @@ export default function SearchApp() {
         promptText,
         label: label || "",
         albums: parsed.albums,
-        subs: sanitizeSubfilters(parsed.subfilters),
+        subs: normalizeSubfilters(parsed.subfilters, {
+          query: intent ?? baseIntentRef.current,
+          activeLabel: label || "",
+          prev: subfilters,
+        }),
         url: `${window.location.pathname}?r=${slugify(label || promptText)}`,
         histMode,
+        intent,
       });
     } catch {
       if (reqId !== reqIdRef.current) return;
@@ -161,7 +192,7 @@ export default function SearchApp() {
     }
   }
 
-  // Enter a vuoto: i "monoliti" (lista curata, nessuna chiamata IA)
+  // Enter a vuoto: i "monoliti" (lista curata, nessuna chiamata)
   function showMonoliti(histMode = "push") {
     reqIdRef.current++;
     const albums = pickMonoliti();
@@ -169,9 +200,10 @@ export default function SearchApp() {
       promptText: MONOLITI_PROMPT_BASE,
       label: "Monoliti",
       albums,
-      subs: albums.map((a) => a.genre),
+      subs: normalizeSubfilters(albums.map((a) => ({ label: a.genre, kind: "genre" }))),
       url: `${window.location.pathname}?r=monoliti`,
       histMode,
+      intent: MONOLITI_PROMPT_BASE,
       extra: { monoliti: true },
     });
     setError("");
@@ -179,7 +211,7 @@ export default function SearchApp() {
 
   function submitFree() {
     const q = query.trim();
-    if (q) runSearch(q, { label: q });
+    if (q) runSearch(q, { label: q, intent: q });
     else showMonoliti();
   }
 
@@ -226,15 +258,12 @@ export default function SearchApp() {
     }
   }
 
-  // Scorri automaticamente ai risultati (sottofiltri in cima) dopo una
-  // ricerca/monoliti avviati dall'utente — non sul tasto indietro.
+  // Scroll automatico ai risultati (sottofiltri in cima) — non sul tasto indietro
   useEffect(() => {
     if (!scrollPendingRef.current) return;
     scrollPendingRef.current = false;
     const el = scrollAnchorRef.current;
     if (!el) return;
-    // doppio rAF: aspetta che il nuovo layout (sottofiltri + risultati) sia
-    // completo prima di calcolare la posizione di scroll
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         el.scrollIntoView({ behavior: "smooth", block: "start" })
@@ -253,11 +282,12 @@ export default function SearchApp() {
     const moodParam = params.get("mood");
     const rParam = params.get("r");
     if (moodParam) {
-      runSearch(moodParam, { label: "", history: "replace" });
+      runSearch(moodParam, { label: "", history: "replace", intent: moodParam });
     } else if (rParam === "monoliti") {
       showMonoliti("replace");
     } else if (rParam) {
-      runSearch(rParam.replace(/-/g, " "), { label: "", history: "replace" });
+      const t = rParam.replace(/-/g, " ");
+      runSearch(t, { label: "", history: "replace", intent: t });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -273,21 +303,23 @@ export default function SearchApp() {
     return () => window.removeEventListener("popstate", onPop);
   }, [applyState, clearToStart]);
 
-  function refine(sub) {
-    const base = promptRef.current || activeLabel || "";
-    const exclude = (results || []).map((a) => `${a.artist} – ${a.title}`).join("; ");
+  function refine(subLabel) {
+    const intent = baseIntentRef.current || "";
+    const focus =
+      activeLabel && activeLabel !== "Monoliti" ? ` (al momento sto guardando "${activeLabel}")` : "";
+    const exclude = (results || []).map((a) => `"${a.title}"`).join(", ");
     const prompt =
-      `${base}\n\nOra restringi e varia la selezione in questa direzione: "${sub}". ` +
-      `Resta coerente con il punto di partenza. Proponi 3 album DIVERSI da questi già mostrati: ${exclude}.`;
-    runSearch(prompt, { label: sub });
+      `${intent}${focus}. Ora sposta la selezione verso: "${subLabel}", ` +
+      `restando coerente con la richiesta iniziale. Proponi 3 album diversi da: ${exclude}.`;
+    runSearch(prompt, { label: subLabel });
   }
 
   function findSimilar(album) {
-    runSearch(
-      `Album simili a "${album.title}" di ${album.artist}, stesso genere/atmosfera ma dischi diversi.`,
-      { label: `Simili a ${album.title}` }
-    );
+    const phrase = `Album simili a "${album.title}" di ${album.artist}, stesso genere/atmosfera ma dischi diversi.`;
+    runSearch(phrase, { label: `Simili a ${album.title}`, intent: phrase });
   }
+
+  const btn = "tap transition"; // feedback al tocco immediato
 
   return (
     <div className="max-w-5xl mx-auto px-6 pb-16 pt-6 sm:pt-10">
@@ -316,7 +348,7 @@ export default function SearchApp() {
             <button
               onClick={toggleVoice}
               aria-label={listening ? "Interrompi dettatura" : "Dettatura vocale"}
-              className={`absolute right-[3.25rem] top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center transition ${
+              className={`${btn} absolute right-[3.25rem] top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center ${
                 listening ? "text-accent bg-accent/10" : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
@@ -328,7 +360,7 @@ export default function SearchApp() {
             onClick={submitFree}
             disabled={loading}
             aria-label="Cerca"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 bg-accent hover:bg-accent-hover text-ink w-9 h-9 rounded-full flex items-center justify-center transition disabled:opacity-50"
+            className={`${btn} absolute right-2.5 top-1/2 -translate-y-1/2 bg-accent hover:bg-accent-hover text-ink w-9 h-9 rounded-full flex items-center justify-center disabled:opacity-50`}
           >
             <i className="fa-solid fa-arrow-right text-sm"></i>
           </button>
@@ -344,9 +376,9 @@ export default function SearchApp() {
           {ATMOSPHERES.map((a) => (
             <button
               key={a.label}
-              onClick={() => runSearch(a.prompt, { label: a.label })}
+              onClick={() => runSearch(a.prompt, { label: a.label, intent: a.prompt })}
               disabled={loading}
-              className="glass rounded-2xl p-6 flex flex-col items-center justify-center gap-3 hover:-translate-y-1 transition disabled:opacity-50 disabled:hover:translate-y-0"
+              className="tap glass glass-lift rounded-2xl p-6 flex flex-col items-center justify-center gap-3 transition disabled:opacity-50"
             >
               <span className="text-4xl">{a.emoji}</span>
               <span className="font-semibold text-lg">{a.label}</span>
@@ -358,50 +390,37 @@ export default function SearchApp() {
       {/* Ancora per lo scroll automatico ai risultati */}
       <div ref={scrollAnchorRef} className="scroll-mt-4"></div>
 
-      {/* SOTTOFILTRI */}
+      {/* SOTTOFILTRI (senza etichetta) */}
       {(hasResults || loading) && subfilters.length > 0 && (
-        <div key={`sf-${viewNonce}`} className="ft-rise mt-10 sm:mt-12">
-          <p className="text-xs font-semibold text-zinc-500 uppercase tracking-widest mb-3 flex items-center gap-2">
-            <i className="fa-solid fa-sliders text-accent"></i>
-            Affina la ricerca
-            {activeLabel && (
-              <>
-                <span className="text-zinc-600">·</span>
-                <span className="normal-case tracking-normal font-medium text-zinc-300 truncate max-w-[16rem]">
-                  {activeLabel}
-                </span>
-              </>
-            )}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {subfilters.map((s) => (
-              <button
-                key={s}
-                onClick={() => refine(s)}
-                disabled={loading}
-                className="glass rounded-full px-4 py-2 text-sm font-medium transition hover:-translate-y-0.5 hover:border-accent/40 hover:text-accent disabled:opacity-50 disabled:hover:translate-y-0"
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {loading && !hasResults && (
-        <div className="mt-14 text-center text-zinc-400 text-sm">
-          <i className="fa-solid fa-record-vinyl fa-spin mr-2"></i> Verifica album in corso...
+        <div key={`sf-${viewNonce}`} className="ft-rise mt-10 sm:mt-12 flex flex-wrap gap-2">
+          {subfilters.map((s) => (
+            <button
+              key={s.label}
+              onClick={() => refine(s.label)}
+              disabled={loading}
+              className="tap glass rounded-full px-4 py-2 text-sm font-medium transition hover:-translate-y-0.5 hover:border-accent/40 hover:text-accent disabled:opacity-50 inline-flex items-center gap-1.5"
+            >
+              {s.kind === "axis" && (
+                <i className="fa-solid fa-arrows-up-down text-[10px] text-accent/70"></i>
+              )}
+              {s.label}
+            </button>
+          ))}
         </div>
       )}
 
       {error && <p className="mt-10 text-center text-sm text-red-400">{error}</p>}
 
-      {hasResults && (
+      {/* Skeleton durante il caricamento */}
+      {loading && (
+        <SearchSkeleton count={hasResults ? results.length : 3} />
+      )}
+
+      {/* Risultati */}
+      {!loading && hasResults && (
         <div
           key={`res-${viewNonce}`}
-          className={`ft-rise mt-8 sm:mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 items-start transition-opacity duration-200 ${
-            loading ? "opacity-40 pointer-events-none" : "opacity-100"
-          }`}
+          className="ft-rise mt-8 sm:mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 items-start"
         >
           {results.map((album) => {
             const key = `${album.artist}-${album.title}`;
@@ -415,12 +434,6 @@ export default function SearchApp() {
               />
             );
           })}
-        </div>
-      )}
-
-      {loading && hasResults && (
-        <div className="mt-6 text-center text-zinc-500 text-xs">
-          <i className="fa-solid fa-record-vinyl fa-spin mr-2"></i> Aggiorno i risultati...
         </div>
       )}
     </div>

@@ -73,9 +73,11 @@ Tono appassionato ma diretto, in italiano. Niente elenchi, niente formattazione 
       </p>
 
       {loading && (
-        <p className="text-sm text-zinc-400 py-2">
-          <i className="fa-solid fa-record-vinyl fa-spin mr-2"></i> Sto raccogliendo il contesto…
-        </p>
+        <div className="space-y-2 py-1" aria-live="polite" aria-label="Sto raccogliendo il contesto">
+          <div className="skeleton h-3.5 w-full"></div>
+          <div className="skeleton h-3.5 w-[92%]"></div>
+          <div className="skeleton h-3.5 w-3/4"></div>
+        </div>
       )}
 
       {error && !loading && (
