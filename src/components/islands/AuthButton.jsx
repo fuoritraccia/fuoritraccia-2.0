@@ -32,10 +32,9 @@ export default function AuthButton() {
     return (
       <button
         onClick={() => window.dispatchEvent(new CustomEvent("ft:auth-required"))}
-        className="h-10 px-3.5 rounded-xl border border-white/8 bg-white/4 text-zinc-300 text-sm font-medium flex items-center gap-2 transition hover:text-accent hover:border-accent/25 hover:bg-accent/5"
+        className="h-9 px-[18px] border border-ink bg-paper text-ink text-[12.5px] font-semibold uppercase tracking-[0.06em] flex items-center gap-2 transition hover:bg-paper-card"
       >
-        <i className="fa-solid fa-arrow-right-to-bracket text-xs"></i>
-        Accedi
+        Accedi <span aria-hidden="true">→</span>
       </button>
     );
   }
@@ -54,23 +53,21 @@ export default function AuthButton() {
         onClick={() => setOpen((o) => !o)}
         aria-label="Account"
         aria-expanded={open}
-        className={`w-10 h-10 rounded-xl border flex items-center justify-center overflow-hidden transition ${
-          open
-            ? "bg-accent/15 border-accent/30"
-            : "bg-white/4 border-white/8 hover:border-accent/25"
+        className={`w-9 h-9 border border-ink flex items-center justify-center overflow-hidden transition ${
+          open ? "bg-accent text-accent-ink" : "bg-paper hover:bg-paper-card"
         }`}
       >
         {avatarUrl ? (
           <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
         ) : (
-          <span className="text-sm font-bold text-accent">{initial}</span>
+          <span className="text-sm font-bold">{initial}</span>
         )}
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-3 w-60 glass rounded-2xl overflow-hidden z-50 shadow-2xl shadow-black/50 animate-[fadeIn_.18s_ease-out]">
-          <div className="px-4 py-3 border-b border-white/8">
-            <p className="text-xs text-zinc-500">Connesso come</p>
+        <div className="absolute right-0 mt-3 w-60 bg-paper-card border border-ink shadow-card overflow-hidden z-50 animate-[fadeIn_.18s_ease-out]">
+          <div className="px-4 py-3 border-b border-rule-soft">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">Connesso come</p>
             <p className="text-sm font-semibold truncate">{label}</p>
           </div>
           <button
@@ -78,9 +75,9 @@ export default function AuthButton() {
               setOpen(false);
               signOut();
             }}
-            className="w-full text-left px-4 py-3 text-sm text-zinc-300 hover:bg-white/5 hover:text-red-400 transition flex items-center gap-2.5"
+            className="w-full text-left px-4 py-3 text-sm text-ink-body hover:bg-paper hover:text-accent-text transition flex items-center gap-2.5"
           >
-            <i className="fa-solid fa-arrow-right-from-bracket text-xs"></i>
+            <span aria-hidden="true">←</span>
             Esci
           </button>
         </div>

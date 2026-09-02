@@ -76,7 +76,7 @@ Rispondi in modo conciso e utile (massimo 2-3 frasi).`;
         {messages.map((m, i) => (
           <div
             key={i}
-            className={`px-4 py-2.5 max-w-[85%] text-sm shadow-sm leading-relaxed ${
+            className={`px-4 py-2.5 max-w-[85%] text-sm leading-relaxed ${
               m.sender === "user" ? "chat-bubble-user" : "chat-bubble-ai"
             }`}
           >
@@ -84,9 +84,7 @@ Rispondi in modo conciso e utile (massimo 2-3 frasi).`;
           </div>
         ))}
         {sending && (
-          <div className="px-4 py-2.5 chat-bubble-ai text-sm">
-            <i className="fa-solid fa-ellipsis fa-fade"></i>
-          </div>
+          <div className="px-4 py-2.5 chat-bubble-ai text-sm tracking-[0.3em]">…</div>
         )}
       </div>
 
@@ -96,15 +94,15 @@ Rispondi in modo conciso e utile (massimo 2-3 frasi).`;
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && sendMessage()}
           placeholder={v.placeholder}
-          className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent"
+          className="flex-1 bg-paper-card border border-ink px-4 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none"
         />
         <button
           onClick={sendMessage}
           disabled={sending}
-          className="tap bg-accent hover:bg-accent-hover text-ink w-10 h-10 rounded-xl flex items-center justify-center shrink-0 disabled:opacity-50"
+          className="tap bg-accent hover:bg-accent-hover text-accent-ink border border-ink w-10 h-10 flex items-center justify-center shrink-0 disabled:opacity-50 text-lg"
           aria-label="Invia"
         >
-          <i className="fa-solid fa-paper-plane text-sm"></i>
+          ↵
         </button>
       </div>
     </div>

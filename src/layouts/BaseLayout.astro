@@ -33,7 +33,7 @@ const {
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-title" content="FUORITRACCIA" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#0c0c11" />
+  <meta name="theme-color" content="#efe4cf" />
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -60,14 +60,11 @@ const {
   </script>
 
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&family=Courier+Prime:wght@400;700&family=Inter:wght@800&display=swap" rel="stylesheet" />
 
   <ViewTransitions />
 </head>
-<body class="text-zinc-100 min-h-screen flex flex-col overflow-x-hidden">
-  <div class="aurora-layer" aria-hidden="true" transition:persist="aurora"><span></span><span></span><span></span></div>
-  <div class="grain-layer" aria-hidden="true" transition:persist="grain"></div>
-
+<body class="min-h-screen flex flex-col overflow-x-hidden">
   <Header transition:persist="header" />
   <main class="flex-1 w-full">
     <slot />

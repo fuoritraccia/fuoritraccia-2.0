@@ -15,6 +15,90 @@ const ATMOSPHERES = [
   { emoji: "🎲", label: "Stupiscimi", prompt: "Sorprendimi con un genere o un'epoca inaspettata, lontana dal mainstream. Qualcosa di eclettico, imprevedibile, fuori dagli schemi soliti — un disco che difficilmente avrei scoperto da solo." },
 ];
 
+// Presentazione delle 6 atmosfere (glossa + catalogo + dettaglio "collage").
+// Parallelo a ATMOSPHERES per indice: label, ordine e prompt NON cambiano.
+const MOOD_UI = [
+  { code: "FT-101 · lato A", gloss: "Batteria avanti, tempi alti, niente pause per pensarci.", tone: "carica", tilt: "-0.5deg" },
+  { code: "02 · FT-102", gloss: "Ambient tiepido, chitarre morbide, volume basso.", tone: "tacca", tilt: "0.4deg" },
+  { code: "03 · FT-103", gloss: "Ripetizione, minimalismo, nessuna voce a distrarre.", tone: "blue", tilt: "-0.3deg" },
+  { code: "04 · FT-104", gloss: "Fiati, ritmi in levare, dischi che sorridono.", tone: "bollino", tilt: "0.55deg" },
+  { code: "05 · FT-105", gloss: "Voci sole, registrazioni ravvicinate, ascolto a occhi chiusi.", tone: "matita", tilt: "-0.6deg" },
+  { code: "06 · FT-106", gloss: "Un disco che non avresti cercato. Fidati della puntina.", tone: "sorpresa", tilt: "0.35deg" },
+];
+
+function MoodCard({ atmo, ui, onPick, disabled }) {
+  const carica = ui.tone === "carica";
+  const surface =
+    ui.tone === "blue"
+      ? "bg-paper-card text-ink lg:bg-blue lg:text-blue-ink" // blu solo su desktop (mobile: carta + dettagli blu)
+      : ui.tone === "sorpresa"
+      ? "bg-accent text-accent-ink"
+      : "bg-paper-card text-ink";
+  const metaColor =
+    ui.tone === "blue" ? "text-blue lg:text-mustard" : ui.tone === "sorpresa" ? "text-[#FBE6C9]" : "text-ink-muted";
+  const glossColor =
+    ui.tone === "blue" ? "text-ink-secondary lg:text-blue-body" : ui.tone === "sorpresa" ? "text-[#FBE6C9]" : "text-ink-secondary";
+
+  const metaEl = (
+    <span className={`relative block font-mono text-[9.5px] lg:text-[11px] uppercase tracking-[0.14em] ${metaColor}`}>
+      {ui.code}
+    </span>
+  );
+
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      disabled={disabled}
+      style={{ "--tilt": ui.tilt }}
+      className={`group relative overflow-hidden border border-ink shadow-[5px_5px_0_#DCCDB2] lg:shadow-mood p-4 lg:p-6 text-left transition disabled:opacity-50 rotate-[var(--tilt)] hover:rotate-0 hover:shadow-[9px_9px_0_#DCCDB2] motion-reduce:rotate-0 motion-reduce:transition-none ${surface}`}
+    >
+      {/* dettaglio collage — uno per card; su mobile resta solo la fascetta di "Stupiscimi" (+ il numero di "Carica") */}
+      {carica && (
+        <span className="absolute top-0 left-0 w-9 h-9 lg:w-14 lg:h-14 bg-accent border-r border-b border-ink flex items-center justify-center font-mono text-[10px] lg:text-xs font-bold text-accent-ink">01</span>
+      )}
+      {ui.tone === "tacca" && (
+        <span aria-hidden="true" className="hidden lg:block absolute left-6 right-6 top-[-11px] h-9 border border-ink border-t-0 rounded-[0_0_220px_220px] bg-paper"></span>
+      )}
+      {ui.tone === "bollino" && (
+        <span aria-hidden="true" className="hidden lg:flex absolute top-[-13px] right-[-13px] w-[66px] h-[66px] bg-mustard border border-ink rounded-full -rotate-6 items-center justify-center text-center font-mono text-[10px] font-bold leading-tight text-ink">€ 12,00<br />USATO</span>
+      )}
+      {ui.tone === "sorpresa" && (
+        <span aria-hidden="true" className="absolute top-2 right-[-26px] w-[110px] lg:top-2.5 lg:right-[-34px] lg:w-[150px] py-1 lg:py-[5px] bg-paper border-y border-ink rotate-[34deg] text-center font-mono text-[9px] lg:text-[10.5px] font-bold uppercase tracking-[0.12em] lg:tracking-[0.16em] text-ink">a sorpresa</span>
+      )}
+
+      {!carica && <div className={ui.tone === "tacca" ? "mt-4 lg:mt-6" : "mt-0 lg:mt-14"}>{metaEl}</div>}
+
+      <span className={`relative block font-black text-[19px] lg:text-mood [font-stretch:100%] lg:[font-stretch:115%] leading-none ${carica ? "mt-10 lg:mt-16" : "mt-2.5 lg:mt-3"}`}>
+        {atmo.label}
+      </span>
+      <span className={`relative block text-[12.5px] lg:text-[14.5px] leading-snug lg:leading-normal mt-2 lg:max-w-[230px] ${glossColor}`}>
+        {ui.gloss}
+      </span>
+
+      {carica && (
+        <span aria-hidden="true" className="hidden lg:block relative h-3.5 mt-4 bg-ink-stripes opacity-45"></span>
+      )}
+      {ui.tone === "blue" && (
+        <span aria-hidden="true" className="flex items-center gap-2.5 mt-4 lg:mt-5">
+          <span className="hidden lg:flex w-9 h-9 rounded-full border border-mustard items-center justify-center shrink-0">
+            <span className="w-1 h-1 rounded-full bg-mustard"></span>
+          </span>
+          <span className="font-mono text-[10px] lg:text-[10.5px] uppercase tracking-[0.14em] text-blue lg:text-mustard">dead wax: “stay in”</span>
+        </span>
+      )}
+      {ui.tone === "matita" && (
+        <span aria-hidden="true" className="hidden lg:block mt-5 pt-3 border-t border-ink font-mono text-[10.5px] text-ink-muted">annotazione a matita: “da solo, la sera”</span>
+      )}
+      {ui.tone === "sorpresa" && (
+        <span className="relative inline-block mt-4 lg:mt-5 border border-accent-ink px-2.5 py-1 font-mono text-[10px] lg:text-[10.5px] uppercase tracking-[0.14em]">pesca dal mucchio</span>
+      )}
+
+      {carica && <div className="mt-3.5">{metaEl}</div>}
+    </button>
+  );
+}
+
 const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel formato:
 {"albums":[{"artist":"...","title":"...","genre":"...","year":"....","description":"una frase evocativa"}],"subfilters":[{"label":"...","kind":"genre"}]}
 - "albums": esattamente 3 album reali e verificabili, mai singoli, mai brani sciolti.
@@ -345,195 +429,259 @@ export default function SearchApp() {
   const btn = "tap transition"; // feedback al tocco immediato
 
   return (
-    <div className="max-w-5xl mx-auto px-6 pb-16 pt-6 sm:pt-10">
-      {/* CAMPO LIBERO — elemento principale */}
-      <div className="w-full max-w-2xl mx-auto">
-        {!searchActive && (
-          <h1 className="text-center text-2xl sm:text-3xl font-extrabold tracking-tight mb-5">
-            Cosa ti va di ascoltare?
-          </h1>
-        )}
-
-        <div className="relative">
-          <i className="fa-solid fa-magnifying-glass absolute left-6 top-1/2 -translate-y-1/2 text-zinc-400 z-10"></i>
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && submitFree()}
-            placeholder="Racconta cosa vuoi ascoltare, o come ti senti…"
-            className={`glass w-full rounded-full py-5 pl-14 ${
-              voiceSupported ? "pr-24" : "pr-16"
-            } placeholder-zinc-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/20 transition shadow-lg text-lg`}
-          />
-
-          {voiceSupported && (
-            <button
-              onClick={toggleVoice}
-              aria-label={listening ? "Interrompi dettatura" : "Dettatura vocale"}
-              className={`${btn} absolute right-[3.25rem] top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center ${
-                listening ? "text-accent bg-accent/10" : "text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
-              <i className={`fa-solid ${listening ? "fa-microphone-lines fa-fade" : "fa-microphone"}`}></i>
-            </button>
-          )}
-
-          <button
-            onClick={submitFree}
-            disabled={loading}
-            aria-label="Cerca"
-            className={`${btn} absolute right-2.5 top-1/2 -translate-y-1/2 bg-accent hover:bg-accent-hover text-ink w-9 h-9 rounded-full flex items-center justify-center disabled:opacity-50`}
-          >
-            <i className="fa-solid fa-arrow-right text-sm"></i>
-          </button>
-        </div>
+    <div className="w-full">
+      {/* RIGA OBI DI TESTATA — a tutta larghezza */}
+      <div className="bg-blue text-paper border-b border-ink font-mono text-[10px] sm:text-xs uppercase tracking-[0.18em] px-5 sm:px-8 xl:px-[72px] py-2.5 sm:py-3 flex items-center justify-between gap-3">
+        <span>Lato A · {searchActive ? "album interi" : "solo album ed EP interi"}</span>
+        <span className="hidden md:inline">Mai singoli · mai playlist</span>
+        <span className="text-right">{hasResults ? "3 dischi · verificati su Discogs" : "Ed. 2026 — FT/LP"}</span>
       </div>
 
-      {/* VETRINA CONTESTUALE — solo home, prima di una ricerca.
-          Su mobile è un'isola che si apre al tap; su desktop è sempre aperta. */}
-      {!searchActive && ctx && featured.length > 0 && (
-        <div className="ft-rise mt-12 max-w-5xl mx-auto">
-          {/* Testata isola — solo mobile */}
-          <button
-            onClick={() => setVetrinaOpen((o) => !o)}
-            aria-expanded={vetrinaOpen}
-            className="lg:hidden tap w-full glass rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-left"
-          >
-            <span className="text-sm min-w-0 truncate">
-              <span className="text-zinc-300 font-medium">{ctx.label}</span>
-              <span className="text-zinc-600"> · </span>
-              <span className="text-zinc-500">{featured.length} dischi per adesso</span>
+      <div className="max-w-content mx-auto px-5 sm:px-8 xl:px-[72px] pb-20 pt-9 sm:pt-[74px]">
+        {/* Occhiello + titolo — solo prima di una ricerca */}
+        {!searchActive && (
+          <div className="max-w-[820px]">
+            <p className="font-mono text-[11px] sm:text-[12.5px] uppercase tracking-[0.22em] text-accent-text mb-3 sm:mb-[18px]">
+              Scoperta musicale · dischi interi
+            </p>
+            <h1 className="font-black text-[42px] sm:text-display [font-stretch:112%] [text-wrap:pretty] m-0">
+              Cosa ti va di ascoltare?
+            </h1>
+          </div>
+        )}
+
+        {/* CAMPO DI RICHIESTA LIBERA — "bustina" */}
+        <div className={`relative ${searchActive ? "mt-2" : "mt-8 sm:mt-11"}`}>
+          {/* striscia OBI */}
+          <span aria-hidden="true" className="absolute left-[-8px] sm:left-[-16px] top-[-14px] sm:top-[-26px] bottom-[-14px] sm:bottom-[-26px] w-11 sm:w-[74px] bg-mustard border border-ink -rotate-[1.2deg] flex items-center justify-center">
+            <span className="font-mono text-[10px] sm:text-xs font-bold uppercase tracking-[0.28em] text-ink [writing-mode:vertical-rl] rotate-180 whitespace-nowrap">
+              Obi · richiesta libera
             </span>
-            <i
-              className={`fa-solid fa-chevron-down text-xs shrink-0 transition-transform duration-300 ${
-                vetrinaOpen ? "rotate-180 text-accent" : "text-zinc-500"
-              }`}
-            ></i>
-          </button>
+          </span>
+          {/* timbro — solo desktop */}
+          <span aria-hidden="true" className="hidden lg:flex flex-col absolute right-8 top-[-40px] z-[2] w-[132px] h-[132px] border-strong border-accent-text rounded-full -rotate-12 items-center justify-center text-center bg-paper/60">
+            <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.14em] leading-tight text-accent-text">
+              Verificato<br />Usato / Ottimo<br />—<br />FT · MMXXVI
+            </span>
+          </span>
 
-          <div className={`vetrina-panel ${vetrinaOpen ? "is-open" : ""}`}>
-            <div>
-              <div className="pt-4 lg:pt-0">
-                {/* Riga contestuale — desktop */}
-                <div className="hidden lg:flex items-baseline justify-between gap-3 mb-4">
-                  <p className="text-sm text-zinc-500">
-                    <span className="text-zinc-300">{ctx.label}</span>
-                    <span className="text-zinc-600"> · </span>
-                    {ctx.hint}
-                  </p>
-                  <button
-                    onClick={() => setFeatSalt((s) => s + 1)}
-                    aria-label="Rimescola i consigli"
-                    className="tap text-zinc-500 hover:text-accent text-xs flex items-center gap-1.5 shrink-0"
-                  >
-                    <i className="fa-solid fa-shuffle"></i> rimescola
-                  </button>
-                </div>
-                {/* Rimescola — mobile, dentro il pannello */}
-                <div className="lg:hidden flex justify-end mb-3">
-                  <button
-                    onClick={() => setFeatSalt((s) => s + 1)}
-                    aria-label="Rimescola i consigli"
-                    className="tap text-zinc-500 hover:text-accent text-xs flex items-center gap-1.5"
-                  >
-                    <i className="fa-solid fa-shuffle"></i> rimescola
-                  </button>
-                </div>
+          <div className="relative bg-paper-card border border-ink shadow-obi p-5 pl-[52px] sm:p-[30px] sm:pl-[92px]">
+            <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-ink-muted mb-3 sm:mb-3.5">
+              Bustina interna — richiesta libera
+            </p>
 
-                <div
-                  key={`feat-${featSalt}`}
-                  className="ft-rise grid gap-4 sm:grid-cols-2 lg:grid-cols-3 items-start"
-                >
-                  {featured.map((a) => {
-                    const k = `${a.artist}-${a.title}`;
-                    return (
-                      <AlbumCard
-                        key={k}
-                        album={{ ...a, description: a.blurb }}
-                        compact
-                        expanded={expandedKey === k}
-                        onToggle={() => setExpandedKey((x) => (x === k ? null : k))}
-                        onFindSimilar={findSimilar}
-                      />
-                    );
-                  })}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6">
+              <div className="flex-1 flex items-center gap-2 border-b-strong border-ink pb-2.5 sm:pb-3">
+                {!query && (
+                  <span aria-hidden="true" className="w-0.5 h-6 sm:h-7 bg-accent shrink-0"></span>
+                )}
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && submitFree()}
+                  aria-label="Richiesta libera"
+                  className="flex-1 min-w-0 bg-transparent border-0 outline-none caret-accent text-base sm:text-lg text-ink"
+                />
+                {voiceSupported && (
+                  <button
+                    type="button"
+                    onClick={toggleVoice}
+                    aria-label={listening ? "Interrompi dettatura" : "Dettatura vocale"}
+                    className={`${btn} shrink-0 h-8 px-2 border border-ink flex items-center justify-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] ${
+                      listening ? "bg-accent text-accent-ink motion-safe:animate-pulse" : "bg-paper text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    <span aria-hidden="true" className="text-[8px]">●</span>
+                    {listening ? "in ascolto" : "detta"}
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={submitFree}
+                disabled={loading}
+                className={`${btn} shrink-0 h-[50px] sm:h-[60px] px-6 sm:px-[30px] bg-accent hover:bg-accent-hover border border-ink text-accent-ink font-black text-sm sm:text-base uppercase tracking-[0.1em] flex items-center justify-center gap-2.5 disabled:opacity-50`}
+              >
+                Cerca <span aria-hidden="true" className="text-lg sm:text-xl">→</span>
+              </button>
+            </div>
+
+            {/* riga dead wax — solo desktop */}
+            <div className="hidden lg:flex items-center gap-5 mt-[22px] font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted">
+              <span className="border border-ink px-2.5 py-1">FT-A/1 ▵ inciso nel dead wax</span>
+              <span className="flex-1 h-px bg-ink/25"></span>
+              <span>33⅓ RPM</span>
+            </div>
+          </div>
+        </div>
+
+        {/* ATMOSFERE — posizione secondaria; su mobile spariscono nei risultati */}
+        <div className={searchActive ? "hidden sm:block" : "block"}>
+          <div className="flex items-baseline gap-3 sm:gap-5 mt-14 sm:mt-20 mb-5 sm:mb-[26px]">
+            <h2 className="font-black text-[20px] sm:text-section [font-stretch:105%] m-0">
+              …o parti da qui: che atmosfera cerchi?
+            </h2>
+            <span className="flex-1 h-px bg-ink"></span>
+            <span className="hidden sm:inline font-mono text-[11.5px] uppercase tracking-[0.18em] text-ink-muted shrink-0">
+              6 atmosfere
+            </span>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-[26px]">
+            {ATMOSPHERES.map((a, i) => (
+              <MoodCard
+                key={a.label}
+                atmo={a}
+                ui={MOOD_UI[i]}
+                disabled={loading}
+                onPick={() => runSearch(a.prompt, { label: a.label, intent: a.prompt })}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* VETRINA CONTESTUALE — "In evidenza adesso", solo home, prima di una
+            ricerca. Su mobile è un'isola che si apre al tap; su desktop sempre aperta. */}
+        {!searchActive && ctx && featured.length > 0 && (
+          <div className="ft-rise mt-10 sm:mt-14">
+            <div className="flex items-center gap-3 sm:gap-4 font-mono text-[10px] sm:text-[11.5px] uppercase tracking-[0.16em] text-ink-muted">
+              <span>In evidenza adesso ↓</span>
+              <span className="flex-1 h-px bg-ink/30"></span>
+              <span className="hidden sm:inline">3 album scelti per l'ora e la stagione</span>
+            </div>
+
+            {/* Testata isola — solo mobile */}
+            <button
+              onClick={() => setVetrinaOpen((o) => !o)}
+              aria-expanded={vetrinaOpen}
+              className="lg:hidden tap w-full bg-paper-card border border-ink px-4 py-3 mt-4 flex items-center justify-between gap-3 text-left"
+            >
+              <span className="font-mono text-[11px] uppercase tracking-[0.14em] min-w-0 truncate">
+                <span className="text-ink">{ctx.label}</span>
+                <span className="text-ink-muted"> · {featured.length} dischi per adesso</span>
+              </span>
+              <span
+                aria-hidden="true"
+                className={`shrink-0 transition-transform duration-300 ${vetrinaOpen ? "rotate-180 text-accent-text" : "text-ink-muted"}`}
+              >▾</span>
+            </button>
+
+            <div className={`vetrina-panel ${vetrinaOpen ? "is-open" : ""}`}>
+              <div>
+                <div className="pt-4 lg:pt-5">
+                  {/* Riga contestuale — desktop */}
+                  <div className="hidden lg:flex items-baseline justify-between gap-3 mb-4">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
+                      <span className="text-ink">{ctx.label}</span> · {ctx.hint}
+                    </p>
+                    <button
+                      onClick={() => setFeatSalt((s) => s + 1)}
+                      aria-label="Rimescola i consigli"
+                      className="tap font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted hover:text-accent-text shrink-0"
+                    >
+                      ↻ rimescola
+                    </button>
+                  </div>
+                  {/* Rimescola — mobile, dentro il pannello */}
+                  <div className="lg:hidden flex justify-end mb-3">
+                    <button
+                      onClick={() => setFeatSalt((s) => s + 1)}
+                      aria-label="Rimescola i consigli"
+                      className="tap font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted hover:text-accent-text"
+                    >
+                      ↻ rimescola
+                    </button>
+                  </div>
+
+                  <div
+                    key={`feat-${featSalt}`}
+                    className="ft-rise grid gap-4 sm:grid-cols-2 lg:grid-cols-3 items-start"
+                  >
+                    {featured.map((a) => {
+                      const k = `${a.artist}-${a.title}`;
+                      return (
+                        <AlbumCard
+                          key={k}
+                          album={{ ...a, description: a.blurb }}
+                          compact
+                          expanded={expandedKey === k}
+                          onToggle={() => setExpandedKey((x) => (x === k ? null : k))}
+                          onFindSimilar={findSimilar}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* ATMOSFERE — posizione secondaria; su mobile spariscono nei risultati */}
-      <div className={searchActive ? "hidden sm:block" : "block"}>
-        <p className="text-center text-sm text-zinc-500 mt-12 mb-6">
-          …o parti da qui: cerchi un'atmosfera?
-        </p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4 max-w-5xl mx-auto">
-          {ATMOSPHERES.map((a) => (
+        {/* Ancora per lo scroll automatico ai risultati */}
+        <div ref={scrollAnchorRef} className="scroll-mt-4"></div>
+
+        {/* SOTTOFILTRI */}
+        {(hasResults || loading) && subfilters.length > 0 && (
+          <div
+            key={`sf-${viewNonce}`}
+            className="ft-rise mt-10 sm:mt-12 flex flex-wrap items-center gap-2.5 sm:gap-3 font-mono text-[11px] sm:text-[11.5px] uppercase tracking-[0.12em]"
+          >
+            <span className="text-ink-muted">Scava dentro →</span>
+            {subfilters.map((s) => {
+              const lever = s.kind === "axis";
+              return (
+                <button
+                  key={s.label}
+                  onClick={() => refine(s.label)}
+                  disabled={loading}
+                  className={`${btn} border px-2.5 py-1.5 disabled:opacity-50 ${
+                    lever ? "border-blue text-blue hover:bg-blue hover:text-paper" : "border-ink text-ink hover:bg-ink hover:text-paper"
+                  }`}
+                >
+                  {lever && <span aria-hidden="true">↕ </span>}
+                  {s.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {error && (
+          <div className="mt-10 bg-paper-card border border-ink shadow-card p-6 max-w-prose">
+            <p className="font-black text-section-sm sm:text-section mb-2">Non ha funzionato</p>
+            <p className="font-mono text-sm text-ink-body mb-4">{error}</p>
             <button
-              key={a.label}
-              onClick={() => runSearch(a.prompt, { label: a.label, intent: a.prompt })}
-              disabled={loading}
-              className="tap glass glass-lift rounded-2xl p-6 flex flex-col items-center justify-center gap-3 transition disabled:opacity-50"
+              onClick={submitFree}
+              className={`${btn} border border-ink px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] hover:bg-ink hover:text-paper`}
             >
-              <span className="text-4xl">{a.emoji}</span>
-              <span className="font-semibold text-lg">{a.label}</span>
+              Riprova
             </button>
-          ))}
-        </div>
+          </div>
+        )}
+
+        {/* Skeleton durante il caricamento */}
+        {loading && <SearchSkeleton count={hasResults ? results.length : 3} />}
+
+        {/* Risultati */}
+        {!loading && hasResults && (
+          <div key={`res-${viewNonce}`} className="ft-rise mt-9 sm:mt-11 flex flex-col gap-[26px]">
+            {results.map((album, i) => {
+              const key = `${album.artist}-${album.title}`;
+              return (
+                <AlbumCard
+                  key={key}
+                  album={album}
+                  index={i}
+                  expanded={expandedKey === key}
+                  onToggle={() => setExpandedKey((k) => (k === key ? null : key))}
+                  onFindSimilar={findSimilar}
+                />
+              );
+            })}
+          </div>
+        )}
       </div>
-
-      {/* Ancora per lo scroll automatico ai risultati */}
-      <div ref={scrollAnchorRef} className="scroll-mt-4"></div>
-
-      {/* SOTTOFILTRI (senza etichetta) */}
-      {(hasResults || loading) && subfilters.length > 0 && (
-        <div key={`sf-${viewNonce}`} className="ft-rise mt-10 sm:mt-12 flex flex-wrap gap-2">
-          {subfilters.map((s) => (
-            <button
-              key={s.label}
-              onClick={() => refine(s.label)}
-              disabled={loading}
-              className="tap glass rounded-full px-4 py-2 text-sm font-medium transition hover:-translate-y-0.5 hover:border-accent/40 hover:text-accent disabled:opacity-50 inline-flex items-center gap-1.5"
-            >
-              {s.kind === "axis" && (
-                <i className="fa-solid fa-arrows-up-down text-[10px] text-accent/70"></i>
-              )}
-              {s.label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {error && <p className="mt-10 text-center text-sm text-red-400">{error}</p>}
-
-      {/* Skeleton durante il caricamento */}
-      {loading && (
-        <SearchSkeleton count={hasResults ? results.length : 3} />
-      )}
-
-      {/* Risultati */}
-      {!loading && hasResults && (
-        <div
-          key={`res-${viewNonce}`}
-          className="ft-rise mt-8 sm:mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 items-start"
-        >
-          {results.map((album) => {
-            const key = `${album.artist}-${album.title}`;
-            return (
-              <AlbumCard
-                key={key}
-                album={album}
-                expanded={expandedKey === key}
-                onToggle={() => setExpandedKey((k) => (k === key ? null : key))}
-                onFindSimilar={findSimilar}
-              />
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }

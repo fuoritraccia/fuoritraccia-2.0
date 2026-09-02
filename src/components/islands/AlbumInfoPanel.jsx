@@ -67,9 +67,9 @@ Tono appassionato ma diretto, in italiano. Niente elenchi, niente formattazione 
   }
 
   return (
-    <div className="mt-4 pt-4 border-t border-zinc-800/40">
-      <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-accent mb-2">
-        <i className="fa-solid fa-circle-info mr-1.5"></i> Approfondimento
+    <div>
+      <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-mustard mb-3">
+        Note di copertina — approfondimento
       </p>
 
       {loading && (
@@ -81,16 +81,16 @@ Tono appassionato ma diretto, in italiano. Niente elenchi, niente formattazione 
       )}
 
       {error && !loading && (
-        <p className="text-sm text-red-400 py-2">
+        <p className="text-sm text-blue-ink py-2">
           {error}{" "}
-          <button onClick={retry} className="underline hover:text-red-300">
+          <button onClick={retry} className="underline hover:text-mustard">
             Riprova
           </button>
         </p>
       )}
 
       {text && (
-        <div className="text-sm text-zinc-300 leading-relaxed space-y-2.5">
+        <div className="text-[15px] sm:text-base text-blue-body leading-relaxed space-y-2.5 max-w-[62ch]">
           {text.split(/\n{2,}/).map((p, i) => (
             <p key={i}>{p.trim()}</p>
           ))}
@@ -98,9 +98,9 @@ Tono appassionato ma diretto, in italiano. Niente elenchi, niente formattazione 
       )}
 
       {(text || (error && !loading)) && (
-        <div className="mt-4 pt-4 border-t border-zinc-800/40">
-          <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-zinc-500 mb-3">
-            <i className="fa-solid fa-comment-dots mr-1.5"></i> Chiedi a FUORITRACCIA
+        <div className="mt-5 pt-5 border-t border-rule-on-blue">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-ink-muted mb-3">
+            Chiedi a FUORITRACCIA
           </p>
           <AlbumChatThread album={album} />
         </div>

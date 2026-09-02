@@ -3,206 +3,169 @@
 @tailwind utilities;
 
 :root {
-  --accent-color: #f97316;
-  --accent-color-rgb: 249 115 22;
-  --accent-hover: #ea580c;
-  --void: #06060a;
-  --ink: #0c0c11;
-  --ease-fluid: cubic-bezier(.16,1,.3,1);
-  --ease-out: cubic-bezier(.22,.61,.36,1);
+  /* --- carta e inchiostro --- */
+  --ft-paper: #efe4cf;
+  --ft-paper-card: #f7f0e1;
+  --ft-paper-deep: #dccdb2;
+  --ft-ink: #241c15;
+  --ft-ink-body: #3a3026;
+  --ft-ink-secondary: #4a3d30;
+  --ft-ink-muted: #5c4f41;
+  /* --- accento caldo --- */
+  --ft-accent: #c1471e;
+  --ft-accent-ink: #fff7ea;
+  --ft-accent-text: #8a3413;
+  /* --- blu --- */
+  --ft-blue: #17324f;
+  --ft-blue-ink: #f3e8d5;
+  --ft-blue-ink-muted: #c8bca6;
+  /* --- senape (solo collage) --- */
+  --ft-mustard: #d89a2b;
+  /* --- filetti --- */
+  --ft-rule-soft: rgba(36, 28, 21, 0.25);
+  --ft-rule-on-blue: rgba(243, 232, 213, 0.28);
+
+  /* Compat: alcune isole non ancora ridisegnate leggono ancora questi nomi.
+     Puntano al nuovo accento così non restano riferimenti orfani. */
+  --accent-color: #c1471e;
+  --accent-color-rgb: 193 71 30;
+  --accent-hover: #a63c18;
+
+  --ease-fluid: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
-* { scrollbar-color: rgb(var(--accent-color-rgb) / .4) transparent; }
 html { scroll-behavior: smooth; }
 
 body {
-  font-family: 'Inter', sans-serif;
-  background-color: var(--void);
-  color: #f4f4f5;
+  font-family: "Archivo", system-ui, sans-serif;
+  background-color: var(--ft-paper);
+  color: var(--ft-ink);
   position: relative;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Feedback al tocco: risposta visiva immediata prima di qualsiasi rete.
-   Applicato a elementi cliccabili; su iOS il no-op touchstart in BaseLayout
-   fa scattare :active senza ritardo. */
-button, a, [role="button"], summary, label.tap { touch-action: manipulation; }
-.tap { transition: transform .12s var(--ease-out), filter .12s var(--ease-out); }
-.tap:active { transform: scale(.97); filter: brightness(.94); }
-@media (hover: none) {
-  .glass-lift:active { transform: translateY(-2px) scale(.985); }
-}
-
-/* SKELETON — placeholder animati durante le attese */
-@keyframes ft-shimmer {
-  from { background-position: -180% 0; }
-  to   { background-position: 180% 0; }
-}
-.skeleton {
-  background-color: rgba(255,255,255,.05);
-  background-image: linear-gradient(90deg, transparent 0%, rgba(255,255,255,.08) 45%, rgba(255,255,255,.12) 50%, rgba(255,255,255,.08) 55%, transparent 100%);
-  background-size: 220% 100%;
-  animation: ft-shimmer 1.5s ease-in-out infinite;
-  border-radius: 8px;
-}
-html.light .skeleton {
-  background-color: rgba(0,0,0,.04);
-  background-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.05) 45%, rgba(0,0,0,.08) 50%, rgba(0,0,0,.05) 55%, transparent 100%);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tap { transition: none; }
-  .tap:active { transform: none; }
-  .skeleton { animation: none; }
-}
-
-.font-mono { font-family: 'JetBrains Mono', monospace; letter-spacing: 0.02em; }
-
-/* AURORA — sfondo animato ambientale */
-.aurora-layer { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-.aurora-layer span {
-  position: absolute; border-radius: 999px; filter: blur(90px);
-  opacity: .16; will-change: transform;
-  background: radial-gradient(circle, rgb(var(--accent-color-rgb) / 1) 0%, rgb(var(--accent-color-rgb) / 0) 70%);
-}
-.aurora-layer span:nth-child(1) { width: 46vw; height: 46vw; top: -14vw; left: -10vw; animation: drift1 26s ease-in-out infinite alternate; }
-.aurora-layer span:nth-child(2) { width: 38vw; height: 38vw; bottom: -16vw; right: -8vw; animation: drift2 32s ease-in-out infinite alternate; opacity: .1; }
-.aurora-layer span:nth-child(3) { width: 26vw; height: 26vw; top: 30%; right: 18%; animation: drift1 22s ease-in-out infinite alternate-reverse; opacity: .09; }
-@keyframes drift1 { from { transform: translate(0,0) scale(1); } to { transform: translate(4vw, 6vw) scale(1.15); } }
-@keyframes drift2 { from { transform: translate(0,0) scale(1); } to { transform: translate(-5vw, -4vw) scale(1.1); } }
-
-.grain-layer {
-  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: .035; mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+/* Retino di stampa: unico effetto ammesso sul fondo pagina */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.04;
+  background-image: radial-gradient(#241c15 1px, transparent 1px);
+  background-size: 5px 5px;
 }
 
 header, main, footer { position: relative; z-index: 2; }
 
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .aurora-layer span { animation: none !important; }
-  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+/* Feedback al tocco immediato su elementi cliccabili */
+button, a, [role="button"], summary, label.tap { touch-action: manipulation; }
+.tap { transition: transform 0.12s var(--ease-out), filter 0.12s var(--ease-out); }
+.tap:active { transform: scale(0.97); filter: brightness(0.96); }
+
+/* Courier Prime ovunque ci sia un dato/metadato */
+.font-mono { font-family: "Courier Prime", ui-monospace, monospace; }
+
+/* SKELETON — blocchi di carta, nessuno shimmer / glow (vietati) */
+.skeleton {
+  background-color: var(--ft-paper-deep);
+  border: 1.5px solid var(--ft-rule-soft);
 }
 
-.glass {
-  background: rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  position: relative;
-  overflow: hidden;
-  transition: transform .5s var(--ease-fluid), border-color .35s ease, background-color .35s ease, box-shadow .5s var(--ease-fluid);
-}
-.glass-lift:hover {
-  transform: translateY(-4px);
-  border-color: rgb(var(--accent-color-rgb) / .35);
-  box-shadow: 0 20px 50px -20px rgba(0,0,0,.6), 0 0 0 1px rgb(var(--accent-color-rgb) / .06);
-}
-
-/* VINYL — motivo distintivo: il disco che sbircia dalla card al hover */
-.vinyl-peek {
-  position: absolute; top: 50%; right: -34px; width: 132px; height: 132px;
-  transform: translateY(-50%) translateX(-14px) rotate(0deg);
-  border-radius: 999px; pointer-events: none; z-index: 0;
-  opacity: 0; transition: opacity .6s var(--ease-fluid), transform .9s var(--ease-fluid);
-  background:
-    repeating-radial-gradient(circle at 50% 50%, rgba(255,255,255,.09) 0px, rgba(255,255,255,.09) 1px, transparent 2px, transparent 5px),
-    radial-gradient(circle at 50% 50%, #1c1c22 0%, #0a0a0d 62%, #000 63%, #000 100%);
-  box-shadow: 0 12px 40px rgba(0,0,0,.5);
-}
-.vinyl-peek::after {
-  content: ''; position: absolute; top: 50%; left: 50%; width: 30px; height: 30px;
-  transform: translate(-50%,-50%); border-radius: 999px; background: var(--accent-color);
-}
-.album-card:hover .vinyl-peek, .album-card.vinyl-active .vinyl-peek {
-  opacity: 1; transform: translateY(-50%) translateX(-46px) rotate(50deg);
-  animation: spin-vinyl 6s linear infinite;
-}
-@keyframes spin-vinyl { from { transform: translateY(-50%) translateX(-46px) rotate(50deg); } to { transform: translateY(-50%) translateX(-46px) rotate(410deg); } }
-
-.no-scrollbar::-webkit-scrollbar { display: none; }
-.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; overscroll-behavior: contain; }
-
-/* CARD ACCORDION — /scopri: la card dei risultati si allunga rivelando i
-   pulsanti (streaming, "Più come questo", "Chiedi", "Salva"). Transizione
-   vera sull'altezza via grid-template-rows 0fr -> 1fr, così le card sotto
-   scorrono in modo fluido invece di saltare. */
+/* CARD ACCORDION — /scopri: la card dei risultati si allunga rivelando il
+   pannello. Transizione vera sull'altezza via grid-template-rows 0fr -> 1fr. */
 .card-accordion {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows .32s var(--ease-fluid);
+  transition: grid-template-rows 0.22s var(--ease-fluid);
 }
 .card-accordion.is-open { grid-template-rows: 1fr; }
 .card-accordion__inner { overflow: hidden; min-height: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .card-accordion { transition: none; }
-}
 
-/* FT-RISE — comparsa morbida di sottofiltri e risultati in /scopri, anche
-   quando si torna indietro nella cronologia. */
+/* FT-RISE — comparsa morbida di sottofiltri e risultati, anche sul tasto indietro */
 @keyframes ft-rise {
   from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: translateY(0); }
 }
-.ft-rise { animation: ft-rise .4s var(--ease-out) both; }
+.ft-rise { animation: ft-rise 0.4s var(--ease-out) both; }
 
 /* VETRINA — su mobile è un'isola che si apre al tap; su desktop sempre aperta */
 .vetrina-panel {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows .32s var(--ease-fluid);
+  transition: grid-template-rows 0.32s var(--ease-fluid);
 }
 .vetrina-panel.is-open { grid-template-rows: 1fr; }
 .vetrina-panel > div { overflow: hidden; min-height: 0; }
 @media (min-width: 1024px) {
   .vetrina-panel { grid-template-rows: 1fr; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .vetrina-panel { transition: none; }
+
+/* CHAT — bolle su palette carta / blu */
+.chat-bubble-user {
+  background: var(--ft-accent);
+  color: var(--ft-accent-ink);
+  align-self: flex-end;
+  border: 1.5px solid var(--ft-ink);
+}
+.chat-bubble-ai {
+  background: var(--ft-paper-card);
+  color: var(--ft-ink-body);
+  align-self: flex-start;
+  border: 1.5px solid var(--ft-ink);
 }
 
-.chat-bubble-user { background: var(--accent-color); color: white; border-radius: 16px 16px 0px 16px; align-self: flex-end; }
-.chat-bubble-ai { background: rgba(255,255,255,0.05); color: #e4e4e7; border-radius: 16px 16px 16px 0px; align-self: flex-start; border: 1px solid rgba(255,255,255,0.1); }
-
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(-4px) scale(.98); }
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 3px; border-radius: 4px; }
-
-/* MARQUEE — fascia di card che scorrono automaticamente, usata in home al posto
-   della vecchia card mood singola */
-@keyframes marquee-left { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@keyframes marquee-right { from { transform: translateX(-50%); } to { transform: translateX(0); } }
-.marquee-row { display: flex; gap: 0.75rem; width: max-content; will-change: transform; }
-.marquee-left { animation: marquee-left 42s linear infinite; }
-.marquee-right { animation: marquee-right 46s linear infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .marquee-left, .marquee-right { animation: none; }
+:focus-visible {
+  outline: 2px solid var(--ft-accent);
+  outline-offset: 3px;
 }
 
-/* MODALITÀ GIORNO — prima passata: override mirato delle utility Tailwind più
-   usate nel sito (non è un refactor completo componente per componente, ma
-   copre la stragrande maggioranza delle superfici). Se noti zone poco
-   leggibili, sono da rifinire qui. */
-html.light body { background-color: #f7f5f2; color: #18181b; }
-html.light .bg-void { background-color: #f7f5f2 !important; }
-html.light .bg-ink { background-color: #efece6 !important; }
-html.light .text-zinc-100 { color: #18181b !important; }
-html.light .text-zinc-300 { color: #3f3f46 !important; }
-html.light .text-zinc-400 { color: #52525b !important; }
-html.light .text-zinc-500 { color: #71717a !important; }
-html.light .text-zinc-600 { color: #a1a1aa !important; }
-html.light .border-white\/5,
-html.light .border-white\/8,
-html.light .border-white\/10 { border-color: rgba(0, 0, 0, 0.08) !important; }
-html.light .bg-white\/4,
-html.light .bg-white\/5,
-html.light .bg-white\/6,
-html.light .bg-white\/8 { background-color: rgba(0, 0, 0, 0.035) !important; }
-html.light .divide-white\/5 > :not([hidden]) ~ :not([hidden]) { border-color: rgba(0, 0, 0, 0.08) !important; }
-html.light .glass { background: rgba(0, 0, 0, 0.03); border-color: rgba(0, 0, 0, 0.08); }
-html.light .aurora-layer span { opacity: 0.1; }
-html.light .grain-layer { opacity: 0.02; }
-html.light .chat-bubble-ai { background: rgba(0, 0, 0, 0.04); border-color: rgba(0, 0, 0, 0.08); color: #27272a; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; overscroll-behavior: contain; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .tap { transition: none; }
+  .tap:active { transform: none; }
+  .card-accordion, .vetrina-panel { transition: none; }
+  .ft-rise { animation: none; }
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* ------------------------------------------------------------------
+   PASSATA DI LEGGIBILITÀ — pagine/isole non ancora ridisegnate in alta
+   fedeltà (Generi, Libreria, Collezione, Impostazioni, statiche, modali).
+   Rimappa le utility scure più usate verso la palette carta. Non è la
+   veste definitiva di quelle schermate: è per non lasciarle illeggibili.
+   ------------------------------------------------------------------ */
+.bg-void { background-color: var(--ft-paper) !important; }
+.bg-ink { background-color: var(--ft-paper-card) !important; }
+.text-zinc-100, .text-zinc-200 { color: var(--ft-ink) !important; }
+.text-zinc-300 { color: var(--ft-ink-body) !important; }
+.text-zinc-400 { color: var(--ft-ink-secondary) !important; }
+.text-zinc-500 { color: var(--ft-ink-muted) !important; }
+.text-zinc-600 { color: var(--ft-ink-muted) !important; }
+.border-white\/5,
+.border-white\/8,
+.border-white\/10,
+.border-white\/15 { border-color: var(--ft-rule-soft) !important; }
+.divide-white\/5 > :not([hidden]) ~ :not([hidden]) { border-color: var(--ft-rule-soft) !important; }
+.bg-white\/4,
+.bg-white\/5,
+.bg-white\/6,
+.bg-white\/8,
+.bg-white\/\[\.02\] { background-color: var(--ft-paper-card) !important; }
+.glass {
+  background: var(--ft-paper-card);
+  border: 1.5px solid var(--ft-ink);
+}

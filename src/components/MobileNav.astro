@@ -6,25 +6,25 @@ const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 <div id="ft-drawer" class="lg:hidden" aria-hidden="true">
   <div class="ft-drawer-backdrop" data-drawer-close></div>
   <aside class="ft-drawer-panel" role="dialog" aria-modal="true" aria-label="Menu di navigazione">
-    <div class="flex items-center justify-between px-4 py-4 border-b border-white/10">
-      <span class="text-lg font-extrabold tracking-wider">
-        <span class="text-zinc-100">FUORI</span><span class="text-accent">TRACCIA</span>
+    <div class="flex items-center justify-between px-4 py-4 border-b border-ink">
+      <span class="font-logo text-lg font-extrabold tracking-wider">
+        <span class="text-ink">FUORI</span><span class="text-accent-text">TRACCIA</span>
       </span>
-      <button type="button" data-drawer-close aria-label="Chiudi il menu" class="tap p-2 -mr-1 text-zinc-400 hover:text-zinc-100">
-        <i class="fa-solid fa-xmark text-lg"></i>
+      <button type="button" data-drawer-close aria-label="Chiudi il menu" class="tap p-2 -mr-1 text-ink-muted hover:text-ink text-xl leading-none">
+        ×
       </button>
     </div>
-    <nav class="p-2 flex flex-col" aria-label="Navigazione">
+    <nav class="p-2 flex flex-col font-sans text-[13.5px] font-semibold uppercase tracking-[0.06em]" aria-label="Navigazione">
       <a
         href="/"
         aria-current={path === "/" ? "page" : undefined}
-        class="tap px-4 py-3 rounded-lg text-[15px] text-zinc-300 transition hover:bg-white/5 hover:text-zinc-100 aria-[current=page]:text-accent aria-[current=page]:bg-accent/10"
-      >Home</a>
+        class="tap px-4 py-3 text-ink-muted transition hover:bg-paper hover:text-ink aria-[current=page]:text-accent-text aria-[current=page]:bg-paper"
+      >Scopri</a>
       {links.map((l) => (
         <a
           href={l.href}
           aria-current={path === l.href.replace(/\/$/, "") ? "page" : undefined}
-          class="tap px-4 py-3 rounded-lg text-[15px] text-zinc-300 transition hover:bg-white/5 hover:text-zinc-100 aria-[current=page]:text-accent aria-[current=page]:bg-accent/10"
+          class="tap px-4 py-3 text-ink-muted transition hover:bg-paper hover:text-ink aria-[current=page]:text-accent-text aria-[current=page]:bg-paper"
         >{l.label}</a>
       ))}
     </nav>
@@ -34,24 +34,19 @@ const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 <style>
   #ft-drawer { position: fixed; inset: 0; z-index: 70; pointer-events: none; }
   .ft-drawer-backdrop {
-    position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55);
+    position: absolute; inset: 0; background: rgba(36, 28, 21, 0.45);
     opacity: 0; transition: opacity 0.3s var(--ease-fluid);
-    backdrop-filter: blur(2px);
   }
   .ft-drawer-panel {
     position: absolute; inset-block: 0; left: 0;
     width: 82%; max-width: 20rem;
     display: flex; flex-direction: column;
-    background-color: #111116;
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 24px 0 60px -20px rgba(0, 0, 0, 0.7);
+    background-color: #f4ecdb;
+    border-right: 1.5px solid var(--ft-ink);
+    box-shadow: 12px 0 0 rgba(220, 205, 178, 0.6);
     transform: translateX(-100%);
     transition: transform 0.32s var(--ease-fluid);
     padding-top: env(safe-area-inset-top);
-  }
-  :global(html.light) .ft-drawer-panel {
-    background-color: #f4f1ec;
-    border-right-color: rgba(0, 0, 0, 0.08);
   }
   #ft-drawer.is-open { pointer-events: auto; }
   #ft-drawer.is-open .ft-drawer-backdrop { opacity: 1; }

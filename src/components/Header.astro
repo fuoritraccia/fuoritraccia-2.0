@@ -3,38 +3,48 @@ import AuthButton from "./islands/AuthButton.jsx";
 import { NAV_LINKS } from "../data/nav.js";
 
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
+// "Scopri" = la home (pagina di scoperta). Aggiunta solo in questa vista,
+// senza toccare src/data/nav.js.
+const navLinks = [{ href: "/", label: "Scopri" }, ...NAV_LINKS];
 ---
-<header class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-5">
+<header class="w-full bg-paper border-b border-ink px-5 sm:px-8 xl:px-[72px] pt-[22px] pb-[18px] sm:pt-[26px] sm:pb-[22px]">
   <div class="flex items-center justify-between gap-4">
-    <div class="flex items-center gap-2.5 shrink-0">
+    <div class="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
       <button
         type="button"
         id="ft-menu-btn"
         aria-label="Apri il menu"
-        class="lg:hidden tap w-10 h-10 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center text-accent"
+        class="lg:hidden tap w-[34px] h-[34px] rounded-full bg-accent border border-ink flex items-center justify-center text-accent-ink"
       >
-        <i class="fa-solid fa-wave-square text-lg"></i>
+        <i class="fa-solid fa-wave-square text-sm"></i>
       </button>
       <a
         href="/"
         aria-label="Home"
-        class="hidden lg:flex w-10 h-10 rounded-xl bg-accent/10 border border-accent/20 items-center justify-center text-accent transition-transform duration-500 hover:rotate-[360deg]"
+        class="hidden lg:flex w-[34px] h-[34px] rounded-full bg-accent border border-ink items-center justify-center text-accent-ink transition-transform duration-500 hover:-rotate-12"
       >
-        <i class="fa-solid fa-wave-square text-lg"></i>
+        <i class="fa-solid fa-wave-square text-sm"></i>
       </a>
-      <a href="/" class="text-xl sm:text-2xl font-extrabold tracking-wider">
-        <span class="text-zinc-100">FUORI</span><span class="text-accent">TRACCIA</span>
+      <a href="/" class="font-logo text-xl sm:text-2xl font-extrabold tracking-wider">
+        <span class="text-ink">FUORI</span><span class="text-accent-text">TRACCIA</span>
       </a>
     </div>
 
-    <nav class="hidden lg:flex flex-1 items-center justify-center gap-6 text-sm text-zinc-400" aria-label="Navigazione principale">
-      {NAV_LINKS.map((l) => (
-        <a
-          href={l.href}
-          aria-current={path === l.href.replace(/\/$/, "") ? "page" : undefined}
-          class="whitespace-nowrap transition hover:text-zinc-100 aria-[current=page]:text-zinc-100"
-        >{l.label}</a>
-      ))}
+    <nav class="hidden lg:flex flex-1 items-center justify-center gap-7 font-sans text-[13.5px] font-semibold uppercase tracking-[0.06em]" aria-label="Navigazione principale">
+      {navLinks.map((l) => {
+        const active = path === l.href.replace(/\/$/, "") || (l.href === "/" && path === "/");
+        return (
+          <a
+            href={l.href}
+            aria-current={active ? "page" : undefined}
+            class={`whitespace-nowrap transition ${
+              active
+                ? "text-ink border-b-2 border-accent pb-[3px]"
+                : "text-ink-muted hover:text-ink"
+            }`}
+          >{l.label}</a>
+        );
+      })}
     </nav>
 
     <div class="shrink-0">
