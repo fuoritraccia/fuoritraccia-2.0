@@ -57,32 +57,55 @@ const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 </style>
 
 <script>
-  const drawer = document.getElementById("ft-drawer");
-  if (drawer && !drawer.dataset.bound) {
-    drawer.dataset.bound = "1";
+  // Le funzioni rileggono #ft-drawer al momento della chiamata: con le view
+  // transitions di Astro l'elemento viene sostituito a ogni navigazione.
+  function ftDrawer() {
+    return document.getElementById("ft-drawer");
+  }
+  function ftDrawerOpen() {
+    const d = ftDrawer();
+    if (!d) return;
+    d.classList.add("is-open");
+    d.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+    d.querySelector("a")?.focus({ preventScroll: true });
+  }
+  function ftDrawerClose() {
+    const d = ftDrawer();
+    if (!d) return;
+    d.classList.remove("is-open");
+    d.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+  }
+  function ftDrawerToggle() {
+    const d = ftDrawer();
+    if (!d) return;
+    d.classList.contains("is-open") ? ftDrawerClose() : ftDrawerOpen();
+  }
 
-    const open = () => {
-      drawer.classList.add("is-open");
-      drawer.setAttribute("aria-hidden", "false");
-      document.body.style.overflow = "hidden";
-      drawer.querySelector("a")?.focus({ preventScroll: true });
-    };
-    const close = () => {
-      drawer.classList.remove("is-open");
-      drawer.setAttribute("aria-hidden", "true");
-      document.body.style.overflow = "";
-    };
-    const toggle = () => (drawer.classList.contains("is-open") ? close() : open());
-
-    window.addEventListener("ft:toggle-drawer", toggle);
-    window.addEventListener("ft:close-drawer", close);
-
-    drawer.addEventListener("click", (e) => {
+  // Click "chiudi" (backdrop / voci di menu): riagganciato al nuovo elemento
+  // a ogni caricamento pagina, con guardia contro i duplicati.
+  function bindDrawerClicks() {
+    const d = ftDrawer();
+    if (!d || d.dataset.bound) return;
+    d.dataset.bound = "1";
+    d.addEventListener("click", (e) => {
       const t = e.target;
-      if (t.closest("[data-drawer-close]") || t.closest("a")) close();
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && drawer.classList.contains("is-open")) close();
+      if (t.closest("[data-drawer-close]") || t.closest("a")) ftDrawerClose();
     });
   }
+
+  // Listener globali: document e window sopravvivono alle view transitions,
+  // quindi vanno registrati una sola volta.
+  if (!window.__ftDrawerInit) {
+    window.__ftDrawerInit = true;
+    window.addEventListener("ft:toggle-drawer", ftDrawerToggle);
+    window.addEventListener("ft:close-drawer", ftDrawerClose);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") ftDrawerClose();
+    });
+  }
+
+  document.addEventListener("astro:page-load", bindDrawerClicks);
+  bindDrawerClicks();
 </script>

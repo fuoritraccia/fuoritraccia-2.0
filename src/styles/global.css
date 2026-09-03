@@ -25,12 +25,6 @@
   --ft-rule-soft: rgba(36, 28, 21, 0.25);
   --ft-rule-on-blue: rgba(243, 232, 213, 0.28);
 
-  /* Compat: alcune isole non ancora ridisegnate leggono ancora questi nomi.
-     Puntano al nuovo accento così non restano riferimenti orfani. */
-  --accent-color: #c1471e;
-  --accent-color-rgb: 193 71 30;
-  --accent-hover: #a63c18;
-
   --ease-fluid: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
@@ -42,22 +36,27 @@ body {
   background-color: var(--ft-paper);
   color: var(--ft-ink);
   position: relative;
+  isolation: isolate; /* contesto di impilamento pulito: header/menu vs contenuto */
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Retino di stampa: unico effetto ammesso sul fondo pagina */
+/* Retino di stampa: unico effetto ammesso sul fondo pagina.
+   z-index -1 = dietro ai contenuti ma davanti al fondo pagina. */
 body::before {
   content: "";
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: -1;
   pointer-events: none;
   opacity: 0.04;
   background-image: radial-gradient(#241c15 1px, transparent 1px);
   background-size: 5px 5px;
 }
 
-header, main, footer { position: relative; z-index: 2; }
+/* Nessun z-index esplicito: i figli posizionati (menu utente, modali, drawer,
+   toast) si risolvono nell'unico contesto di impilamento del body per il loro
+   z-index reale. Così il menu dell'avatar passa sopra la riga OBI in /scopri. */
+header, main, footer { position: relative; }
 
 /* Feedback al tocco immediato su elementi cliccabili */
 button, a, [role="button"], summary, label.tap { touch-action: manipulation; }

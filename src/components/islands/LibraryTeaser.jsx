@@ -15,8 +15,8 @@ export default function LibraryTeaser() {
     return (
       <div className="bg-ink border-t border-white/5 py-11 px-6">
         <div className="max-w-2xl mx-auto text-center">
-          <h2 className="text-xl font-bold mb-2">La tua libreria</h2>
-          <p className="text-sm text-zinc-500 mb-5">Salva gli album che scopri e costruisci una libreria ordinata, senza algoritmi che decidono per te.</p>
+          <h2 className="text-xl font-bold mb-2">I tuoi salvati</h2>
+          <p className="text-sm text-zinc-500 mb-5">Salva gli album che scopri e costruisci un archivio ordinato, senza algoritmi che decidono per te.</p>
           <a href="/" className="inline-block bg-accent hover:bg-accent-hover text-ink font-semibold text-sm px-5 py-2.5 rounded-xl transition">
             Inizia a cercare
           </a>
@@ -29,7 +29,7 @@ export default function LibraryTeaser() {
     <div className="bg-ink border-t border-white/5 py-11 px-6">
       <div className="max-w-2xl mx-auto">
         <div className="flex items-baseline justify-between mb-4">
-          <h2 className="text-xl font-bold">La tua libreria</h2>
+          <h2 className="text-xl font-bold">I tuoi salvati</h2>
           <span className="font-mono text-xs text-zinc-500">{stats.total} / 50 salvati</span>
         </div>
         <div className="h-1.5 bg-white/5 rounded-full overflow-hidden mb-5">
@@ -43,8 +43,8 @@ export default function LibraryTeaser() {
               <p className="text-xs text-accent truncate">{a.artist}</p>
             </div>
           ))}
-          <a href="/libreria" className="flex items-center justify-center border border-dashed border-white/15 rounded-xl w-36 shrink-0 text-xs text-zinc-500 hover:text-zinc-300 hover:border-white/25 transition text-center px-2">
-            {stats.unlocked ? "Vai alla libreria" : `Mancano ${stats.remaining} per sbloccare l'IA`}
+          <a href="/salvati" className="flex items-center justify-center border border-dashed border-white/15 rounded-xl w-36 shrink-0 text-xs text-zinc-500 hover:text-zinc-300 hover:border-white/25 transition text-center px-2">
+            {stats.unlocked ? "Vai ai salvati" : `Mancano ${stats.remaining} per scegliere tra i salvati`}
           </a>
         </div>
       </div>

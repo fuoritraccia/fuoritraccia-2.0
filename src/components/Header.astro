@@ -54,8 +54,14 @@ const navLinks = [{ href: "/", label: "Scopri" }, ...NAV_LINKS];
 </header>
 
 <script>
-  // Il bottone logo (mobile) apre il drawer, che vive a livello di <body>.
-  document.getElementById("ft-menu-btn")?.addEventListener("click", () => {
-    window.dispatchEvent(new CustomEvent("ft:toggle-drawer"));
-  });
+  // Il marchio (mobile) apre il drawer, che vive a livello di <body>.
+  // Listener delegato su document: sopravvive a ogni swap delle view transitions.
+  if (!window.__ftMenuBtnInit) {
+    window.__ftMenuBtnInit = true;
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("#ft-menu-btn")) {
+        window.dispatchEvent(new CustomEvent("ft:toggle-drawer"));
+      }
+    });
+  }
 </script>

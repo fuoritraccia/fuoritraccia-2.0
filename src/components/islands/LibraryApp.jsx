@@ -65,7 +65,7 @@ export default function LibraryApp() {
   return (
     <div className="max-w-5xl mx-auto px-6 pb-16 pt-6 sm:pt-10">
       <div className="flex items-center justify-between mb-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold">La tua libreria</h1>
+        <h1 className="text-2xl sm:text-3xl font-extrabold">I tuoi salvati</h1>
         <span className="font-mono text-xs text-zinc-500">{stats.total} / 50 salvati</span>
       </div>
 
@@ -76,15 +76,15 @@ export default function LibraryApp() {
       <div className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-8 ${stats.unlocked ? "bg-accent/8 border-accent/25" : "bg-white/4 border-white/10"}`}>
         <p className="text-sm">
           {stats.unlocked
-            ? "Soglia raggiunta — l'IA può scegliere tra i tuoi album salvati."
-            : `Sblocca la scelta IA a 50 album (mancano ${stats.remaining}).`}
+            ? "Soglia raggiunta — puoi far scegliere un disco tra i tuoi salvati."
+            : `Scegli tra i tuoi salvati una volta raggiunti i 50 album (mancano ${stats.remaining}).`}
         </p>
         <button
           onClick={pickFromLibrary}
           disabled={!stats.unlocked || pickLoading}
           className="bg-accent hover:bg-accent-hover disabled:opacity-40 disabled:cursor-not-allowed text-ink font-semibold text-sm px-4 py-2.5 rounded-lg transition shrink-0"
         >
-          {pickLoading ? "Sto scegliendo..." : "Fai scegliere all'IA"}
+          {pickLoading ? "Sto scegliendo…" : "Scegli per me"}
         </button>
       </div>
       {pickError && <p className="text-sm text-red-400 -mt-5 mb-6">{pickError}</p>}
@@ -118,7 +118,7 @@ export default function LibraryApp() {
                 <button
                   onClick={() => handleRemove(album)}
                   className="opacity-0 group-hover:opacity-100 transition text-zinc-500 hover:text-red-400 p-1 shrink-0"
-                  aria-label="Rimuovi dalla libreria"
+                  aria-label="Rimuovi dai salvati"
                 >
                   <i className="fa-solid fa-trash text-xs"></i>
                 </button>

@@ -39,26 +39,6 @@ const {
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
-  <script is:inline>
-    (function () {
-      try {
-        var raw = localStorage.getItem("fuoritraccia_settings");
-        var s = raw ? JSON.parse(raw) : {};
-        var accents = {
-          orange: ["#f97316", "249 115 22", "#ea580c"],
-          blue: ["#3b82f6", "59 130 246", "#2563eb"],
-          emerald: ["#10b981", "16 185 129", "#059669"],
-        };
-        var a = accents[s.accent] || accents.orange;
-        var root = document.documentElement;
-        root.style.setProperty("--accent-color", a[0]);
-        root.style.setProperty("--accent-color-rgb", a[1]);
-        root.style.setProperty("--accent-hover", a[2]);
-        if (s.theme === "light") root.classList.add("light");
-      } catch (e) {}
-    })();
-  </script>
-
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&family=Courier+Prime:wght@400;700&family=Inter:wght@800&display=swap" rel="stylesheet" />
 

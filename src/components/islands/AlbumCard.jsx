@@ -6,6 +6,62 @@ import AlbumInfoPanel from "./AlbumInfoPanel";
 const COVER_TINTS = ["bg-cover-rust", "bg-cover-pine", "bg-cover-plum"];
 const TILTS = ["-rotate-[0.3deg]", "rotate-[0.25deg]", "-rotate-[0.15deg]"];
 
+/**
+ * Copertina di una card risultato. Il contenitore ha aspect ratio fisso: la
+ * card compare subito col placeholder e l'immagine (se trovata) arriva dopo,
+ * senza layout shift. La risoluzione avviene sempre lato server, dalla funzione
+ * Netlify `cover` — il browser non contatta mai iTunes/MusicBrainz direttamente,
+ * e il modello IA non genera mai URL di immagini.
+ */
+function AlbumCover({ artist, title, tint, index = 0 }) {
+  const [src, setSrc] = useState(null);
+
+  useEffect(() => {
+    if (!artist || !title) return;
+    let alive = true;
+    const ctrl = new AbortController();
+    // scaglionamento: evita 3 richieste simultanee (e i burst verso MusicBrainz)
+    const delay = setTimeout(() => {
+      const url = `/.netlify/functions/cover?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`;
+      fetch(url, { signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (alive && d && d.cover_url) setSrc(d.cover_url);
+        })
+        .catch(() => {
+          /* nessuna copertina: resta il placeholder */
+        });
+    }, index * 350);
+
+    return () => {
+      alive = false;
+      clearTimeout(delay);
+      ctrl.abort();
+    };
+  }, [artist, title, index]);
+
+  return (
+    <div
+      className={`relative aspect-square border border-ink overflow-hidden ${src ? "bg-paper-deep" : `bg-cover-lines ${tint}`}`}
+    >
+      {src ? (
+        <img
+          src={src}
+          alt={`Copertina di ${title} — ${artist}`}
+          loading="lazy"
+          decoding="async"
+          onError={() => setSrc(null)}
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+      ) : (
+        <span className="absolute bottom-3 left-3 font-mono text-[9.5px] uppercase tracking-[0.1em] text-paper/80">
+          copertina 1200²
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default function AlbumCard({
   album,
   onFindSimilar,
@@ -187,11 +243,9 @@ export default function AlbumCard({
   return (
     <div className={`relative bg-paper-card border border-ink shadow-card ${tilt}`}>
       <div className="p-5 sm:py-[26px] sm:px-[30px] grid gap-6 lg:gap-8 lg:grid-cols-[184px_minmax(0,1fr)_208px]">
-        {/* col 1 — copertina placeholder */}
+        {/* col 1 — copertina (placeholder subito, immagine async) */}
         <div>
-          <div className={`aspect-square border border-ink bg-cover-lines ${coverTint} flex items-end p-3`}>
-            <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-paper/80">copertina 1200²</span>
-          </div>
+          <AlbumCover artist={album.artist} title={album.title} tint={coverTint} index={index} />
           <div className="mt-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-muted">
             {n} / 03 · FT-R/{index + 1}
           </div>
@@ -235,20 +289,23 @@ export default function AlbumCard({
           </div>
         </div>
 
-        {/* col 3 — scheda: solo "Ascolta" */}
-        <div className="font-mono text-[11px] leading-[1.9] text-ink-muted border-t border-ink/25 pt-4 lg:border-t-0 lg:border-l lg:border-ink/25 lg:pl-6 lg:pt-0">
-          <div className="uppercase tracking-[0.14em] text-ink mb-1.5">Ascolta</div>
-          {platforms.map((p) => (
-            <a
-              key={p.label}
-              href={p.url}
-              target="_blank"
-              rel="noreferrer"
-              className="block transition hover:text-ink"
-            >
-              {p.label} ↗
-            </a>
-          ))}
+        {/* col 3 — scheda: bottoni "Ascolta" */}
+        <div className="border-t border-ink/25 pt-4 lg:border-t-0 lg:border-l lg:border-ink/25 lg:pl-6 lg:pt-0">
+          <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink mb-2.5">Ascolta</div>
+          <div className="flex flex-col gap-2">
+            {platforms.map((p) => (
+              <a
+                key={p.label}
+                href={p.url}
+                target="_blank"
+                rel="noreferrer"
+                className="tap group flex items-center justify-between gap-2 border border-ink px-3 py-2 font-mono text-[11px] uppercase tracking-[0.1em] text-ink transition hover:bg-ink hover:text-paper active:bg-ink active:text-paper"
+              >
+                <span>{p.label}</span>
+                <span aria-hidden="true" className="text-ink-muted transition group-hover:text-paper">↗</span>
+              </a>
+            ))}
+          </div>
         </div>
       </div>
 

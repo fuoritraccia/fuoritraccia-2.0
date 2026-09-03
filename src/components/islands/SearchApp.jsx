@@ -6,6 +6,77 @@ import { getContext, pickFeatured } from "../../data/featured";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
+// --- Riconoscimento d'intento (client, deterministico) ---
+// Formule di somiglianza: se presenti, il riferimento X NON va mostrato.
+// "come" è ammesso solo dopo un sostantivo, per non catturare "come stai".
+const SIMILARITY_RE =
+  /\b(?:qualcosa\s+(?:di\s+)?simile\s+a|(?:qualcosa|album|un\s+album|dischi|un\s+disco|roba|pezzi|cose)\s+(?:come|tipo)|simil[ei]\s+a|assomigli\w*\s+a|sull[oe']?\s*stile\s+di|nell[oe']?\s*stile\s+di|sulla\s+falsariga\s+di|alla\s+maniera\s+di|che\s+ricord[ai]\b|nel\s+mood\s+di|stess[ao]\s+(?:atmosfera|vibe|mood)\s+(?:di|come)|sul\s+genere\s+di|vibe\s+di|nell[oe']?\s*spirito\s+di)\s+(.+)/i;
+
+function detectSimilarity(q) {
+  const m = String(q || "").match(SIMILARITY_RE);
+  if (!m) return null;
+  const ref = m[1]
+    .trim()
+    .replace(/^["'«“”]+/, "")
+    .replace(/["'»“”]+\s*$/, "")
+    .replace(/[.?!,;:]+$/, "")
+    .trim();
+  return ref ? { reference: ref } : null;
+}
+
+// Euristica "sembra il titolo di un album" (decide se interpellare album-lookup)
+function looksLikeTitle(q) {
+  const t = String(q || "").trim();
+  if (/["'«»“”]/.test(t)) return true;
+  if (/\b(album|disco|dischi|lp|ep)\b/i.test(t)) return true;
+  return t.split(/\s+/).filter(Boolean).length <= 5;
+}
+
+function normStr(s) {
+  return String(s || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\s*[([][^)\]]*[)\]]/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** Un risultato coincide col riferimento da escludere / da fissare? */
+function sameAlbum(album, ref) {
+  if (!album || !ref) return false;
+  const at = normStr(album.title);
+  if (!at) return false;
+  if (typeof ref === "string") {
+    const rt = normStr(ref);
+    return !!rt && (at === rt || (rt.length > 3 && (at.includes(rt) || rt.includes(at))));
+  }
+  const rt = normStr(ref.title);
+  const titleMatch = !!rt && (at === rt || (at.length > 3 && (at.includes(rt) || rt.includes(at))));
+  if (!titleMatch) return false;
+  if (ref.artist && album.artist) {
+    const aa = normStr(album.artist);
+    const ra = normStr(ref.artist);
+    return aa === ra || aa.includes(ra) || ra.includes(aa);
+  }
+  return true;
+}
+
+function safeGet(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function safeSet(key, val) {
+  try {
+    window.localStorage.setItem(key, val);
+  } catch {
+    /* noop */
+  }
+}
+
 const ATMOSPHERES = [
   { emoji: "⚡", label: "Carica", prompt: "Musica ad alto ritmo, adrenalinica ed energizzante. Rock, Metal, Punk, Hip-Hop tirato, Elettronica spinta o Pop ritmato." },
   { emoji: "🛋️", label: "Rilassante", prompt: "Musica morbida, avvolgente, acustica o soffusa. Neo-Soul, Jazz serale, Folk acustico, Lo-Fi, R&B o Slow Pop." },
@@ -170,6 +241,8 @@ export default function SearchApp() {
   const [ctx, setCtx] = useState(null); // contesto ora/giorno/stagione, solo dopo il mount
   const [featSalt, setFeatSalt] = useState(0);
   const [vetrinaOpen, setVetrinaOpen] = useState(false); // isola: chiusa su mobile, sempre aperta su lg (CSS)
+  const [weather, setWeather] = useState(null); // { tag, condition, temp, isDay } — solo se disponibile
+  const [geoState, setGeoState] = useState("unknown"); // unknown | prompt | granted | denied | unsupported
 
   const baseIntentRef = useRef(""); // intento originale dell'utente (non cresce col drill-down)
   const reqIdRef = useRef(0);
@@ -220,7 +293,10 @@ export default function SearchApp() {
     else window.history.pushState(entry, "", url);
   }
 
-  async function runSearch(promptText, { label = "", history: histMode = "push", intent } = {}) {
+  async function runSearch(
+    promptText,
+    { label = "", history: histMode = "push", intent, pin = null, exclude = null } = {}
+  ) {
     if (!promptText || !promptText.trim()) return;
     const reqId = ++reqIdRef.current;
     setLoading(true);
@@ -258,7 +334,15 @@ export default function SearchApp() {
       const clean = raw.replace(/```json/gi, "").replace(/```/g, "").trim();
       const parsed = JSON.parse(clean);
 
-      if (!parsed.albums || parsed.albums.length === 0) {
+      // Enforcement dell'intento (client, non affidato al prompt):
+      // - exclude: l'album di riferimento non deve comparire
+      // - pin: l'album verificato è forzato in prima posizione
+      let albums = Array.isArray(parsed.albums) ? parsed.albums.slice() : [];
+      if (exclude) albums = albums.filter((a) => !sameAlbum(a, exclude));
+      if (pin) albums = [pin, ...albums.filter((a) => !sameAlbum(a, pin))];
+      albums = albums.slice(0, 3);
+
+      if (albums.length === 0) {
         setError("Nessun album verificato trovato per questa ricerca. Prova a riformulare.");
         setLoading(false);
         return;
@@ -267,7 +351,7 @@ export default function SearchApp() {
       commitView({
         promptText,
         label: label || "",
-        albums: parsed.albums,
+        albums,
         subs: normalizeSubfilters(parsed.subfilters, {
           query: intent ?? baseIntentRef.current,
           activeLabel: label || "",
@@ -306,10 +390,70 @@ export default function SearchApp() {
     setError("");
   }
 
-  function submitFree() {
+  async function submitFree() {
     const q = query.trim();
-    if (q) runSearch(q, { label: q, intent: q });
-    else showMonoliti();
+    if (!q) {
+      showMonoliti();
+      return;
+    }
+
+    // 1) formula di somiglianza → il riferimento X non va mai mostrato
+    const sim = detectSimilarity(q);
+    if (sim) {
+      runSearch(
+        `qualcosa di affine a «${sim.reference}», stessa area di gusto ma dischi diversi. NON proporre «${sim.reference}»`,
+        { label: q, intent: q, exclude: sim.reference }
+      );
+      return;
+    }
+
+    // 2) sembra il titolo di un album specifico → classifica + verifica, PRIMA
+    //    della chiamata principale
+    if (looksLikeTitle(q)) {
+      const reqId = ++reqIdRef.current;
+      setLoading(true);
+      setError("");
+      setExpandedKey(null);
+      scrollPendingRef.current = true;
+      setViewNonce((n) => n + 1);
+
+      let lookup = null;
+      try {
+        const ctrl = new AbortController();
+        const killer = setTimeout(() => ctrl.abort(), 12000);
+        const res = await fetch("/.netlify/functions/album-lookup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: ctrl.signal,
+          body: JSON.stringify({ query: q }),
+        });
+        clearTimeout(killer);
+        lookup = await res.json();
+      } catch {
+        lookup = null;
+      }
+      if (reqId !== reqIdRef.current) return; // superata da un'altra ricerca
+
+      if (lookup && lookup.mode === "exact" && lookup.album && lookup.album.title) {
+        const a = lookup.album;
+        const pin = {
+          artist: a.artist,
+          title: a.title,
+          genre: a.genre || "",
+          year: a.year || "",
+          description: a.description || "",
+        };
+        runSearch(
+          `due album interi affini a «${a.title}» di ${a.artist}, per chi ha appena ascoltato quel disco; NON riproporre «${a.title}»`,
+          { label: q, intent: q, pin, exclude: { artist: a.artist, title: a.title } }
+        );
+        return;
+      }
+      // non è un album verificabile → prosegui come mood (sotto)
+    }
+
+    // 3) mood
+    runSearch(q, { label: q, intent: q });
   }
 
   // Contesto (ora/giorno/stagione) calcolato solo lato client
@@ -318,9 +462,75 @@ export default function SearchApp() {
   }, []);
 
   const featured = useMemo(
-    () => (ctx ? pickFeatured(ctx, 3, featSalt) : []),
-    [ctx, featSalt]
+    () => (ctx ? pickFeatured(ctx, 3, featSalt, weather) : []),
+    [ctx, featSalt, weather]
   );
+
+  // --- Meteo: dimensione extra della vetrina. Nessuna richiesta all'avvio. ---
+  const geoAskedRef = useRef(false);
+
+  function fetchWeatherOnce() {
+    if (geoAskedRef.current || !("geolocation" in navigator)) return;
+    geoAskedRef.current = true;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        safeSet("fuoritraccia_geo", "granted");
+        setGeoState("granted");
+        const lat = Math.round(pos.coords.latitude * 10) / 10;
+        const lon = Math.round(pos.coords.longitude * 10) / 10;
+        fetch("/.netlify/functions/weather", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lat, lon }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d && d.tag) setWeather(d);
+          })
+          .catch(() => {
+            /* Open-Meteo non risponde: si resta su data/ora, nessun errore */
+          });
+      },
+      () => {
+        // permesso negato: ricordalo, non chiedere mai più
+        safeSet("fuoritraccia_geo", "denied");
+        setGeoState("denied");
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 30 * 60 * 1000 }
+    );
+  }
+
+  useEffect(() => {
+    if (!("geolocation" in navigator)) {
+      setGeoState("unsupported");
+      return;
+    }
+    const stored = safeGet("fuoritraccia_geo");
+    if (stored === "denied") {
+      setGeoState("denied");
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      let perm = "prompt";
+      try {
+        if (navigator.permissions?.query) {
+          const p = await navigator.permissions.query({ name: "geolocation" });
+          perm = p.state;
+        }
+      } catch {
+        /* Permissions API assente: si resta su "prompt" */
+      }
+      if (cancelled) return;
+      setGeoState(perm);
+      // già concesso (qui o altrove): usa il meteo in silenzio, senza prompt
+      if (perm === "granted" || stored === "granted") fetchWeatherOnce();
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // --- Inserimento vocale (Web Speech API) ---
   useEffect(() => {
@@ -422,8 +632,12 @@ export default function SearchApp() {
   }
 
   function findSimilar(album) {
-    const phrase = `Album simili a "${album.title}" di ${album.artist}, stesso genere/atmosfera ma dischi diversi.`;
-    runSearch(phrase, { label: `Simili a ${album.title}`, intent: phrase });
+    const phrase = `Album simili a "${album.title}" di ${album.artist}, stesso genere/atmosfera ma dischi diversi. NON riproporre "${album.title}".`;
+    runSearch(phrase, {
+      label: `Simili a ${album.title}`,
+      intent: phrase,
+      exclude: { artist: album.artist, title: album.title },
+    });
   }
 
   const btn = "tap transition"; // feedback al tocco immediato
@@ -432,8 +646,8 @@ export default function SearchApp() {
     <div className="w-full">
       {/* RIGA OBI DI TESTATA — a tutta larghezza */}
       <div className="bg-blue text-paper border-b border-ink font-mono text-[10px] sm:text-xs uppercase tracking-[0.18em] px-5 sm:px-8 xl:px-[72px] py-2.5 sm:py-3 flex items-center justify-between gap-3">
-        <span>Lato A · {searchActive ? "album interi" : "solo album ed EP interi"}</span>
-        <span className="hidden md:inline">Mai singoli · mai playlist</span>
+        <span>Lato A · selezione di album ed EP</span>
+        <span className="hidden md:inline">Playlist non incluse</span>
         <span className="text-right">{hasResults ? "3 dischi · verificati su Discogs" : "Ed. 2026 — FT/LP"}</span>
       </div>
 
@@ -442,7 +656,7 @@ export default function SearchApp() {
         {!searchActive && (
           <div className="max-w-[820px]">
             <p className="font-mono text-[11px] sm:text-[12.5px] uppercase tracking-[0.22em] text-accent-text mb-3 sm:mb-[18px]">
-              Scoperta musicale · dischi interi
+              Scoperta musicale
             </p>
             <h1 className="font-black text-[42px] sm:text-display [font-stretch:112%] [text-wrap:pretty] m-0">
               Cosa ti va di ascoltare?
@@ -461,7 +675,7 @@ export default function SearchApp() {
           {/* timbro — solo desktop */}
           <span aria-hidden="true" className="hidden lg:flex flex-col absolute right-8 top-[-40px] z-[2] w-[132px] h-[132px] border-strong border-accent-text rounded-full -rotate-12 items-center justify-center text-center bg-paper/60">
             <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.14em] leading-tight text-accent-text">
-              Verificato<br />Usato / Ottimo<br />—<br />FT · MMXXVI
+              Verificato<br />Discogs<br />—<br />FT · MMXXVI
             </span>
           </span>
 
@@ -548,7 +762,9 @@ export default function SearchApp() {
             <div className="flex items-center gap-3 sm:gap-4 font-mono text-[10px] sm:text-[11.5px] uppercase tracking-[0.16em] text-ink-muted">
               <span>In evidenza adesso ↓</span>
               <span className="flex-1 h-px bg-ink/30"></span>
-              <span className="hidden sm:inline">3 album scelti per l'ora e la stagione</span>
+              <span className="hidden sm:inline">
+                {weather ? "3 album scelti per l'ora, la stagione e il meteo" : "3 album scelti per l'ora e la stagione"}
+              </span>
             </div>
 
             {/* Testata isola — solo mobile */}
@@ -574,21 +790,43 @@ export default function SearchApp() {
                   <div className="hidden lg:flex items-baseline justify-between gap-3 mb-4">
                     <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
                       <span className="text-ink">{ctx.label}</span> · {ctx.hint}
+                      {weather && <span className="text-ink"> · {weather.condition}</span>}
                     </p>
-                    <button
-                      onClick={() => setFeatSalt((s) => s + 1)}
-                      aria-label="Rimescola i consigli"
-                      className="tap font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted hover:text-accent-text shrink-0"
-                    >
-                      ↻ rimescola
-                    </button>
+                    <div className="flex items-baseline gap-4 shrink-0">
+                      {geoState === "prompt" && !weather && (
+                        <button
+                          onClick={fetchWeatherOnce}
+                          className="tap font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted hover:text-accent-text"
+                        >
+                          + tieni conto del meteo
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setFeatSalt((s) => s + 1)}
+                        aria-label="Rimescola i consigli"
+                        className="tap font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted hover:text-accent-text"
+                      >
+                        ↻ rimescola
+                      </button>
+                    </div>
                   </div>
                   {/* Rimescola — mobile, dentro il pannello */}
-                  <div className="lg:hidden flex justify-end mb-3">
+                  <div className="lg:hidden flex items-center justify-between gap-3 mb-3 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                    <span>
+                      {geoState === "prompt" && !weather ? (
+                        <button onClick={fetchWeatherOnce} className="tap hover:text-accent-text">
+                          + meteo
+                        </button>
+                      ) : weather ? (
+                        <span className="text-ink">{weather.condition}</span>
+                      ) : (
+                        <span />
+                      )}
+                    </span>
                     <button
                       onClick={() => setFeatSalt((s) => s + 1)}
                       aria-label="Rimescola i consigli"
-                      className="tap font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted hover:text-accent-text"
+                      className="tap hover:text-accent-text"
                     >
                       ↻ rimescola
                     </button>

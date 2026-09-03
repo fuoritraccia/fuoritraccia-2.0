@@ -5,6 +5,9 @@ import sitemap from "@astrojs/sitemap";
 
 export default defineConfig({
   site: "https://fuoritraccia.com",
+  redirects: {
+    "/libreria": "/salvati",
+  },
   prefetch: {
     prefetchAll: true,
     defaultStrategy: "viewport",
