@@ -3,6 +3,8 @@ import { getSettings, saveSettings, LANGUAGES } from "../../lib/settings";
 import { useAuth } from "../../hooks/useAuth";
 import { getProfile, linkDiscogs, unlinkDiscogs } from "../../lib/profile";
 
+const STREAMING = ["Spotify", "Apple Music", "YouTube Music", "Tidal", "Bandcamp"];
+
 export default function SettingsPanel() {
   const [settings, setSettings] = useState({ lang: "it" });
   const { user } = useAuth();
@@ -51,13 +53,11 @@ export default function SettingsPanel() {
     }
   }
 
-  const field = "w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-accent";
-
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-8">
       {/* Lingua */}
       <section>
-        <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500 mb-3">Lingua</p>
+        <h2 className="text-row-title text-ink mb-3">Lingua</h2>
         <div className="flex flex-col gap-2 max-w-xs">
           {LANGUAGES.map((l) => {
             const active = settings.lang === l.code;
@@ -66,60 +66,68 @@ export default function SettingsPanel() {
                 key={l.code}
                 disabled={!l.available}
                 onClick={() => l.available && update({ lang: l.code })}
-                className={`flex items-center justify-between text-sm rounded-lg px-4 py-3 transition border ${
+                className={`flex items-center justify-between text-sm rounded px-4 py-3 transition ${
                   active
-                    ? "bg-accent/12 border-accent/35 text-accent"
+                    ? "bg-accent text-accent-ink"
                     : l.available
-                    ? "bg-white/3 border-white/8 text-zinc-300 hover:text-zinc-100 hover:border-white/15"
-                    : "bg-white/[.02] border-white/5 text-zinc-600 cursor-not-allowed"
+                    ? "bg-paper-card text-ink hover:bg-paper-sunk"
+                    : "bg-paper-card text-ink-muted cursor-not-allowed opacity-60"
                 }`}
               >
-                <span className="flex items-center gap-2">
-                  {active && <i className="fa-solid fa-check text-[10px]"></i>}
-                  {l.label}
-                </span>
-                {!l.available && (
-                  <span className="text-[9px] uppercase tracking-wider bg-white/5 px-1.5 py-0.5 rounded">
-                    presto
-                  </span>
-                )}
+                <span>{l.label}</span>
+                {!l.available && <span className="text-[11px]">presto</span>}
               </button>
             );
           })}
         </div>
       </section>
 
+      {/* Piattaforma di streaming preferita (placeholder) */}
+      <section>
+        <h2 className="text-row-title text-ink mb-1">Piattaforma di streaming preferita</h2>
+        <p className="text-[13px] text-ink-muted mb-3 max-w-prose">
+          Presto: scegli la tua piattaforma e i link "Ascolta su" mostreranno prima quella.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {STREAMING.map((s) => (
+            <button
+              key={s}
+              disabled
+              className="rounded-pill bg-paper-card text-[13px] text-ink-muted px-3.5 py-1.5 cursor-not-allowed opacity-60"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      </section>
+
       {/* Connessioni dati */}
       {user && (
-        <section id="discogs" className="border-t border-white/5 pt-8 scroll-mt-24">
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500 mb-1">Connessioni</p>
-          <p className="text-xs text-zinc-500 mb-4">
+        <section id="discogs" className="scroll-mt-24">
+          <h2 className="text-row-title text-ink mb-1">Connessione Discogs</h2>
+          <p className="text-[13px] text-ink-muted mb-4 max-w-prose">
             Non è un altro modo per accedere: sei già dentro con Google. Serve solo a leggere i tuoi dati.
           </p>
 
-          <div className="rounded-xl border border-white/8 bg-white/3 p-4 max-w-md">
-            <div className="flex items-center gap-2 mb-1">
-              <i className="fa-solid fa-record-vinyl text-accent"></i>
-              <span className="font-semibold text-sm">Discogs</span>
-            </div>
-
+          <div className="rounded bg-paper-card p-4 max-w-md">
             {profile?.discogs_username ? (
               <>
-                <p className="text-sm text-zinc-400 mb-3">
-                  Collegato come <span className="text-zinc-200 font-medium">{profile.discogs_username}</span>.
-                  Sincronizzi la collezione dalla pagina <a href="/collezione" className="text-accent hover:underline">Collezione</a>.
+                <p className="text-sm text-ink-secondary mb-3">
+                  Collegato come <span className="text-ink font-medium">{profile.discogs_username}</span>.
+                  Sincronizzi dalla{" "}
+                  <a href="/libreria?tab=collezione" className="text-accent-text hover:underline">Collezione</a>.
                 </p>
                 <button
                   onClick={disconnectDiscogs}
                   disabled={dgBusy}
-                  className="tap text-xs font-medium text-zinc-400 hover:text-red-400 transition disabled:opacity-50"
+                  className="tap text-[13px] font-medium text-ink-muted hover:text-accent-text transition disabled:opacity-50"
                 >
                   Scollega
                 </button>
               </>
             ) : (
               <>
-                <p className="text-sm text-zinc-400 mb-3">
+                <p className="text-sm text-ink-secondary mb-3">
                   Inserisci il tuo username Discogs per importare la tua collezione (deve essere pubblica).
                 </p>
                 <div className="flex gap-2">
@@ -128,24 +136,24 @@ export default function SettingsPanel() {
                     onChange={(e) => setDgInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && !dgBusy && connectDiscogs()}
                     placeholder="username Discogs"
-                    className={`${field} flex-1`}
+                    className="flex-1 rounded-pill bg-paper-sunk px-4 py-2.5 text-sm focus:outline-none"
                   />
                   <button
                     onClick={connectDiscogs}
                     disabled={dgBusy || dgInput.trim().length < 2}
-                    className="tap bg-accent hover:bg-accent-hover text-ink font-semibold text-sm px-4 py-2.5 rounded-lg transition disabled:opacity-50 shrink-0"
+                    className="tap rounded-pill bg-accent text-accent-ink font-semibold text-sm px-4 py-2.5 transition disabled:opacity-50 shrink-0"
                   >
                     {dgBusy ? "…" : "Collega"}
                   </button>
                 </div>
               </>
             )}
-            {dgMsg && <p className="text-xs mt-2 text-zinc-400">{dgMsg}</p>}
+            {dgMsg && <p className="text-[13px] mt-2 text-ink-secondary">{dgMsg}</p>}
           </div>
         </section>
       )}
 
-      <p className="text-xs text-zinc-600 border-t border-white/5 pt-5">
+      <p className="text-[13px] text-ink-muted pt-4">
         La lingua resta su questo dispositivo. Le connessioni sono legate al tuo account.
       </p>
     </div>

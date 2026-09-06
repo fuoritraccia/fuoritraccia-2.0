@@ -68,9 +68,7 @@ Tono appassionato ma diretto, in italiano. Niente elenchi, niente formattazione 
 
   return (
     <div>
-      <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-mustard mb-3">
-        Note di copertina — approfondimento
-      </p>
+      <p className="text-[15px] font-semibold text-blue-ink mb-3">Cosa rende speciale questo disco</p>
 
       {loading && (
         <div className="space-y-2 py-1" aria-live="polite" aria-label="Sto raccogliendo il contesto">
@@ -90,7 +88,7 @@ Tono appassionato ma diretto, in italiano. Niente elenchi, niente formattazione 
       )}
 
       {text && (
-        <div className="text-[15px] sm:text-base text-blue-body leading-relaxed space-y-2.5 max-w-[62ch]">
+        <div className="text-[15px] sm:text-base text-blue-body leading-relaxed space-y-2.5 max-w-prose">
           {text.split(/\n{2,}/).map((p, i) => (
             <p key={i}>{p.trim()}</p>
           ))}
@@ -99,9 +97,7 @@ Tono appassionato ma diretto, in italiano. Niente elenchi, niente formattazione 
 
       {(text || (error && !loading)) && (
         <div className="mt-5 pt-5 border-t border-rule-on-blue">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-ink-muted mb-3">
-            Chiedi a FUORITRACCIA
-          </p>
+          <p className="text-[14px] font-semibold text-blue-ink mb-3">Chiedi a FUORITRACCIA</p>
           <AlbumChatThread album={album} />
         </div>
       )}

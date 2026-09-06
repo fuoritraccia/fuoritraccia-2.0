@@ -43,7 +43,9 @@ export default function CollectionApp() {
   useEffect(() => {
     if (user) {
       reload();
-      getProfile().then((p) => setDiscogsUser(p?.discogs_username || null)).catch(() => {});
+      getProfile()
+        .then((p) => setDiscogsUser(p?.discogs_username || null))
+        .catch(() => {});
     } else {
       setItems([]);
       setDiscogsUser(null);
@@ -97,182 +99,175 @@ export default function CollectionApp() {
     );
   }
 
-  // --- Rendering condizionale (gate) ---
-
-  const shell = "max-w-6xl mx-auto px-6 pb-16 pt-6 sm:pt-10";
-
+  // --- Gate ---
   if (!mounted || loading) {
-    return <div className={shell}><p className="text-zinc-500 text-sm">Caricamento…</p></div>;
+    return <p className="text-ink-muted text-sm">Caricamento…</p>;
   }
 
   if (!configured) {
     return (
-      <div className={shell}>
-        <h1 className="text-2xl sm:text-3xl font-extrabold mb-2">Collezione</h1>
-        <p className="text-zinc-400 text-sm">
-          Il login non è ancora configurato su questo ambiente. Imposta le variabili
-          <code className="mx-1 text-accent">PUBLIC_SUPABASE_*</code> per attivare la Collezione.
-        </p>
-      </div>
+      <p className="text-ink-secondary text-sm max-w-prose">
+        Il login non è ancora configurato su questo ambiente. Imposta le variabili
+        <code className="mx-1 text-accent-text">PUBLIC_SUPABASE_*</code> per attivare la Collezione.
+      </p>
     );
   }
 
   if (!user) {
     return (
-      <div className={shell}>
-        <div className="max-w-md mx-auto text-center py-16">
-          <span className="w-16 h-16 rounded-2xl bg-accent/10 border border-accent/25 flex items-center justify-center text-accent text-2xl mx-auto mb-5">
-            <i className="fa-solid fa-record-vinyl"></i>
-          </span>
-          <h1 className="text-2xl font-extrabold mb-2">La tua Collezione</h1>
-          <p className="text-sm text-zinc-400 mb-6">
-            L'archivio dei dischi che possiedi fisicamente. Serve un account per
-            crearla e consultarla — non è pubblica.
-          </p>
-          <button
-            onClick={() => window.dispatchEvent(new CustomEvent("ft:auth-required"))}
-            className="bg-accent hover:bg-accent-hover text-ink font-semibold text-sm px-5 py-3 rounded-xl transition"
-          >
-            Accedi per continuare
-          </button>
-        </div>
+      <div className="rounded bg-paper-card px-6 py-12 text-center max-w-prose">
+        <p className="text-ink font-semibold">La tua Collezione è privata</p>
+        <p className="text-sm text-ink-muted mt-1.5">
+          L'archivio dei dischi che possiedi fisicamente. Serve un account per crearla e consultarla.
+        </p>
+        <button
+          onClick={() => window.dispatchEvent(new CustomEvent("ft:auth-required"))}
+          className="tap inline-block mt-4 rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2.5"
+        >
+          Accedi per continuare
+        </button>
       </div>
     );
   }
 
   // --- Utente loggato ---
+  const chip =
+    "rounded-pill bg-paper-sunk text-[13px] px-3.5 py-1.5 focus:outline-none";
 
   return (
-    <div className={shell}>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">La tua Collezione</h1>
-          <p className="text-xs font-mono text-zinc-500 mt-1">
-            {items.length} {items.length === 1 ? "disco" : "dischi"}
-          </p>
-        </div>
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <p className="text-[13px] font-mono uppercase tracking-meta text-ink-muted">
+          {items.length} {items.length === 1 ? "disco" : "dischi"}
+        </p>
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() =>
-              discogsUser
-                ? setSyncing(true)
-                : (window.location.href = "/impostazioni#discogs")
+              discogsUser ? setSyncing(true) : (window.location.href = "/profilo#discogs")
             }
-            title={discogsUser ? `Collezione Discogs: ${discogsUser}` : "Collega Discogs nelle Impostazioni"}
-            className="tap text-sm font-medium bg-white/5 border border-white/10 hover:border-accent/30 hover:text-accent rounded-lg px-3.5 py-2 transition flex items-center gap-2"
+            title={discogsUser ? `Collezione Discogs: ${discogsUser}` : "Collega Discogs nel Profilo"}
+            className="tap text-[13px] font-medium rounded-pill bg-paper-sunk hover:text-accent-text px-3.5 py-2 transition"
           >
-            <i className="fa-solid fa-rotate text-xs"></i> Sincronizza da Discogs
+            Sincronizza da Discogs
           </button>
           <button
             onClick={() => setImporting(true)}
-            className="tap text-sm font-medium bg-white/5 border border-white/10 hover:border-accent/30 hover:text-accent rounded-lg px-3.5 py-2 transition flex items-center gap-2"
+            className="tap text-[13px] font-medium rounded-pill bg-paper-sunk hover:text-accent-text px-3.5 py-2 transition"
           >
-            <i className="fa-solid fa-file-import text-xs"></i> Importa
+            Importa da Excel
           </button>
           <button
             onClick={() => setAdding(true)}
-            className="tap text-sm font-semibold bg-accent hover:bg-accent-hover text-ink rounded-lg px-3.5 py-2 transition flex items-center gap-2"
+            className="tap text-[13px] font-semibold rounded-pill bg-accent text-accent-ink px-3.5 py-2 transition hover:bg-accent-hover"
           >
-            <i className="fa-solid fa-plus text-xs"></i> Aggiungi disco
+            Aggiungi disco
           </button>
         </div>
       </div>
 
-      {/* Ricerca + filtri */}
       <div className="flex flex-wrap gap-2 mb-6">
-        <div className="relative flex-1 min-w-[220px]">
-          <i className="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs"></i>
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Cerca per titolo, artista, etichetta, catalogo…"
-            className="w-full bg-white/5 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-accent"
-          />
-        </div>
-        <select value={fFormat} onChange={(e) => setFFormat(e.target.value)} className="bg-white/5 border border-white/10 rounded-lg text-xs px-3 py-2 focus:outline-none">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Cerca per titolo, artista, etichetta, catalogo…"
+          className="flex-1 min-w-[220px] rounded-pill bg-paper-sunk px-4 py-2 text-sm focus:outline-none"
+        />
+        <select value={fFormat} onChange={(e) => setFFormat(e.target.value)} className={chip}>
           <option value="">Tutti i formati</option>
-          {formats.map((x) => <option key={x} value={x}>{x}</option>)}
+          {formats.map((x) => (
+            <option key={x} value={x}>{x}</option>
+          ))}
         </select>
-        <select value={fArtist} onChange={(e) => setFArtist(e.target.value)} className="bg-white/5 border border-white/10 rounded-lg text-xs px-3 py-2 focus:outline-none max-w-[180px]">
+        <select value={fArtist} onChange={(e) => setFArtist(e.target.value)} className={`${chip} max-w-[180px]`}>
           <option value="">Tutti gli artisti</option>
-          {artists.map((x) => <option key={x} value={x}>{x}</option>)}
+          {artists.map((x) => (
+            <option key={x} value={x}>{x}</option>
+          ))}
         </select>
-        <select value={fDecade} onChange={(e) => setFDecade(e.target.value)} className="bg-white/5 border border-white/10 rounded-lg text-xs px-3 py-2 focus:outline-none">
+        <select value={fDecade} onChange={(e) => setFDecade(e.target.value)} className={chip}>
           <option value="">Tutti i decenni</option>
-          {decades.map((x) => <option key={x} value={x}>{x}</option>)}
+          {decades.map((x) => (
+            <option key={x} value={x}>{x}</option>
+          ))}
         </select>
         {(q || fFormat || fArtist || fDecade) && (
-          <button onClick={() => { setQ(""); setFFormat(""); setFArtist(""); setFDecade(""); }} className="text-xs text-zinc-500 hover:text-zinc-200 px-2">
+          <button
+            onClick={() => {
+              setQ("");
+              setFFormat("");
+              setFArtist("");
+              setFDecade("");
+            }}
+            className="text-[13px] text-ink-muted hover:text-ink px-2"
+          >
             Azzera
           </button>
         )}
       </div>
 
-      {error && <p className="text-sm text-red-400 mb-4">{error}</p>}
-      {dataLoading && <p className="text-sm text-zinc-500">Caricamento della collezione…</p>}
+      {error && <p className="text-sm text-accent-text mb-4">{error}</p>}
+      {dataLoading && <p className="text-sm text-ink-muted">Caricamento della collezione…</p>}
 
       {!dataLoading && items.length === 0 && (
-        <div className="text-center py-16 text-sm text-zinc-500">
-          <p className="mb-4">La tua collezione è vuota.</p>
-          <button onClick={() => setAdding(true)} className="text-accent underline mr-4">Aggiungi il primo disco</button>
-          <button onClick={() => setImporting(true)} className="text-accent underline">Importa da Excel</button>
+        <div className="rounded bg-paper-card px-6 py-12 text-center max-w-prose">
+          <p className="text-ink font-semibold">La tua collezione è vuota</p>
+          <div className="mt-3 flex justify-center gap-4 text-[13px] font-semibold text-accent-text">
+            <button onClick={() => setAdding(true)} className="hover:underline">Aggiungi il primo disco</button>
+            <button onClick={() => setImporting(true)} className="hover:underline">Importa da Excel</button>
+          </div>
         </div>
       )}
 
       {!dataLoading && items.length > 0 && filtered.length === 0 && (
-        <p className="text-sm text-zinc-500">Nessun disco corrisponde ai filtri.</p>
+        <p className="text-sm text-ink-muted">Nessun disco corrisponde ai filtri.</p>
       )}
 
       {filtered.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6">
           {filtered.map((i) => (
-            <div key={i.id} className="glass rounded-xl p-4 flex gap-3 group">
-              <div className="w-16 h-16 rounded-lg bg-white/5 border border-white/10 shrink-0 overflow-hidden flex items-center justify-center">
-                {i.cover_url
-                  ? <img src={i.cover_url} alt="" className="w-full h-full object-cover" loading="lazy" />
-                  : <i className="fa-solid fa-compact-disc text-zinc-600 text-xl"></i>}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold truncate">{i.title}</p>
-                <p className="text-sm text-accent truncate">{i.artist}</p>
-                <p className="text-[11px] font-mono text-zinc-500 mt-0.5">
-                  {[i.original_year, i.format, i.media_condition].filter(Boolean).join(" · ")}
-                </p>
-                {(i.label || i.catalog_number) && (
-                  <p className="text-[11px] text-zinc-500 truncate">{[i.label, i.catalog_number].filter(Boolean).join(" — ")}</p>
+            <div key={i.id} className="group relative">
+              <div className="relative aspect-square rounded overflow-hidden bg-paper-deep">
+                {i.cover_url ? (
+                  <img src={i.cover_url} alt="" className="w-full h-full object-cover" loading="lazy" />
+                ) : (
+                  <span className="absolute inset-0 flex items-center justify-center px-3 text-center font-mono text-[10px] uppercase tracking-meta text-ink-muted">
+                    {i.title}
+                  </span>
                 )}
+                <div className="absolute top-2 right-2 flex flex-col gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition">
+                  <button
+                    onClick={() => setEditing(i)}
+                    aria-label="Modifica"
+                    className="w-8 h-8 rounded-full bg-paper/90 text-ink-muted hover:text-ink flex items-center justify-center text-xs"
+                  >
+                    <i className="fa-solid fa-pen" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(i)}
+                    aria-label="Elimina"
+                    className="w-8 h-8 rounded-full bg-paper/90 text-ink-muted hover:text-accent-text flex items-center justify-center text-xs"
+                  >
+                    <i className="fa-solid fa-trash" />
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition shrink-0">
-                <button onClick={() => setEditing(i)} aria-label="Modifica" className="text-zinc-500 hover:text-accent p-1"><i className="fa-solid fa-pen text-xs"></i></button>
-                <button onClick={() => handleDelete(i)} aria-label="Elimina" className="text-zinc-500 hover:text-red-400 p-1"><i className="fa-solid fa-trash text-xs"></i></button>
-              </div>
+              <p className="text-card-title text-ink truncate mt-2.5">{i.title}</p>
+              <p className="text-[13px] text-ink-muted truncate mt-0.5">{i.artist}</p>
+              <p className="text-[11px] font-mono text-ink-muted mt-1 truncate">
+                {[i.original_year, i.format, i.media_condition].filter(Boolean).join(" · ")}
+              </p>
             </div>
           ))}
         </div>
       )}
 
-      {adding && (
-        <CollectionAddFlow onClose={() => setAdding(false)} onSaved={onSaved} />
-      )}
+      {adding && <CollectionAddFlow onClose={() => setAdding(false)} onSaved={onSaved} />}
       {editing && (
-        <CollectionItemForm
-          item={editing}
-          onClose={() => setEditing(null)}
-          onSaved={onSaved}
-        />
+        <CollectionItemForm item={editing} onClose={() => setEditing(null)} onSaved={onSaved} />
       )}
-      {importing && (
-        <CollectionImport
-          onClose={() => setImporting(false)}
-          onImported={reload}
-        />
-      )}
+      {importing && <CollectionImport onClose={() => setImporting(false)} onImported={reload} />}
       {syncing && discogsUser && (
-        <CollectionSync
-          username={discogsUser}
-          onClose={() => setSyncing(false)}
-          onDone={reload}
-        />
+        <CollectionSync username={discogsUser} onClose={() => setSyncing(false)} onDone={reload} />
       )}
     </div>
   );

@@ -3,19 +3,20 @@ import { useAuth } from "../../hooks/useAuth";
 import { signOut } from "../../lib/auth";
 
 /**
- * Controllo di login nell'header.
+ * Controllo di login.
  * - Supabase non configurato / in caricamento → non renderizza nulla
- * - sloggato → bottone "Accedi" (apre il modale via evento globale)
- * - loggato → avatar con iniziale + menu "Esci"
+ * - sloggato → bottone "Accedi"
+ * - loggato → avatar + menu "Esci"
+ *
+ * variant "header" (default) = compatto, per la top bar mobile.
+ * variant "sidebar" = riga larga con nome, in fondo alla sidebar desktop.
  */
-export default function AuthButton() {
+export default function AuthButton({ variant = "header" }) {
   const { user, loading, configured } = useAuth();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const ref = useRef(null);
 
-  // Il primo render client deve coincidere con l'HTML del server (nessuno stato
-  // di auth ancora risolto) per non rompere l'hydration dell'isola.
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
@@ -28,13 +29,19 @@ export default function AuthButton() {
 
   if (!mounted || !configured || loading) return null;
 
+  const sidebar = variant === "sidebar";
+
   if (!user) {
     return (
       <button
         onClick={() => window.dispatchEvent(new CustomEvent("ft:auth-required"))}
-        className="h-9 px-[18px] border border-ink bg-paper text-ink text-[12.5px] font-semibold uppercase tracking-[0.06em] flex items-center gap-2 transition hover:bg-paper-card"
+        className={
+          sidebar
+            ? "tap w-full rounded bg-accent text-accent-ink text-sm font-semibold py-2.5 px-4 transition hover:bg-accent-hover"
+            : "tap h-9 px-4 rounded-pill bg-accent text-accent-ink text-[13px] font-semibold transition hover:bg-accent-hover"
+        }
       >
-        Accedi <span aria-hidden="true">→</span>
+        Accedi
       </button>
     );
   }
@@ -47,37 +54,61 @@ export default function AuthButton() {
   const initial = (label[0] || "?").toUpperCase();
   const avatarUrl = user.user_metadata?.avatar_url;
 
+  const avatar = (
+    <span className="w-9 h-9 rounded-full bg-paper-sunk flex items-center justify-center overflow-hidden shrink-0">
+      {avatarUrl ? (
+        <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+      ) : (
+        <span className="text-sm font-bold text-ink">{initial}</span>
+      )}
+    </span>
+  );
+
   return (
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((o) => !o)}
         aria-label="Account"
         aria-expanded={open}
-        className={`w-9 h-9 border border-ink flex items-center justify-center overflow-hidden transition ${
-          open ? "bg-accent text-accent-ink" : "bg-paper hover:bg-paper-card"
-        }`}
+        className={
+          sidebar
+            ? "tap w-full flex items-center gap-3 rounded px-2 py-2 transition hover:bg-paper text-left"
+            : "tap flex items-center rounded-full transition"
+        }
       >
-        {avatarUrl ? (
-          <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
-        ) : (
-          <span className="text-sm font-bold">{initial}</span>
+        {avatar}
+        {sidebar && (
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-semibold text-ink truncate">{label}</span>
+            <span className="block text-[11px] text-ink-muted">Account</span>
+          </span>
         )}
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-3 w-60 bg-paper-card border border-ink shadow-card overflow-hidden z-50 animate-[fadeIn_.18s_ease-out]">
+        <div
+          className={`absolute ${
+            sidebar ? "bottom-full mb-2 left-0 w-full" : "right-0 mt-2 w-56"
+          } rounded bg-paper-card shadow-pop overflow-hidden z-50 animate-[fadeIn_.18s_ease-out]`}
+        >
           <div className="px-4 py-3 border-b border-rule-soft">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">Connesso come</p>
-            <p className="text-sm font-semibold truncate">{label}</p>
+            <p className="text-[11px] text-ink-muted">Connesso come</p>
+            <p className="text-sm font-semibold truncate text-ink">{label}</p>
           </div>
+          <a
+            href="/profilo"
+            className="block px-4 py-3 text-sm text-ink-body hover:bg-paper transition"
+            onClick={() => setOpen(false)}
+          >
+            Profilo
+          </a>
           <button
             onClick={() => {
               setOpen(false);
               signOut();
             }}
-            className="w-full text-left px-4 py-3 text-sm text-ink-body hover:bg-paper hover:text-accent-text transition flex items-center gap-2.5"
+            className="w-full text-left px-4 py-3 text-sm text-ink-body hover:bg-paper hover:text-accent-text transition"
           >
-            <span aria-hidden="true">←</span>
             Esci
           </button>
         </div>

@@ -1,14 +1,16 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import AlbumCard from "./AlbumCard";
 import SearchSkeleton from "./SearchSkeleton";
-import { pickMonoliti } from "../../data/genres";
+import MediaCard from "./MediaCard";
+import CardRow from "./CardRow";
+import GenreTile, { toneForIndex } from "./GenreTile";
+import { pickMonoliti, GENRES } from "../../data/genres";
 import { getContext, pickFeatured } from "../../data/featured";
+import { getLibrary } from "../../lib/library";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 // --- Riconoscimento d'intento (client, deterministico) ---
 // Formule di somiglianza: se presenti, il riferimento X NON va mostrato.
-// "come" è ammesso solo dopo un sostantivo, per non catturare "come stai".
 const SIMILARITY_RE =
   /\b(?:qualcosa\s+(?:di\s+)?simile\s+a|(?:qualcosa|album|un\s+album|dischi|un\s+disco|roba|pezzi|cose)\s+(?:come|tipo)|simil[ei]\s+a|assomigli\w*\s+a|sull[oe']?\s*stile\s+di|nell[oe']?\s*stile\s+di|sulla\s+falsariga\s+di|alla\s+maniera\s+di|che\s+ricord[ai]\b|nel\s+mood\s+di|stess[ao]\s+(?:atmosfera|vibe|mood)\s+(?:di|come)|sul\s+genere\s+di|vibe\s+di|nell[oe']?\s*spirito\s+di)\s+(.+)/i;
 
@@ -24,8 +26,7 @@ function detectSimilarity(q) {
   return ref ? { reference: ref } : null;
 }
 
-// Vocabolario tipico di una frase-mood breve (non un titolo): se una query
-// corta lo contiene, non vale la pena del giro in più su album-lookup.
+// Vocabolario tipico di una frase-mood breve (non un titolo).
 const MOOD_WORDS_RE =
   /\b(musica|canzon[ei]|brani|sound|vibe|atmosfer[ae]|mood|energ[ia]|energic[oa]|ritmo|ritmat[ao]|genere|stile|rilassant[ei]|allegr[oa]e?|trist[ei]|malinconic[oa]|cup[ao]|ballabile|strumental[ei]|acustic[oa]|elettronic[ao]|studiare|studio|pioggia|sera|mattina|estate|inverno|viaggio|corsa|palestra|fest[ae]|party)\b/i;
 
@@ -70,114 +71,6 @@ function sameAlbum(album, ref) {
   return true;
 }
 
-function safeGet(key) {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function safeSet(key, val) {
-  try {
-    window.localStorage.setItem(key, val);
-  } catch {
-    /* noop */
-  }
-}
-
-const ATMOSPHERES = [
-  { emoji: "⚡", label: "Carica", prompt: "Musica ad alto ritmo, adrenalinica ed energizzante. Rock, Metal, Punk, Hip-Hop tirato, Elettronica spinta o Pop ritmato." },
-  { emoji: "🛋️", label: "Rilassante", prompt: "Musica morbida, avvolgente, acustica o soffusa. Neo-Soul, Jazz serale, Folk acustico, Lo-Fi, R&B o Slow Pop." },
-  { emoji: "🎧", label: "Concentrata", prompt: "Musica strumentale, ipnotica o priva di parti vocali invasive. Ambient, Post-Rock, Classica contemporanea, Minimal Techno o Lo-Fi Beats." },
-  { emoji: "🍹", label: "Allegra", prompt: "Groove travolgenti, ritmi ballabili e sonorità solari. House, Funk, Nu-Disco, Pop radiofonico, Reggaeton o Latin Groove." },
-  { emoji: "🌌", label: "Introspettiva", prompt: "Musica espansiva e immersiva, viaggi sonori mentali, atmosfere psichedeliche o progressive, testi filosofici o onirici. Prog rock, psichedelia, space rock, art rock — pensa a un ascolto ad occhi chiusi, non a una canzone di sottofondo." },
-  { emoji: "🎲", label: "Stupiscimi", prompt: "Sorprendimi con un genere o un'epoca inaspettata, lontana dal mainstream. Qualcosa di eclettico, imprevedibile, fuori dagli schemi soliti — un disco che difficilmente avrei scoperto da solo." },
-];
-
-// Presentazione delle 6 atmosfere (glossa + catalogo + dettaglio "collage").
-// Parallelo a ATMOSPHERES per indice: label, ordine e prompt NON cambiano.
-const MOOD_UI = [
-  { code: "FT-101 · lato A", gloss: "Batteria avanti, tempi alti, niente pause per pensarci.", tone: "carica", tilt: "-0.5deg" },
-  { code: "02 · FT-102", gloss: "Ambient tiepido, chitarre morbide, volume basso.", tone: "tacca", tilt: "0.4deg" },
-  { code: "03 · FT-103", gloss: "Ripetizione, minimalismo, nessuna voce a distrarre.", tone: "blue", tilt: "-0.3deg" },
-  { code: "04 · FT-104", gloss: "Fiati, ritmi in levare, dischi che sorridono.", tone: "bollino", tilt: "0.55deg" },
-  { code: "05 · FT-105", gloss: "Voci sole, registrazioni ravvicinate, ascolto a occhi chiusi.", tone: "matita", tilt: "-0.6deg" },
-  { code: "06 · FT-106", gloss: "Un disco che non avresti cercato. Fidati della puntina.", tone: "sorpresa", tilt: "0.35deg" },
-];
-
-function MoodCard({ atmo, ui, onPick, disabled }) {
-  const carica = ui.tone === "carica";
-  const surface =
-    ui.tone === "blue"
-      ? "bg-paper-card text-ink lg:bg-blue lg:text-blue-ink" // blu solo su desktop (mobile: carta + dettagli blu)
-      : ui.tone === "sorpresa"
-      ? "bg-accent text-accent-ink"
-      : "bg-paper-card text-ink";
-  const metaColor =
-    ui.tone === "blue" ? "text-blue lg:text-mustard" : ui.tone === "sorpresa" ? "text-[#FBE6C9]" : "text-ink-muted";
-  const glossColor =
-    ui.tone === "blue" ? "text-ink-secondary lg:text-blue-body" : ui.tone === "sorpresa" ? "text-[#FBE6C9]" : "text-ink-secondary";
-
-  const metaEl = (
-    <span className={`relative block font-mono text-[9.5px] lg:text-[11px] uppercase tracking-[0.14em] ${metaColor}`}>
-      {ui.code}
-    </span>
-  );
-
-  return (
-    <button
-      type="button"
-      onClick={onPick}
-      disabled={disabled}
-      style={{ "--tilt": ui.tilt }}
-      className={`group relative overflow-hidden border border-ink shadow-[5px_5px_0_#DCCDB2] lg:shadow-mood p-4 lg:p-6 text-left transition disabled:opacity-50 rotate-[var(--tilt)] hover:rotate-0 hover:shadow-[9px_9px_0_#DCCDB2] motion-reduce:rotate-0 motion-reduce:transition-none ${surface}`}
-    >
-      {/* dettaglio collage — uno per card; su mobile resta solo la fascetta di "Stupiscimi" (+ il numero di "Carica") */}
-      {carica && (
-        <span className="absolute top-0 left-0 w-9 h-9 lg:w-14 lg:h-14 bg-accent border-r border-b border-ink flex items-center justify-center font-mono text-[10px] lg:text-xs font-bold text-accent-ink">01</span>
-      )}
-      {ui.tone === "tacca" && (
-        <span aria-hidden="true" className="hidden lg:block absolute left-6 right-6 top-[-11px] h-9 border border-ink border-t-0 rounded-[0_0_220px_220px] bg-paper"></span>
-      )}
-      {ui.tone === "bollino" && (
-        <span aria-hidden="true" className="hidden lg:flex absolute top-[-13px] right-[-13px] w-[66px] h-[66px] bg-mustard border border-ink rounded-full -rotate-6 items-center justify-center text-center font-mono text-[10px] font-bold leading-tight text-ink">€ 12,00<br />USATO</span>
-      )}
-      {ui.tone === "sorpresa" && (
-        <span aria-hidden="true" className="absolute top-2 right-[-26px] w-[110px] lg:top-2.5 lg:right-[-34px] lg:w-[150px] py-1 lg:py-[5px] bg-paper border-y border-ink rotate-[34deg] text-center font-mono text-[9px] lg:text-[10.5px] font-bold uppercase tracking-[0.12em] lg:tracking-[0.16em] text-ink">a sorpresa</span>
-      )}
-
-      {!carica && <div className={ui.tone === "tacca" ? "mt-4 lg:mt-6" : "mt-0 lg:mt-14"}>{metaEl}</div>}
-
-      <span className={`relative block font-black text-[19px] lg:text-mood [font-stretch:100%] lg:[font-stretch:115%] leading-none ${carica ? "mt-10 lg:mt-16" : "mt-2.5 lg:mt-3"}`}>
-        {atmo.label}
-      </span>
-      <span className={`relative block text-[12.5px] lg:text-[14.5px] leading-snug lg:leading-normal mt-2 lg:max-w-[230px] ${glossColor}`}>
-        {ui.gloss}
-      </span>
-
-      {carica && (
-        <span aria-hidden="true" className="hidden lg:block relative h-3.5 mt-4 bg-ink-stripes opacity-45"></span>
-      )}
-      {ui.tone === "blue" && (
-        <span aria-hidden="true" className="flex items-center gap-2.5 mt-4 lg:mt-5">
-          <span className="hidden lg:flex w-9 h-9 rounded-full border border-mustard items-center justify-center shrink-0">
-            <span className="w-1 h-1 rounded-full bg-mustard"></span>
-          </span>
-          <span className="font-mono text-[10px] lg:text-[10.5px] uppercase tracking-[0.14em] text-blue lg:text-mustard">dead wax: “stay in”</span>
-        </span>
-      )}
-      {ui.tone === "matita" && (
-        <span aria-hidden="true" className="hidden lg:block mt-5 pt-3 border-t border-ink font-mono text-[10.5px] text-ink-muted">annotazione a matita: “da solo, la sera”</span>
-      )}
-      {ui.tone === "sorpresa" && (
-        <span className="relative inline-block mt-4 lg:mt-5 border border-accent-ink px-2.5 py-1 font-mono text-[10px] lg:text-[10.5px] uppercase tracking-[0.14em]">pesca dal mucchio</span>
-      )}
-
-      {carica && <div className="mt-3.5">{metaEl}</div>}
-    </button>
-  );
-}
-
 const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel formato:
 {"albums":[{"artist":"...","title":"...","genre":"...","year":"....","description":"una frase evocativa"}],"subfilters":[{"label":"...","kind":"genre"}]}
 - "albums": esattamente 3 album reali e verificabili, mai singoli, mai brani sciolti.
@@ -212,9 +105,7 @@ function normalizeSubfilters(arr, { query = "", activeLabel = "", prev = [] } = 
     const kind = KINDS.has(obj.kind) ? obj.kind : "genre";
     const key = label.toLowerCase();
     if (seen.has(key)) continue;
-    // scarta se coincide esattamente col contesto già attivo o con la query
     if (key === activeLabel.toLowerCase() || key === query.toLowerCase()) continue;
-    // scarta se è una parola singola già presente nella query/contesto
     if (!label.includes(" ") && stop.has(key)) continue;
     seen.add(key);
     out.push({ label, kind });
@@ -235,6 +126,38 @@ function slugify(s) {
   );
 }
 
+const GREETING = {
+  notte: "Ancora sveglio",
+  mattina: "Buongiorno",
+  pomeriggio: "Buon pomeriggio",
+  sera: "Buonasera",
+};
+
+// "Consigliati per te": la selezione resta fissa per tutta la giornata (in
+// localStorage, per data). Cambia da sola al giorno dopo; "Rimescola" ne forza
+// una nuova subito e la fissa come selezione del giorno.
+const HOME_FEAT_KEY = "fuoritraccia_home_featured";
+const todayStr = () => new Date().toISOString().slice(0, 10);
+
+function loadDailyFeatured() {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(HOME_FEAT_KEY) || "null");
+    if (raw && raw.date === todayStr() && Array.isArray(raw.albums) && raw.albums.length) {
+      return raw.albums;
+    }
+  } catch {
+    /* noop */
+  }
+  return null;
+}
+function saveDailyFeatured(albums) {
+  try {
+    window.localStorage.setItem(HOME_FEAT_KEY, JSON.stringify({ date: todayStr(), albums }));
+  } catch {
+    /* noop */
+  }
+}
+
 export default function SearchApp() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
@@ -247,10 +170,10 @@ export default function SearchApp() {
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [ctx, setCtx] = useState(null); // contesto ora/giorno/stagione, solo dopo il mount
-  const [featSalt, setFeatSalt] = useState(0);
-  const [vetrinaOpen, setVetrinaOpen] = useState(false); // isola: chiusa su mobile, sempre aperta su lg (CSS)
+  const [featured, setFeatured] = useState([]); // "Consigliati per te" — stabile per 24h
   const [weather, setWeather] = useState(null); // { tag, condition, temp, isDay } — solo se disponibile
   const [geoState, setGeoState] = useState("unknown"); // unknown | prompt | granted | denied | unsupported
+  const [recent, setRecent] = useState([]); // ultimi salvati (localStorage), per la riga della Home
 
   const baseIntentRef = useRef(""); // intento originale dell'utente (non cresce col drill-down)
   const reqIdRef = useRef(0);
@@ -311,7 +234,6 @@ export default function SearchApp() {
     setError("");
     setExpandedKey(null);
     if (histMode === "push") {
-      // porta subito l'utente sullo skeleton, senza aspettare la risposta
       scrollPendingRef.current = true;
       setViewNonce((n) => n + 1);
     }
@@ -342,9 +264,7 @@ export default function SearchApp() {
       const clean = raw.replace(/```json/gi, "").replace(/```/g, "").trim();
       const parsed = JSON.parse(clean);
 
-      // Enforcement dell'intento (client, non affidato al prompt):
-      // - exclude: l'album di riferimento non deve comparire
-      // - pin: l'album verificato è forzato in prima posizione
+      // Enforcement dell'intento (client, non affidato al prompt).
       let albums = Array.isArray(parsed.albums) ? parsed.albums.slice() : [];
       if (exclude) albums = albums.filter((a) => !sameAlbum(a, exclude));
       if (pin) albums = [pin, ...albums.filter((a) => !sameAlbum(a, pin))];
@@ -405,7 +325,6 @@ export default function SearchApp() {
       return;
     }
 
-    // 1) formula di somiglianza → il riferimento X non va mai mostrato
     const sim = detectSimilarity(q);
     if (sim) {
       runSearch(
@@ -415,8 +334,6 @@ export default function SearchApp() {
       return;
     }
 
-    // 2) sembra il titolo di un album specifico → classifica + verifica, PRIMA
-    //    della chiamata principale
     if (looksLikeTitle(q)) {
       const reqId = ++reqIdRef.current;
       setLoading(true);
@@ -440,7 +357,7 @@ export default function SearchApp() {
       } catch {
         lookup = null;
       }
-      if (reqId !== reqIdRef.current) return; // superata da un'altra ricerca
+      if (reqId !== reqIdRef.current) return;
 
       if (lookup && lookup.mode === "exact" && lookup.album && lookup.album.title) {
         const a = lookup.album;
@@ -457,10 +374,8 @@ export default function SearchApp() {
         );
         return;
       }
-      // non è un album verificabile → prosegui come mood (sotto)
     }
 
-    // 3) mood
     runSearch(q, { label: q, intent: q });
   }
 
@@ -469,9 +384,45 @@ export default function SearchApp() {
     setCtx(getContext());
   }, []);
 
-  const featured = useMemo(
-    () => (ctx ? pickFeatured(ctx, 3, featSalt, weather) : []),
-    [ctx, featSalt, weather]
+  // Ultimi salvati per la Home + aggiornamento quando cambiano i preferiti
+  useEffect(() => {
+    setRecent(getLibrary());
+    function onFav() {
+      setRecent(getLibrary());
+    }
+    window.addEventListener("ft:favorite-changed", onFav);
+    return () => window.removeEventListener("ft:favorite-changed", onFav);
+  }, []);
+
+  // Al mount: usa la selezione del giorno se c'è, altrimenti generane una nuova
+  // e fissala. Il meteo che arriva dopo NON rimescola (stabilità giornaliera).
+  useEffect(() => {
+    if (!ctx) return;
+    const cached = loadDailyFeatured();
+    if (cached) {
+      setFeatured(cached);
+      return;
+    }
+    const picks = pickFeatured(ctx, 12, 0, weather);
+    setFeatured(picks);
+    saveDailyFeatured(picks);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx]);
+
+  function reshuffleFeatured() {
+    if (!ctx) return;
+    const salt = Math.floor(Math.random() * 1e9);
+    const picks = pickFeatured(ctx, 12, salt, weather);
+    setFeatured(picks);
+    saveDailyFeatured(picks); // la nuova selezione resta fissa per il resto della giornata
+  }
+
+  const recentSorted = useMemo(
+    () =>
+      [...recent]
+        .sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt))
+        .slice(0, 12),
+    [recent]
   );
 
   // --- Meteo: dimensione extra della vetrina. Nessuna richiesta all'avvio. ---
@@ -482,7 +433,11 @@ export default function SearchApp() {
     geoAskedRef.current = true;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        safeSet("fuoritraccia_geo", "granted");
+        try {
+          window.localStorage.setItem("fuoritraccia_geo", "granted");
+        } catch {
+          /* noop */
+        }
         setGeoState("granted");
         const lat = Math.round(pos.coords.latitude * 10) / 10;
         const lon = Math.round(pos.coords.longitude * 10) / 10;
@@ -495,13 +450,14 @@ export default function SearchApp() {
           .then((d) => {
             if (d && d.tag) setWeather(d);
           })
-          .catch(() => {
-            /* Open-Meteo non risponde: si resta su data/ora, nessun errore */
-          });
+          .catch(() => {});
       },
       () => {
-        // permesso negato: ricordalo, non chiedere mai più
-        safeSet("fuoritraccia_geo", "denied");
+        try {
+          window.localStorage.setItem("fuoritraccia_geo", "denied");
+        } catch {
+          /* noop */
+        }
         setGeoState("denied");
       },
       { enableHighAccuracy: false, timeout: 8000, maximumAge: 30 * 60 * 1000 }
@@ -513,7 +469,12 @@ export default function SearchApp() {
       setGeoState("unsupported");
       return;
     }
-    const stored = safeGet("fuoritraccia_geo");
+    let stored = null;
+    try {
+      stored = window.localStorage.getItem("fuoritraccia_geo");
+    } catch {
+      /* noop */
+    }
     if (stored === "denied") {
       setGeoState("denied");
       return;
@@ -527,11 +488,10 @@ export default function SearchApp() {
           perm = p.state;
         }
       } catch {
-        /* Permissions API assente: si resta su "prompt" */
+        /* noop */
       }
       if (cancelled) return;
       setGeoState(perm);
-      // già concesso (qui o altrove): usa il meteo in silenzio, senza prompt
       if (perm === "granted" || stored === "granted") fetchWeatherOnce();
     })();
     return () => {
@@ -579,20 +539,18 @@ export default function SearchApp() {
       rec.start();
       setListening(true);
     } catch {
-      /* start() lanciato mentre già attivo: ignora */
+      /* noop */
     }
   }
 
-  // Scroll automatico ai risultati (sottofiltri in cima) — non sul tasto indietro
+  // Scroll automatico ai risultati — non sul tasto indietro
   useEffect(() => {
     if (!scrollPendingRef.current) return;
     scrollPendingRef.current = false;
     const el = scrollAnchorRef.current;
     if (!el) return;
     requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        el.scrollIntoView({ behavior: "smooth", block: "start" })
-      )
+      requestAnimationFrame(() => el.scrollIntoView({ behavior: "smooth", block: "start" }))
     );
   }, [viewNonce]);
 
@@ -620,9 +578,12 @@ export default function SearchApp() {
   // Tasto indietro/avanti del browser
   useEffect(() => {
     function onPop(e) {
+      // L'overlay dettaglio si sta chiudendo: consuma la sua voce di history
+      // ma i risultati a schermo sono già quelli giusti — non rifare nulla.
+      if (window.__ftAlbumOpen) return;
       const ft = e.state?.ftSearch;
       if (ft?.albums?.length) applyState(ft);
-      else clearToStart();
+      else if (!e.state?.ftOverlay) clearToStart();
     }
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -639,296 +600,235 @@ export default function SearchApp() {
     runSearch(prompt, { label: subLabel });
   }
 
-  function findSimilar(album) {
-    const phrase = `Album simili a "${album.title}" di ${album.artist}, stesso genere/atmosfera ma dischi diversi. NON riproporre "${album.title}".`;
-    runSearch(phrase, {
-      label: `Simili a ${album.title}`,
-      intent: phrase,
-      exclude: { artist: album.artist, title: album.title },
-    });
+  function backToHome() {
+    clearToStart();
+    setQuery("");
+    try {
+      window.history.pushState(null, "", window.location.pathname);
+    } catch {
+      /* noop */
+    }
   }
 
-  const btn = "tap transition"; // feedback al tocco immediato
+  const greeting = ctx ? GREETING[ctx.slot] || "Bentornato" : "Bentornato";
+
+  // ----------------------------------------------------------------
+  // Barra di ricerca compatta — condivisa da stato idle e attivo
+  // ----------------------------------------------------------------
+  const searchBar = (
+    <div className="flex items-center gap-2 rounded-pill bg-paper-sunk px-4 h-12 max-w-xl transition-shadow focus-within:shadow-[0_0_0_2px_rgba(36,28,21,0.22)]">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="w-[18px] h-[18px] text-ink-muted shrink-0" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+      <input
+        type="text"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && submitFree()}
+        placeholder="Racconta un'atmosfera, un momento, un disco…"
+        aria-label="Cerca musica"
+        className="ft-searchfield flex-1 min-w-0 bg-transparent border-0 outline-none text-[15px] text-ink placeholder:text-ink-muted"
+      />
+      {voiceSupported && (
+        <button
+          type="button"
+          onClick={toggleVoice}
+          aria-label={listening ? "Interrompi dettatura" : "Dettatura vocale"}
+          className={`tap shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition ${
+            listening ? "bg-accent text-accent-ink motion-safe:animate-pulse" : "text-ink-muted hover:text-ink"
+          }`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="w-[18px] h-[18px]" aria-hidden="true">
+            <rect x="9" y="3" width="6" height="12" rx="3" />
+            <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+          </svg>
+        </button>
+      )}
+      {query && (
+        <button
+          type="button"
+          onClick={submitFree}
+          disabled={loading}
+          className="tap shrink-0 rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 h-8 disabled:opacity-50"
+        >
+          Cerca
+        </button>
+      )}
+    </div>
+  );
 
   return (
-    <div className="w-full">
-      {/* RIGA OBI DI TESTATA — a tutta larghezza */}
-      <div className="bg-blue text-paper border-b border-ink font-mono text-[10px] sm:text-xs uppercase tracking-[0.18em] px-5 sm:px-8 xl:px-[72px] py-2.5 sm:py-3 flex items-center justify-between gap-3">
-        <span>Lato A · selezione di album ed EP</span>
-        <span className="hidden md:inline">Playlist non incluse</span>
-        <span className="text-right">{hasResults ? "3 dischi · verificati su Discogs" : "Ed. 2026 — FT/LP"}</span>
-      </div>
-
-      <div className="max-w-content mx-auto px-5 sm:px-8 xl:px-[72px] pb-20 pt-9 sm:pt-[74px]">
-        {/* Occhiello + titolo — solo prima di una ricerca */}
-        {!searchActive && (
-          <div className="max-w-[820px]">
-            <p className="font-mono text-[11px] sm:text-[12.5px] uppercase tracking-[0.22em] text-accent-text mb-3 sm:mb-[18px]">
-              Scoperta musicale
-            </p>
-            <h1 className="font-black text-[42px] sm:text-display [font-stretch:112%] [text-wrap:pretty] m-0">
-              Cosa ti va di ascoltare?
-            </h1>
-          </div>
-        )}
-
-        {/* CAMPO DI RICHIESTA LIBERA — "bustina" */}
-        <div className={`relative ${searchActive ? "mt-2" : "mt-8 sm:mt-11"}`}>
-          {/* striscia OBI */}
-          <span aria-hidden="true" className="absolute left-[-8px] sm:left-[-16px] top-[-14px] sm:top-[-26px] bottom-[-14px] sm:bottom-[-26px] w-11 sm:w-[74px] bg-mustard border border-ink -rotate-[1.2deg] flex items-center justify-center">
-            <span className="font-mono text-[10px] sm:text-xs font-bold uppercase tracking-[0.28em] text-ink [writing-mode:vertical-rl] rotate-180 whitespace-nowrap">
-              Obi · richiesta libera
-            </span>
-          </span>
-          {/* timbro — solo desktop */}
-          <span aria-hidden="true" className="hidden lg:flex flex-col absolute right-8 top-[-40px] z-[2] w-[132px] h-[132px] border-strong border-accent-text rounded-full -rotate-12 items-center justify-center text-center bg-paper/60">
-            <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.14em] leading-tight text-accent-text">
-              Verificato<br />Discogs<br />—<br />FT · MMXXVI
-            </span>
-          </span>
-
-          <div className="relative bg-paper-card border border-ink shadow-obi p-5 pl-[52px] sm:p-[30px] sm:pl-[92px]">
-            <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-ink-muted mb-3 sm:mb-3.5">
-              Bustina interna — richiesta libera
-            </p>
-
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6">
-              <div className="flex-1 flex items-center gap-2 border-b-strong border-ink pb-2.5 sm:pb-3">
-                {!query && (
-                  <span aria-hidden="true" className="w-0.5 h-6 sm:h-7 bg-accent shrink-0"></span>
-                )}
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && submitFree()}
-                  aria-label="Richiesta libera"
-                  className="flex-1 min-w-0 bg-transparent border-0 outline-none caret-accent text-base sm:text-lg text-ink"
-                />
-                {voiceSupported && (
-                  <button
-                    type="button"
-                    onClick={toggleVoice}
-                    aria-label={listening ? "Interrompi dettatura" : "Dettatura vocale"}
-                    className={`${btn} shrink-0 h-8 px-2 border border-ink flex items-center justify-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] ${
-                      listening ? "bg-accent text-accent-ink motion-safe:animate-pulse" : "bg-paper text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    <span aria-hidden="true" className="text-[8px]">●</span>
-                    {listening ? "in ascolto" : "detta"}
-                  </button>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={submitFree}
-                disabled={loading}
-                className={`${btn} shrink-0 h-[50px] sm:h-[60px] px-6 sm:px-[30px] bg-accent hover:bg-accent-hover border border-ink text-accent-ink font-black text-sm sm:text-base uppercase tracking-[0.1em] flex items-center justify-center gap-2.5 disabled:opacity-50`}
-              >
-                Cerca <span aria-hidden="true" className="text-lg sm:text-xl">→</span>
-              </button>
-            </div>
-
-            {/* riga dead wax — solo desktop */}
-            <div className="hidden lg:flex items-center gap-5 mt-[22px] font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted">
-              <span className="border border-ink px-2.5 py-1">FT-A/1 ▵ inciso nel dead wax</span>
-              <span className="flex-1 h-px bg-ink/25"></span>
-              <span>33⅓ RPM</span>
-            </div>
-          </div>
-        </div>
-
-        {/* ATMOSFERE — posizione secondaria; su mobile spariscono nei risultati */}
-        <div className={searchActive ? "hidden sm:block" : "block"}>
-          <div className="flex items-baseline gap-3 sm:gap-5 mt-14 sm:mt-20 mb-5 sm:mb-[26px]">
-            <h2 className="font-black text-[20px] sm:text-section [font-stretch:105%] m-0">
-              …o parti da qui: che atmosfera cerchi?
-            </h2>
-            <span className="flex-1 h-px bg-ink"></span>
-            <span className="hidden sm:inline font-mono text-[11.5px] uppercase tracking-[0.18em] text-ink-muted shrink-0">
-              6 atmosfere
-            </span>
-          </div>
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-[26px]">
-            {ATMOSPHERES.map((a, i) => (
-              <MoodCard
-                key={a.label}
-                atmo={a}
-                ui={MOOD_UI[i]}
-                disabled={loading}
-                onPick={() => runSearch(a.prompt, { label: a.label, intent: a.prompt })}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* VETRINA CONTESTUALE — "In evidenza adesso", solo home, prima di una
-            ricerca. Su mobile è un'isola che si apre al tap; su desktop sempre aperta. */}
-        {!searchActive && ctx && featured.length > 0 && (
-          <div className="ft-rise mt-10 sm:mt-14">
-            <div className="flex items-center gap-3 sm:gap-4 font-mono text-[10px] sm:text-[11.5px] uppercase tracking-[0.16em] text-ink-muted">
-              <span>In evidenza adesso ↓</span>
-              <span className="flex-1 h-px bg-ink/30"></span>
-              <span className="hidden sm:inline">
-                {weather ? "3 album scelti per l'ora, la stagione e il meteo" : "3 album scelti per l'ora e la stagione"}
-              </span>
-            </div>
-
-            {/* Testata isola — solo mobile */}
-            <button
-              onClick={() => setVetrinaOpen((o) => !o)}
-              aria-expanded={vetrinaOpen}
-              className="lg:hidden tap w-full bg-paper-card border border-ink px-4 py-3 mt-4 flex items-center justify-between gap-3 text-left"
-            >
-              <span className="font-mono text-[11px] uppercase tracking-[0.14em] min-w-0 truncate">
-                <span className="text-ink">{ctx.label}</span>
-                <span className="text-ink-muted"> · {featured.length} dischi per adesso</span>
-              </span>
-              <span
-                aria-hidden="true"
-                className={`shrink-0 transition-transform duration-300 ${vetrinaOpen ? "rotate-180 text-accent-text" : "text-ink-muted"}`}
-              >▾</span>
-            </button>
-
-            <div className={`vetrina-panel ${vetrinaOpen ? "is-open" : ""}`}>
-              <div>
-                <div className="pt-4 lg:pt-5">
-                  {/* Riga contestuale — desktop */}
-                  <div className="hidden lg:flex items-baseline justify-between gap-3 mb-4">
-                    <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
-                      <span className="text-ink">{ctx.label}</span> · {ctx.hint}
-                      {weather && <span className="text-ink"> · {weather.condition}</span>}
-                    </p>
-                    <div className="flex items-baseline gap-4 shrink-0">
-                      {geoState === "prompt" && !weather && (
-                        <button
-                          onClick={fetchWeatherOnce}
-                          className="tap font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted hover:text-accent-text"
-                        >
-                          + tieni conto del meteo
-                        </button>
-                      )}
-                      <button
-                        onClick={() => setFeatSalt((s) => s + 1)}
-                        aria-label="Rimescola i consigli"
-                        className="tap font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted hover:text-accent-text"
-                      >
-                        ↻ rimescola
-                      </button>
-                    </div>
-                  </div>
-                  {/* Rimescola — mobile, dentro il pannello */}
-                  <div className="lg:hidden flex items-center justify-between gap-3 mb-3 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                    <span>
-                      {geoState === "prompt" && !weather ? (
-                        <button onClick={fetchWeatherOnce} className="tap hover:text-accent-text">
-                          + meteo
-                        </button>
-                      ) : weather ? (
-                        <span className="text-ink">{weather.condition}</span>
-                      ) : (
-                        <span />
-                      )}
-                    </span>
-                    <button
-                      onClick={() => setFeatSalt((s) => s + 1)}
-                      aria-label="Rimescola i consigli"
-                      className="tap hover:text-accent-text"
-                    >
-                      ↻ rimescola
-                    </button>
-                  </div>
-
-                  <div
-                    key={`feat-${featSalt}`}
-                    className="ft-rise grid gap-4 sm:grid-cols-2 lg:grid-cols-3 items-start"
-                  >
-                    {featured.map((a, i) => {
-                      const k = `${a.artist}-${a.title}`;
-                      return (
-                        <AlbumCard
-                          key={k}
-                          album={{ ...a, description: a.blurb }}
-                          compact
-                          index={i}
-                          expanded={expandedKey === k}
-                          onToggle={() => setExpandedKey((x) => (x === k ? null : k))}
-                          onFindSimilar={findSimilar}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Ancora per lo scroll automatico ai risultati */}
-        <div ref={scrollAnchorRef} className="scroll-mt-4"></div>
-
-        {/* SOTTOFILTRI */}
-        {(hasResults || loading) && subfilters.length > 0 && (
-          <div
-            key={`sf-${viewNonce}`}
-            className="ft-rise mt-10 sm:mt-12 flex flex-wrap items-center gap-2.5 sm:gap-3 font-mono text-[11px] sm:text-[11.5px] uppercase tracking-[0.12em]"
+    <div className="max-w-content mx-auto px-5 sm:px-6 lg:px-10 pt-4 sm:pt-8">
+      {searchActive ? (
+        <>
+          <button
+            onClick={backToHome}
+            className="tap flex items-center gap-1.5 text-[13px] font-semibold text-ink-muted hover:text-ink mb-4"
           >
-            <span className="text-ink-muted">Scava dentro →</span>
-            {subfilters.map((s) => {
-              const lever = s.kind === "axis";
-              return (
+            <span aria-hidden="true">←</span> Home
+          </button>
+          {searchBar}
+
+          <div ref={scrollAnchorRef} className="scroll-mt-4" />
+
+          {activeLabel && (
+            <h1 className="text-screen-title text-ink mt-6">{activeLabel}</h1>
+          )}
+
+          {(hasResults || loading) && subfilters.length > 0 && (
+            <div key={`sf-${viewNonce}`} className="ft-rise mt-4 flex flex-wrap gap-2">
+              {subfilters.map((s) => (
                 <button
                   key={s.label}
                   onClick={() => refine(s.label)}
                   disabled={loading}
-                  className={`${btn} border px-2.5 py-1.5 disabled:opacity-50 ${
-                    lever ? "border-blue text-blue hover:bg-blue hover:text-paper" : "border-ink text-ink hover:bg-ink hover:text-paper"
+                  className={`tap rounded-pill px-3.5 py-1.5 text-[13px] font-medium transition disabled:opacity-50 ${
+                    s.kind === "axis"
+                      ? "bg-blue text-blue-ink hover:bg-blue/90"
+                      : "bg-paper-sunk text-ink hover:bg-paper-deep"
                   }`}
                 >
-                  {lever && <span aria-hidden="true">↕ </span>}
                   {s.label}
                 </button>
-              );
-            })}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
 
-        {error && (
-          <div className="mt-10 bg-paper-card border border-ink shadow-card p-6 max-w-prose">
-            <p className="font-black text-section-sm sm:text-section mb-2">Non ha funzionato</p>
-            <p className="font-mono text-sm text-ink-body mb-4">{error}</p>
-            <button
-              onClick={submitFree}
-              className={`${btn} border border-ink px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] hover:bg-ink hover:text-paper`}
+          {error && (
+            <div className="mt-8 rounded bg-paper-card p-6 max-w-prose">
+              <p className="text-row-title text-ink mb-2">Non ha funzionato</p>
+              <p className="text-sm text-ink-body mb-4">{error}</p>
+              <button
+                onClick={submitFree}
+                className="tap rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2"
+              >
+                Riprova
+              </button>
+            </div>
+          )}
+
+          {loading && <SearchSkeleton count={hasResults ? results.length : 3} />}
+
+          {!loading && hasResults && (
+            <div
+              key={`res-${viewNonce}`}
+              className="ft-rise mt-7 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-6"
             >
-              Riprova
-            </button>
+              {results.map((album, i) => (
+                <div
+                  key={`${album.artist}-${album.title}`}
+                  className={i === 0 ? "col-span-2 sm:col-span-1" : ""}
+                >
+                  <MediaCard
+                    album={album}
+                    subtitle={album.artist}
+                    coverIndex={i}
+                    featured={i === 0}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="flex items-baseline justify-between gap-4 mb-4">
+            <h1 className="text-screen-title sm:text-screen-title-lg text-ink">
+              {greeting}
+            </h1>
+            <a
+              href="/scopri"
+              className="tap text-[13px] font-semibold text-accent-text hover:text-accent shrink-0"
+            >
+              Esplora
+            </a>
           </div>
-        )}
 
-        {/* Skeleton durante il caricamento */}
-        {loading && <SearchSkeleton count={hasResults ? results.length : 3} />}
+          {searchBar}
 
-        {/* Risultati */}
-        {!loading && hasResults && (
-          <div key={`res-${viewNonce}`} className="ft-rise mt-9 sm:mt-11 flex flex-col gap-[26px]">
-            {results.map((album, i) => {
-              const key = `${album.artist}-${album.title}`;
-              return (
-                <AlbumCard
-                  key={key}
-                  album={album}
-                  index={i}
-                  expanded={expandedKey === key}
-                  onToggle={() => setExpandedKey((k) => (k === key ? null : key))}
-                  onFindSimilar={findSimilar}
+          <div className="mt-8 stagger">
+            {featured.length > 0 && (
+              <CardRow
+                title="Consigliati per te"
+                action={
+                  <button
+                    onClick={reshuffleFeatured}
+                    className="tap text-[13px] font-medium text-ink-muted hover:text-ink shrink-0"
+                  >
+                    Rimescola
+                  </button>
+                }
+              >
+                {featured.map((a, i) => (
+                  <MediaCard
+                    key={`${a.artist}-${a.title}`}
+                    album={{ ...a, description: a.blurb }}
+                    subtitle={a.artist}
+                    coverIndex={i}
+                    width="w-40 sm:w-44"
+                  />
+                ))}
+              </CardRow>
+            )}
+
+            {recentSorted.length > 0 && (
+              <CardRow
+                title="Salvati di recente"
+                action={
+                  <a
+                    href="/libreria"
+                    className="tap text-[13px] font-medium text-ink-muted hover:text-ink shrink-0"
+                  >
+                    Vedi tutti
+                  </a>
+                }
+              >
+                {recentSorted.map((a, i) => (
+                  <MediaCard
+                    key={a.id || `${a.artist}-${a.title}`}
+                    album={a}
+                    subtitle={a.artist}
+                    coverIndex={i}
+                    width="w-40 sm:w-44"
+                  />
+                ))}
+              </CardRow>
+            )}
+
+            <CardRow
+              title="Generi in evidenza"
+              action={
+                <a
+                  href="/scopri"
+                  className="tap text-[13px] font-medium text-ink-muted hover:text-ink shrink-0"
+                >
+                  Tutti i generi
+                </a>
+              }
+            >
+              {GENRES.slice(0, 8).map((g, i) => (
+                <GenreTile
+                  key={g.slug}
+                  href={`/?mood=${encodeURIComponent(g.mood)}`}
+                  label={g.name}
+                  tone={toneForIndex(i)}
+                  width="w-40 sm:w-44"
                 />
-              );
-            })}
+              ))}
+            </CardRow>
           </div>
-        )}
-      </div>
+
+          {ctx && geoState === "prompt" && !weather && featured.length > 0 && (
+            <button
+              onClick={fetchWeatherOnce}
+              className="tap mt-6 text-[13px] text-ink-muted hover:text-accent-text"
+            >
+              Usa il meteo per i consigli
+            </button>
+          )}
+        </>
+      )}
     </div>
   );
 }

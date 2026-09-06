@@ -94,13 +94,13 @@ Rispondi in modo conciso e utile (massimo 2-3 frasi).`;
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && sendMessage()}
           placeholder={v.placeholder}
-          className="flex-1 bg-paper-card border border-ink px-4 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+          className="flex-1 rounded-pill bg-paper px-4 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none"
         />
         <button
           onClick={sendMessage}
           disabled={sending}
-          className="tap bg-accent hover:bg-accent-hover text-accent-ink border border-ink w-10 h-10 flex items-center justify-center shrink-0 disabled:opacity-50 text-lg"
-          aria-label="Invia"
+          className="tap rounded-full bg-accent hover:bg-accent-hover text-accent-ink w-10 h-10 flex items-center justify-center shrink-0 disabled:opacity-50 text-lg"
+          aria-label="Invia messaggio"
         >
           ↵
         </button>

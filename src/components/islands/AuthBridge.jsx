@@ -62,8 +62,8 @@ export default function AuthBridge() {
     <>
       <AuthModal open={modalOpen} onClose={() => setModalOpen(false)} />
       {toast && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] glass rounded-xl px-4 py-3 text-sm font-medium shadow-2xl shadow-black/50 flex items-center gap-2.5 animate-[fadeIn_.2s_ease-out]">
-          <i className="fa-solid fa-check text-accent"></i>
+        <div className="fixed left-1/2 -translate-x-1/2 z-[80] bottom-[calc(var(--bottom-nav-h,72px)+12px)] lg:bottom-6 bg-ink text-paper rounded-pill px-5 py-3 text-sm font-medium shadow-pop flex items-center gap-2.5 animate-[fadeIn_.2s_ease-out]">
+          <i className="fa-solid fa-check text-accent-ink"></i>
           {toast}
         </div>
       )}

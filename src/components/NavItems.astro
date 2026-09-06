@@ -1,0 +1,61 @@
+---
+import { NAV_LINKS, isNavActive } from "../data/nav.js";
+
+interface Props {
+  variant: "bottom" | "side";
+}
+const { variant } = Astro.props;
+const path = Astro.url.pathname;
+
+// Icone di linea, 24×24, currentColor. Set minimo e coerente.
+const ICONS: Record<string, string> = {
+  home: '<path d="M4 11.5 12 4l8 7.5" /><path d="M6 10.5V20h12v-9.5" />',
+  compass:
+    '<circle cx="12" cy="12" r="8.5" /><path d="m15.5 8.5-2 5-5 2 2-5z" />',
+  library:
+    '<path d="M5 4h4v16H5z" /><path d="M11 4h3v16h-3z" /><path d="m16.5 5 3.2.9-3.4 13-3.2-.9z" />',
+  user: '<circle cx="12" cy="8.5" r="3.75" /><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0" />',
+};
+
+const isBottom = variant === "bottom";
+---
+{
+  NAV_LINKS.map((link) => {
+    const active = isNavActive(link, path);
+    return (
+      <a
+        href={link.href}
+        aria-current={active ? "page" : undefined}
+        class:list={[
+          "tap group flex items-center transition-colors duration-150",
+          isBottom
+            ? "flex-1 flex-col gap-1 py-2 justify-center text-center"
+            : "gap-3 px-3 py-2.5 rounded",
+          active ? "text-accent-text" : "text-ink-muted hover:text-ink",
+          !isBottom && active && "bg-paper",
+        ]}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width={active ? "1.9" : "1.6"}
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class:list={[isBottom ? "w-6 h-6" : "w-[22px] h-[22px]", "shrink-0"]}
+          aria-hidden="true"
+          set:html={ICONS[link.icon]}
+        />
+        <span
+          class:list={[
+            isBottom
+              ? "text-[10.5px] font-semibold tracking-[0.01em]"
+              : "text-[15px] font-semibold",
+          ]}
+        >
+          {link.label}
+        </span>
+      </a>
+    );
+  })
+}

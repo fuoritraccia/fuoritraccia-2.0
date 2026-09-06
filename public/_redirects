@@ -1,1 +1,6 @@
-/scopri    /    301
+# Rotte storiche → nuova struttura a 4 sezioni (Home, Scopri, Libreria, Profilo)
+/salvati              /libreria                     301
+/libreria/preferiti   /libreria                     301
+/collezione           /libreria?tab=collezione      301
+/impostazioni         /profilo                      301
+/generi               /scopri                       301

@@ -1,0 +1,10 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import LibraryTabs from "../components/islands/LibraryTabs.jsx";
+---
+<BaseLayout
+  title="Libreria"
+  description="I tuoi preferiti salvati durante la scoperta e la collezione dei dischi che possiedi fisicamente."
+>
+  <LibraryTabs client:load />
+</BaseLayout>

@@ -1,8 +1,10 @@
 ---
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
-import MobileNav from "../components/MobileNav.astro";
+import SideNav from "../components/SideNav.astro";
+import BottomNav from "../components/BottomNav.astro";
 import AuthBridge from "../components/islands/AuthBridge.jsx";
+import AlbumDetailOverlay from "../components/islands/AlbumDetailOverlay.jsx";
 import { ViewTransitions } from "astro:transitions";
 import "../styles/global.css";
 
@@ -16,12 +18,9 @@ const {
   description = "Scopri album ed EP completi. Trova la musica giusta per ogni tua atmosfera.",
 } = Astro.props;
 
-// Cambio pagina: riusa le stesse keyframe già in global.css (fadeIn, ft-rise)
-// invece del crossfade generico di default di Astro — la pagina che arriva
-// "sale" come già fanno risultati/sottofiltri, quella che esce sfuma via.
 const mainAnim = {
   old: { name: "fadeIn", duration: "150ms", easing: "var(--ease-out)", direction: "reverse", fillMode: "both" },
-  new: { name: "ft-rise", duration: "400ms", easing: "var(--ease-out)", fillMode: "both" },
+  new: { name: "ft-rise", duration: "360ms", easing: "var(--ease-out)", fillMode: "both" },
 };
 const mainTransition = { forwards: mainAnim, backwards: mainAnim };
 ---
@@ -38,8 +37,8 @@ const mainTransition = { forwards: mainAnim, backwards: mainAnim };
   <meta property="og:description" content={description} />
   <meta name="twitter:card" content="summary_large_image" />
 
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="/fuoritraccia-favicon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon-180.png" />
   <meta name="apple-mobile-web-app-title" content="FUORITRACCIA" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#efe4cf" />
@@ -53,21 +52,27 @@ const mainTransition = { forwards: mainAnim, backwards: mainAnim };
 
   <ViewTransitions />
 </head>
-<body class="min-h-screen flex flex-col overflow-x-hidden">
-  <Header transition:persist="header" />
-  <main class="flex-1 w-full" transition:name="main-content" transition:animate={mainTransition}>
-    <slot />
-  </main>
-  <Footer />
-  <MobileNav />
+<body class="overflow-x-hidden">
+  <div class="app-shell">
+    <SideNav />
+    <div class="flex flex-col min-w-0">
+      <Header transition:persist="header" />
+      <main class="app-main flex-1 w-full" transition:name="main-content" transition:animate={mainTransition}>
+        <slot />
+      </main>
+      <Footer />
+    </div>
+  </div>
+
+  <BottomNav />
+  <AlbumDetailOverlay client:idle transition:persist="albumdetail" />
   <AuthBridge client:idle transition:persist="authbridge" />
 
   <script is:inline>
-    // Feedback :active immediato su iOS (senza questo Safari ritarda lo stato attivo)
+    // Feedback :active immediato su iOS
     document.addEventListener("touchstart", function () {}, { passive: true });
 
     // Le navigazioni interne di /scopri (cambio ?r=) sono gestite da SearchApp
-    // con la sua cronologia: non farle passare per il router di Astro.
     document.addEventListener("astro:before-preparation", function (event) {
       try {
         if (event.from && event.to && event.from.pathname === event.to.pathname) {
@@ -76,9 +81,9 @@ const mainTransition = { forwards: mainAnim, backwards: mainAnim };
       } catch (e) {}
     });
 
-    // Chiudi il drawer mobile a ogni cambio pagina
+    // Chiudi l'overlay dettaglio a ogni cambio pagina
     document.addEventListener("astro:before-swap", function () {
-      window.dispatchEvent(new CustomEvent("ft:close-drawer"));
+      window.dispatchEvent(new CustomEvent("ft:close-album"));
     });
   </script>
 </body>

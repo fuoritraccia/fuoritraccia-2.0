@@ -29,17 +29,17 @@ export default function AuthModal({ open, onClose, reason }) {
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4"
+      className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-ink/50 px-0 sm:px-4"
       onClick={onClose}
     >
       <div
-        className="glass w-full sm:max-w-sm sm:rounded-2xl rounded-t-2xl p-6 sm:p-7 flex flex-col gap-5"
+        className="bg-paper w-full sm:max-w-sm rounded-t sm:rounded p-6 sm:p-7 flex flex-col gap-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold">Accedi a FUORITRACCIA</h2>
-            <p className="text-sm text-zinc-400 mt-1">
+            <h2 className="text-lg font-bold text-ink">Accedi a FUORITRACCIA</h2>
+            <p className="text-sm text-ink-secondary mt-1">
               {reason ||
                 "Ti serve un account solo per salvare i tuoi album. La scoperta resta libera per tutti."}
             </p>
@@ -47,7 +47,7 @@ export default function AuthModal({ open, onClose, reason }) {
           <button
             onClick={onClose}
             aria-label="Chiudi"
-            className="p-1.5 -mr-1.5 -mt-1.5 text-zinc-400 hover:text-zinc-100 transition shrink-0"
+            className="p-1.5 -mr-1.5 -mt-1.5 text-ink-muted hover:text-ink transition shrink-0"
           >
             <i className="fa-solid fa-xmark"></i>
           </button>
@@ -56,7 +56,7 @@ export default function AuthModal({ open, onClose, reason }) {
         <button
           onClick={google}
           disabled={busy}
-          className="flex items-center justify-center gap-3 w-full bg-white text-zinc-900 font-semibold text-sm px-4 py-3 rounded-xl transition hover:bg-zinc-100 disabled:opacity-60"
+          className="flex items-center justify-center gap-3 w-full bg-ink text-paper font-semibold text-sm px-4 py-3 rounded transition hover:bg-ink-body disabled:opacity-60"
         >
           {busy ? (
             <i className="fa-solid fa-circle-notch fa-spin"></i>
@@ -66,7 +66,7 @@ export default function AuthModal({ open, onClose, reason }) {
           Continua con Google
         </button>
 
-        <p className="text-[11px] text-zinc-500 leading-relaxed text-center">
+        <p className="text-[11px] text-ink-muted leading-relaxed text-center">
           Accedendo accetti che i tuoi album salvati siano associati al tuo
           account. Puoi uscire in qualsiasi momento.
         </p>

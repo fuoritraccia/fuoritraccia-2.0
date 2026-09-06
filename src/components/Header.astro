@@ -1,85 +1,14 @@
 ---
 import AuthButton from "./islands/AuthButton.jsx";
-import { NAV_LINKS } from "../data/nav.js";
-
-const path = Astro.url.pathname.replace(/\/$/, "") || "/";
-// "Scopri" = la home (pagina di scoperta). Aggiunta solo in questa vista,
-// senza toccare src/data/nav.js.
-const navLinks = [{ href: "/", label: "Scopri" }, ...NAV_LINKS];
 ---
 <header
   data-ft-header
-  class="sticky top-0 z-40 w-full bg-paper border-b border-ink px-5 sm:px-8 xl:px-[72px] pt-[22px] pb-[18px] sm:pt-[26px] sm:pb-[22px] transition-shadow duration-200 motion-reduce:transition-none"
+  class="lg:hidden sticky top-0 z-30 w-full bg-paper/95 backdrop-blur-sm px-5 pt-[max(14px,env(safe-area-inset-top))] pb-3"
 >
   <div class="flex items-center justify-between gap-4">
-    <div class="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
-      <button
-        type="button"
-        id="ft-menu-btn"
-        aria-label="Apri il menu"
-        class="lg:hidden tap w-[34px] h-[34px] rounded-full bg-accent border border-ink flex items-center justify-center text-accent-ink"
-      >
-        <i class="fa-solid fa-wave-square text-sm"></i>
-      </button>
-      <a
-        href="/"
-        aria-label="Home"
-        class="hidden lg:flex w-[34px] h-[34px] rounded-full bg-accent border border-ink items-center justify-center text-accent-ink transition-transform duration-500 hover:-rotate-12"
-      >
-        <i class="fa-solid fa-wave-square text-sm"></i>
-      </a>
-      <a href="/" class="font-logo text-xl sm:text-2xl font-extrabold tracking-wider">
-        <span class="text-ink">FUORI</span><span class="text-accent-text">TRACCIA</span>
-      </a>
-    </div>
-
-    <nav class="hidden lg:flex flex-1 items-center justify-center gap-7 font-sans text-[13.5px] font-semibold uppercase tracking-[0.06em]" aria-label="Navigazione principale">
-      {navLinks.map((l) => {
-        const active = path === l.href.replace(/\/$/, "") || (l.href === "/" && path === "/");
-        return (
-          <a
-            href={l.href}
-            aria-current={active ? "page" : undefined}
-            class={`whitespace-nowrap transition ${
-              active
-                ? "text-ink border-b-2 border-accent pb-[3px]"
-                : "text-ink-muted hover:text-ink"
-            }`}
-          >{l.label}</a>
-        );
-      })}
-    </nav>
-
-    <div class="shrink-0">
-      <AuthButton client:load />
-    </div>
+    <a href="/" class="font-logo text-xl font-extrabold tracking-logo">
+      <span class="text-ink">FUORI</span><span class="text-accent-text">TRACCIA</span>
+    </a>
+    <AuthButton client:load />
   </div>
 </header>
-
-<script>
-  // Il marchio (mobile) apre il drawer, che vive a livello di <body>.
-  // Listener delegato su document: sopravvive a ogni swap delle view transitions.
-  if (!window.__ftMenuBtnInit) {
-    window.__ftMenuBtnInit = true;
-    document.addEventListener("click", (e) => {
-      if (e.target.closest("#ft-menu-btn")) {
-        window.dispatchEvent(new CustomEvent("ft:toggle-drawer"));
-      }
-    });
-  }
-
-  // Header fisso: ombra dura solo dopo un filo di scroll, per staccarlo dal
-  // contenuto senza un bordo sempre visibile. L'header sopravvive alle view
-  // transitions (transition:persist), quindi il listener va montato una sola
-  // volta; astro:page-load risincronizza lo stato ad ogni cambio pagina.
-  if (!window.__ftHeaderScrollInit) {
-    window.__ftHeaderScrollInit = true;
-    const syncHeaderShadow = () => {
-      const header = document.querySelector("[data-ft-header]");
-      if (header) header.classList.toggle("shadow-card-sm", window.scrollY > 4);
-    };
-    document.addEventListener("scroll", syncHeaderShadow, { passive: true });
-    document.addEventListener("astro:page-load", syncHeaderShadow);
-    syncHeaderShadow();
-  }
-</script>

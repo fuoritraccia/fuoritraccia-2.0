@@ -1,0 +1,10 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import ScopriApp from "../components/islands/ScopriApp.jsx";
+---
+<BaseLayout
+  title="Scopri"
+  description="Esplora la musica per atmosfera, genere e momento della giornata. Ogni scelta apre una selezione di album interi, verificati."
+>
+  <ScopriApp client:load />
+</BaseLayout>

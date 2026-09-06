@@ -1,70 +1,108 @@
 # FUORITRACCIA — Design Principles
 
-Questo file **non** ripete le buone pratiche generiche di design (evitare palette scontate, motion sparsa, componenti-placeholder): quelle le copre già il plugin `frontend-design`, che è installato e attivo su questo progetto. Qui ci sono solo le decisioni **specifiche di FUORITRACCIA** — quelle che nessun plugin generico può dedurre da solo, ricavate dal codice reale (`tailwind.config.cjs`, `global.css`, `AlbumCard.jsx`, `SearchApp.jsx`) e verificate sul sito live.
+> **Riscritto per il redesign strutturale.** La direzione precedente (collage da
+> negozio di dischi usati, angoli vivi, ombre dure offset, retino halftone, washi
+> tape) è stata **abbandonata**. Se trovi ancora quel linguaggio in una superficie
+> non toccata, è codice da aggiornare, non un riferimento.
 
-**Regola d'uso**: quando applichi il giudizio del plugin `frontend-design` a una schermata nuova o non ancora ridisegnata di questo progetto, resta dentro la direzione descritta qui sotto. Non proporne una diversa — anche quando, su un brief generico, la tua istinto da designer suggerirebbe un'altra palette, un altro font pairing o un altro linguaggio decorativo. Il carattere del sito è già stato deciso; il lavoro nuovo lo eredita.
+Questo file contiene le decisioni estetiche **specifiche di FUORITRACCIA** — quelle
+che il plugin `frontend-design` non può dedurre da solo. La fonte di verità tecnica
+resta `tailwind.config.cjs` + `src/styles/global.css`.
 
 ## Direzione estetica
 
-Negozio di dischi anni '70, vintage ma sobrio — non nostalgia da poster, non massimalismo da collage. **Tema unico, chiaro e caldo** (carta, non buio): niente dark mode, niente toggle tema, non è mai stato così e non va reintrodotto. Il vintage si legge nella carta, nell'inchiostro, nelle ombre dure e in pochissimi dettagli da negozio di dischi usati (timbro, etichetta di prezzo, fascetta) usati col contagocce — mai come wallpaper decorativo diffuso.
+Intuitività e cura di Spotify, **etica ed estetica opposte**: qui la musica si
+scopre e si conserva con attenzione, non si consuma in automatico. Tema unico,
+chiaro e caldo — carta vintage anni 70. Densità bassa, molta aria, poco testo per
+schermata. La copertina è la protagonista di ogni card.
 
-## Palette (hex reali, da `tailwind.config.cjs`)
+Un solo tema, nessuna dark mode, nessun toggle.
 
-| Ruolo | Classe | Hex | Uso |
-|---|---|---|---|
-| Fondo pagina | `paper` | `#EFE4CF` | unico sfondo del sito |
-| Superficie card | `paper-card` | `#F7F0E1` | card, pannelli, bustine |
-| Ombra dura / fuori pagina | `paper-deep` | `#DCCDB2` | valore offset di ogni `shadow-*` |
-| Inchiostro primario | `ink` | `#241C15` | testo, bordi, filetti |
-| Inchiostro corpo | `ink-body` | `#3A3026` | paragrafi lunghi |
-| Inchiostro secondario | `ink-secondary` | `#4A3D30` | nome artista, testo di supporto |
-| Inchiostro muto | `ink-muted` | `#5C4F41` | metadati mono, nav inattiva |
-| Accento | `accent` | `#C1471E` (hover `#A63C18`) | unica azione primaria, marchio |
-| Testo su accento | `accent-ink` | `#FFF7EA` | |
-| Accento come testo su carta | `accent-text` | `#8A3413` | contrasto AA, mai `accent` puro su carta |
-| Blu | `blue` | `#17324F` | riga OBI, pannello approfondimento — **non** un secondo accento, è un registro "dato/contesto" |
-| Testo su blu | `blue-ink` / `blue-ink-muted` / `blue-body` | `#F3E8D5` / `#C8BCA6` / `#E7DECC` | |
-| Senape | `mustard` | `#D89A2B` | **solo collage** (timbri, etichette prezzo, tacche) — mai per UI funzionale (bottoni, stati, nav) |
-| Copertine placeholder | `cover-rust/pine/plum` | `#7A3B22` / `#2E4A46` / `#4A3E6B` | rotazione a index%3, mai a caso |
-| Divisori | `rule-soft` / `rule-on-blue` | `rgba(36,28,21,.25)` / `rgba(243,232,213,.28)` | |
+## Palette (hex reali da `tailwind.config.cjs`)
 
-Sei colori base (paper, ink, accent, blue, mustard + le loro varianti di testo). Nessun settimo colore va introdotto per una schermata nuova senza motivo — se serve un'altra sfumatura, prima si prova a derivarla da queste con opacità/testo-su-superficie, come già fatto per `accent-text` e `rule-soft`.
+Sei ruoli. La **profondità nasce dal contrasto tra superfici**, mai da ombre
+persistenti, bordi decorativi o texture.
 
-## Font
+| Ruolo | Classe | Hex |
+|---|---|---|
+| Fondo pagina | `paper` | `#EFE4CF` |
+| Superficie "sopra" (card, righe, sidebar, bottom nav) | `paper-card` / `paper-surface` | `#FBF7EC` |
+| Superficie "sotto" (barra di ricerca, chip, input) | `paper-sunk` | `#E7DAC1` |
+| Fondo neutro copertina / skeleton | `paper-deep` | `#DCCDB2` |
+| Inchiostro primario | `ink` | `#241C15` |
+| Inchiostro corpo / supporto / muto | `ink-body` `ink-secondary` `ink-muted` | `#3A3026` `#4A3D30` `#5C4F41` |
+| Azione unica, marchio | `accent` (hover `accent-hover`, testo su carta `accent-text`) | `#C1471E` / `#A63C18` / `#8A3413` |
+| Registro "note di copertina" (pannello IA, callout) | `blue` + varianti testo | `#17324F` |
 
-- **Inter 800** (`font-logo`) — **esclusivamente** il logotipo "FUORITRACCIA" nell'header, tracking `.05em`. Non usarlo altrove, nemmeno per titoli che "sembrano" branding. È l'unico elemento tipografico del sito che non cambia mai, a prescindere da quanto si ridisegna il resto.
-- **Archivo** (`font-sans`) — tutto il resto: titoli, corpo, UI, bottoni. È una variable font: il sito la usa a **larghezza variabile** via `[font-stretch:...]` arbitrario (es. `112%`/`115%` sui titoli album/mood) invece di introdurre un secondo typeface per i display. Quando serve più carattere su un titolo, prima si prova a giocare con `font-stretch` e i pesi già in scala (`fontSize` custom in `tailwind.config.cjs`: `display`, `album`, `section`, `mood`), non si aggiunge un font nuovo.
-- **Courier Prime** (`font-mono`) — vedi regola dedicata sotto.
+**Palette generi** (`genre.rust/ochre/avocado/teal/plum/brick`) — tono 70s smorzato,
+testo `paper` sopra. **Solo** per le tile categoria (Scopri, "Generi in evidenza").
+Assegnata per indice via `toneForIndex(i)`, mai a caso.
 
-## Regola del monospace: solo dati reali
+**Senape** (`mustard`) e `bg-surprise-tape`: **solo** la striscia "Sorprendimi".
 
-`font-mono` (Courier Prime, maiuscolo, tracking largo — `.16em` meta / `.18em` obi / `.22em` kicker) è riservato ai **dati veri**: anno, genere, catalogo (`FT-R/1`), formato (`33⅓ RPM`), prezzo (`€ 12,00`), etichette editoriali (`Ed. 2026 — FT/LP`), codici mood (`FT-101`). È il registro "scheda del negozio di dischi": numeri, sigle, metadati che nella realtà sarebbero scritti a macchina su un'etichetta.
+## Forma
 
-**Non va mai usato** come stile decorativo per etichette generiche prive di dato reale (es. un "ETICHETTA" o "SEZIONE" tutto maiuscolo sopra un titolo solo per dargli peso tipografico) — quello è esattamente l'eyebrow-label ALL-CAPS che il plugin `frontend-design` già segnala come tell generico, e su questo sito è doppiamente fuori posto perché romperebbe la convenzione "mono = dato reale, sans = tutto il resto".
+- **Raggio unico**: `rounded` = `--radius: 14px` su card, immagini, bottoni, input,
+  tile, modali. Unica eccezione: `rounded-pill` (`999px`) per la barra di ricerca
+  compatta e i chip filtro. `rounded-full` per avatar e pallini.
+- **Niente bordi decorativi.** `border` è ora 1px ed è riservato a filetti
+  funzionali rari (divisori, hairline della bottom nav via colore). Le card non
+  hanno bordo: si staccano dal fondo perché più chiare.
+- **Niente ombre a riposo.** L'unica ombra ammessa è il feedback di hover/tap:
+  `.card-interactive:hover` → `translateY(-2px)` + `shadow-hover`. Coerente ovunque.
+  `shadow-pop` solo per menu/overlay flottanti.
+- **Niente texture di fondo pagina**, niente `bg-cover-lines` (tranne placeholder
+  copertina), niente gradienti morbidi, blur o glow.
 
-## Bordi, ombre, texture
+## Tipografia
 
-- Bordo unico nel sistema: `border` = 1.5px, `border-strong` = 2.5px (filetto sotto il campo, cerchio del timbro). Non introdurre altri spessori.
-- Ombre **solo dure**, offset netto, mai sfumate: `shadow-card` `8px 8px 0 #DCCDB2`, `shadow-card-sm` `5px 5px 0`, `shadow-mood` `7px 7px 0`, `shadow-obi` `10px 10px 0`. Vietati gradienti, glow, blur — non solo come principio generico, ma perché l'ombra dura offset è *l'unico* modo in cui questo sito simula profondità: se serve più enfasi si aumenta l'offset (vedi hover mood: `5px 5px` → `9px 9px`), non si aggiunge blur.
-- Angoli sempre vivi (`rounded-none`), eccetto `rounded-full` riservato a marchio, timbri, bollini — mai su card o bottoni generici.
-- Unica texture di sfondo pagina: il retino halftone (`bg-halftone`, opacity `.04`, 5×5px) su `body::before`. Non aggiungere altre texture di fondo pagina.
+- **Inter 800** (`font-logo`) — solo il logotipo "FUORITRACCIA".
+- **Archivo** (`font-sans`) — tutto il resto. Scala calma (niente display da poster):
+  `text-screen-title` (30px) / `text-screen-title-lg` (40px) per il titolo schermata,
+  `text-row-title` (20px) per il titolo di una riga, `text-card-title` (15px) per il
+  titolo card, 14px per corpo e sottotitoli.
+- **Courier Prime** (`font-mono`) — **solo dati catalogo reali** (anno, etichetta,
+  numero di catalogo, formato). Sentence case o maiuscolo leggero (`tracking-meta`
+  = .08em), mai il tracking pesante di prima. Mai come stile decorativo per
+  etichette generiche.
 
-## Dettagli da collage: budget e regole
+## Regole di composizione
 
-Sul sito oggi i dettagli "da negozio di dischi usati" (timbro rotondo "Verificato Discogs", etichetta prezzo `€ 12,00 USATO`, tacca ritagliata, fascetta "dead wax", nastro diagonale "a sorpresa", annotazione a matita) seguono un pattern preciso, non casuale:
+1. **La copertina è la card.** Immagine quadrata a raggio pieno che occupa la parte
+   dominante; sotto, solo titolo (`text-card-title`) ed eventuale sottotitolo di una
+   riga. Tap → overlay di dettaglio (`ft:open-album`).
+2. **Righe orizzontali, non griglie infinite.** Home e Scopri sono "scaffali":
+   `CardRow` + `.row-scroll` con snap, scrollbar nascosta. Le griglie a più colonne
+   restano ai risultati di ricerca e alla Libreria.
+3. **Allineamento a sinistra.** Titoli, righe, liste. Centrato solo negli stati
+   vuoti e d'errore.
+4. **Dimensioni card diverse per contesto** (featured `w-44`, tile genere `w-52`,
+   risultati in griglia) — non un unico kit di card identiche.
+5. **Un solo momento di motion non innescato**: l'ingresso scaglionato delle righe
+   della Home (`.stagger`). Overlay: `detail-in`. Feedback su azione (hover/tap,
+   apertura pannelli) sempre benvenuto. Tutto rispetta `prefers-reduced-motion`
+   (blocco unico in fondo a `global.css`).
+6. **Copy**: niente eyebrow ALL-CAPS, niente meta unite da "·" come decorazione,
+   niente "→" appeso ai bottoni, niente marcatori 01/02/03 per scelte parallele.
+   I bottoni dicono l'azione ("Salva nei preferiti", "Ascolta su Spotify").
 
-1. **Ogni dispositivo decorativo è unico** — non viene mai ripetuto identico su più elementi dello stesso gruppo. Le 6 card mood in home hanno *sei* trattamenti diversi (numero d'angolo, tacca, bollino prezzo, pallino blu, nota a matita, nastro diagonale): nessuno riusa la forma di un altro. Prima di copiare un dispositivo esistente su un nuovo elemento, chiedersi se non meriti il suo, diverso.
-2. **Non tutti gli elementi di un gruppo devono averne uno.** Nella riga dei 3 risultati, la card centrale non ha nessun dettaglio: il vuoto è deliberato, dà respiro alle due card decorate (timbro sulla prima, etichetta sulla terza).
-3. **Rotazione contenuta**: i dispositivi "a timbro/etichetta" ruotano poco (`-9deg`…`9deg`, il tilt di base delle card è ancora più sottile, `±0.5deg`); il nastro diagonale "a sorpresa" è l'unica eccezione a rotazione forte (`34deg`) ed è un tipo di dispositivo a sé (banner diagonale d'angolo), da non moltiplicare.
-4. **Colori limitati**: solo `mustard`, `accent`/`accent-text`, `blue`, `ink` su `paper` — mai un colore nuovo per un dettaglio decorativo.
-5. **Si nascondono su mobile** nella maggior parte dei casi (`lg:` in su) e comunque **quando il pannello di approfondimento della card è aperto** — sono un arricchimento di superficie, mai un elemento che compete con contenuto o interazione attiva. Le uniche eccezioni tenute anche sotto `lg` (fascetta "dead wax" della card blu, numero "01" della card "carica") sono scelte editoriali già fatte, non un precedente per aggiungerne altre sotto `lg` di default.
+## La striscia "Sorprendimi"
 
-## Marcatori numerati (01/02/03…)
+È **l'unico** punto dove sopravvive il linguaggio "a sorpresa": nastro diagonale
+(`bg-surprise-tape`), fascetta ruotata "a sorpresa", colore acceso. Vive in cima a
+`/scopri`. Non replicare quel trattamento altrove.
 
-Usarli solo quando il contenuto è davvero una sequenza (step, cronologia, classifica). **Non** per alternative parallele tra cui si sceglie una sola.
+## Navigazione
 
-Le 6 card mood in home violano oggi questa regola: sono sei atmosfere alternative (se ne sceglie una, non le si percorre in ordine) ma portano codici `FT-101`…`FT-106` e un numero "01" visibile sulla prima card, che le fa leggere come una sequenza. È un'incoerenza nota, segnalata qui — **non modificarla in questa passata**: qualunque intervento sulla presentazione delle mood card va discusso a parte, perché tocca dati (`SearchApp.jsx`, array `MOOD_UI`) elencati come "da non toccare senza permesso esplicito" nelle regole permanenti di `CLAUDE.md`.
+- **Mobile** (`< lg`): bottom nav fissa a 4 voci (Home, Scopri, Libreria, Profilo),
+  icone di linea `currentColor`, attivo = `accent-text`. Top bar minima solo con
+  logo + account. `env(safe-area-inset-bottom)` sempre.
+- **Desktop** (`>= lg`): sidebar 232px sticky, stesse 4 voci, account in fondo.
+- Sorgente unica: `src/data/nav.js` (`NAV_LINKS` + `isNavActive`), reso da
+  `NavItems.astro`.
 
-## Riferimento
+## Icone
 
-I valori sopra sono letti da `tailwind.config.cjs` e `src/styles/global.css`: quelli restano la fonte di verità tecnica. Questo file spiega *perché* quei valori sono quelli e *come* vanno estesi — se in futuro un valore qui riportato risulta diverso dal codice, fidarsi del codice e aggiornare questo file, non viceversa.
+Icone di linea inline (`<svg>` 24×24, `currentColor`) per la navigazione e i
+controlli ridisegnati. Font Awesome resta caricato solo per le superfici non ancora
+ridisegnate (modali Collezione) — non aggiungerne di nuovi usi.

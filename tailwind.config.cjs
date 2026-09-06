@@ -5,35 +5,62 @@ module.exports = {
     extend: {
       colors: {
         // --- carta e inchiostro ---
+        // La profondità viene dal contrasto fra queste tre superfici, non da
+        // ombre o bordi: `paper` è il fondo, `surface` sta "sopra" (card, righe,
+        // nav), `sunk` sta "sotto" (campo di ricerca, chip, input).
         paper: {
           DEFAULT: "#EFE4CF", // fondo pagina
-          card: "#F7F0E1",    // superficie card / bustina / pannelli su carta
-          deep: "#DCCDB2",    // ombra dura offset + fondo fuori pagina
+          card: "#FBF7EC",    // superficie sopra il fondo — card, righe, sidebar, bottom nav
+          surface: "#FBF7EC", // alias esplicito di paper.card
+          sunk: "#E7DAC1",    // superficie incassata — barra di ricerca, chip, input
+          deep: "#DCCDB2",    // fondo neutro copertina / skeleton
         },
         ink: {
-          DEFAULT: "#241C15",   // testo primario, bordi, filetti
+          DEFAULT: "#241C15",   // testo primario
           body: "#3A3026",      // paragrafi lunghi
           secondary: "#4A3D30", // testo di supporto, nome artista
-          muted: "#5C4F41",     // metadati monospace, nav inattiva
+          muted: "#5C4F41",     // metadati, nav inattiva
         },
-        // --- accento caldo (azione) ---
+        // --- accento caldo (azione) — colore di marca ---
         accent: {
-          DEFAULT: "#C1471E", // fondo azione primaria, marchio, cursore campo
-          ink: "#FFF7EA",     // testo sopra accent
-          text: "#8A3413",    // accento come TESTO su carta (AA)
+          DEFAULT: "#C1471E",
+          ink: "#FFF7EA",   // testo sopra accent
+          text: "#8A3413",  // accento come TESTO su carta (AA)
           hover: "#A63C18",
         },
-        // --- blu (dato, contesto) ---
+        // --- blu: registro "note di copertina" (pannello IA, contesto) ---
         blue: {
-          DEFAULT: "#17324F",   // riga OBI, pannello approfondimento, leve ↕
-          ink: "#F3E8D5",       // testo sopra blue
+          DEFAULT: "#17324F",
+          ink: "#F3E8D5",
           "ink-muted": "#C8BCA6",
           body: "#E7DECC",
         },
-        // --- senape: SOLO collage ---
+        // --- senape: solo striscia "Sorprendimi" ---
         mustard: {
           DEFAULT: "#D89A2B",
           ink: "#241C15",
+        },
+        // --- tile cromatiche dei generi (Scopri) — tono 70s smorzato, scuro
+        //     abbastanza da reggere testo chiaro (accent-ink) sopra ---
+        genre: {
+          rust: "#9C4A28",
+          ochre: "#8F6A1C",
+          avocado: "#566043",
+          teal: "#2C5350",
+          plum: "#524058",
+          brick: "#7E3828",
+        },
+        // --- 8 atmosfere (Scopri) — colori "invecchiati" dedicati, in ordine
+        //     di progressione energia/mood. Testo sopra: accent-ink. ---
+        atmo: {
+          carica: "#A34A26",       // arancio bruciato / ruggine
+          rilassante: "#5E6B4A",   // verde salvia / oliva
+          buonumore: "#91701C",    // giallo senape invecchiato
+          romantico: "#9E5A4E",    // terracotta / rosa antico
+          malinconico: "#4C5A70",  // blu polvere / indaco spento
+          introspettivo: "#4E4560",// grigio-viola scuro
+          notturno: "#263349",     // blu notte profondo
+          concentrato: "#294842",  // verde bosco scuro / petrolio
         },
         // --- copertine placeholder ---
         cover: {
@@ -43,54 +70,56 @@ module.exports = {
         },
         rule: {
           DEFAULT: "#241C15",
-          soft: "rgba(36,28,21,.25)",
-          "on-blue": "rgba(243,232,213,.28)",
+          soft: "rgba(36,28,21,.14)",
+          "on-blue": "rgba(243,232,213,.24)",
         },
       },
       fontFamily: {
         // Inter 800 SOLO per il logotipo FUORITRACCIA
         logo: ["Inter", "system-ui", "sans-serif"],
         sans: ["Archivo", "system-ui", "sans-serif"], // titoli, UI, corpo
-        mono: ['"Courier Prime"', "ui-monospace", "monospace"], // ogni dato/metadato
+        mono: ['"Courier Prime"', "ui-monospace", "monospace"], // solo dati catalogo reali
       },
       fontSize: {
+        // Scala calma: niente display da poster.
         // [size, { lineHeight, letterSpacing, fontWeight }]
-        display: ["82px", { lineHeight: "0.94", letterSpacing: "-0.022em", fontWeight: "900" }],
-        "display-sm": ["44px", { lineHeight: "0.96", letterSpacing: "-0.022em", fontWeight: "900" }],
-        album: ["44px", { lineHeight: "1", letterSpacing: "-0.025em", fontWeight: "900" }],
-        "album-sm": ["24px", { lineHeight: "1.1", letterSpacing: "-0.02em", fontWeight: "900" }],
-        section: ["29px", { lineHeight: "1.1", letterSpacing: "-0.012em", fontWeight: "800" }],
-        "section-sm": ["20px", { lineHeight: "1.15", letterSpacing: "-0.02em", fontWeight: "900" }],
-        mood: ["37px", { lineHeight: "1", letterSpacing: "-0.02em", fontWeight: "900" }],
+        "screen-title": ["30px", { lineHeight: "1.05", letterSpacing: "-0.02em", fontWeight: "800" }],
+        "screen-title-lg": ["40px", { lineHeight: "1.03", letterSpacing: "-0.022em", fontWeight: "800" }],
+        "row-title": ["20px", { lineHeight: "1.15", letterSpacing: "-0.01em", fontWeight: "700" }],
+        "card-title": ["15px", { lineHeight: "1.25", letterSpacing: "-0.005em", fontWeight: "600" }],
       },
       letterSpacing: {
         logo: "0.05em",
-        meta: "0.16em",
-        obi: "0.18em",
-        kicker: "0.22em",
+        meta: "0.08em",
+      },
+      borderRadius: {
+        DEFAULT: "14px", // token unico: card, immagini, bottoni, input, tile, modali
+        pill: "999px",   // sola eccezione: barra di ricerca compatta, chip filtro
       },
       boxShadow: {
-        // solo ombre dure — vietati glow / blur / ombre sfumate
-        card: "8px 8px 0 #DCCDB2",
-        "card-sm": "5px 5px 0 #DCCDB2",
-        mood: "7px 7px 0 #DCCDB2",
-        obi: "10px 10px 0 #DCCDB2",
+        // Nessuna ombra persistente nel sistema. Questi token servono solo al
+        // feedback di hover/tap delle card (sanzionato dal brief).
+        hover: "0 10px 28px rgba(36,28,21,.12)",
+        card: "0 8px 24px rgba(36,28,21,.10)",
+        "card-sm": "0 4px 14px rgba(36,28,21,.08)",
+        pop: "0 16px 44px rgba(36,28,21,.18)",
       },
       borderWidth: {
-        DEFAULT: "1.5px", // bordo unico del sistema
-        strong: "2.5px",  // filetto sotto il campo, cerchio del timbro
+        DEFAULT: "1px",
+        strong: "2px",
       },
       backgroundImage: {
-        halftone: "radial-gradient(#241C15 1px, transparent 1px)",
-        "cover-lines": "repeating-linear-gradient(135deg,rgba(0,0,0,.2) 0 6px,transparent 6px 14px)",
-        "ink-stripes": "repeating-linear-gradient(90deg,#241C15 0 3px,transparent 3px 9px)",
-      },
-      backgroundSize: {
-        halftone: "5px 5px",
+        "cover-lines": "repeating-linear-gradient(135deg,rgba(0,0,0,.18) 0 6px,transparent 6px 14px)",
+        // usato solo dalla striscia "Sorprendimi"
+        "surprise-tape": "repeating-linear-gradient(45deg,#D89A2B 0 14px,#C1471E 14px 28px)",
       },
       maxWidth: {
-        content: "1296px",
-        prose: "56ch",
+        content: "1180px",
+        prose: "60ch",
+      },
+      transitionTimingFunction: {
+        fluid: "cubic-bezier(.16,1,.3,1)",
+        out: "cubic-bezier(.22,.61,.36,1)",
       },
     },
   },
