@@ -74,11 +74,20 @@ export default function AlbumCard({
   const [infoOpen, setInfoOpen] = useState(false);
   const panelId = useId();
   const infoId = useId();
+  const discId = useId();
   const infoWrapRef = useRef(null);
 
-  // Nei risultati il pannello "i" segue lo stato coordinato `expanded` (una card
-  // aperta per volta). Nella vetrina compatta serve ancora il tap sul "i".
-  const infoPanelOpen = compact ? expanded && infoOpen : expanded;
+  // Il pannello "i" richiede sia "la card è quella selezionata" (expanded,
+  // coordinato da SearchApp — una sola card alla volta) sia "l'utente ha
+  // toccato approfondisci" (infoOpen, locale). Stesso schema già in uso per
+  // le card compatte della vetrina.
+  const infoPanelOpen = expanded && infoOpen;
+
+  // Quando la card smette di essere quella selezionata, l'approfondimento
+  // si azzera: la prossima apertura riparte sempre da "chiuso".
+  useEffect(() => {
+    if (!expanded) setInfoOpen(false);
+  }, [expanded]);
 
   // I contenuti del pannello "i" non devono essere focalizzabili quando è chiuso
   useEffect(() => {
@@ -142,12 +151,24 @@ export default function AlbumCard({
     }
   }
 
+  // "i · approfondisci" nei risultati: se la card non è ancora quella
+  // selezionata la seleziona (un click, come oggi su desktop); se lo è già
+  // (es. dopo averla aperta al tap su mobile) si limita ad aprire/chiudere
+  // il pannello, senza richiudere la card.
+  function handleApprofondisciClick() {
+    if (!expanded) onToggle?.();
+    setInfoOpen((o) => !o);
+  }
+
   // ----------------------------------------------------------------
   // VETRINA "In evidenza adesso" — card compatta con disclosure
   // ----------------------------------------------------------------
   if (compact) {
+    const compactTilt = TILTS[index % 3];
     return (
-      <div className="bg-paper-card border border-ink shadow-card-sm p-4 flex flex-col">
+      <div
+        className={`bg-paper-card border border-ink shadow-card-sm p-4 flex flex-col ${compactTilt} transition duration-200 motion-reduce:transition-none motion-reduce:transform-none hover:rotate-0 hover:shadow-card`}
+      >
         <div
           role="button"
           tabIndex={0}
@@ -198,7 +219,7 @@ export default function AlbumCard({
                   tabIndex={expanded ? 0 : -1}
                   className="tap border border-ink px-3 py-2 transition hover:bg-ink hover:text-paper"
                 >
-                  Più come questo
+                  Album simili
                 </button>
                 <button
                   onClick={toggleSave}
@@ -234,84 +255,148 @@ export default function AlbumCard({
   }
 
   // ----------------------------------------------------------------
-  // RISULTATI — riga editoriale a tre colonne
+  // RISULTATI — riga editoriale a tre colonne.
+  // Su mobile (<lg): chiusa di default, solo obi + titolo + artista; il resto
+  // si rivela al tap. Da lg in su: sempre aperta, invariata rispetto a prima.
   // ----------------------------------------------------------------
   const tilt = TILTS[index % 3];
   const coverTint = COVER_TINTS[index % 3];
   const n = String(index + 1).padStart(2, "0");
 
+  // Nota: le classi delay-[0ms]/[40ms]/[80ms] devono comparire come stringhe
+  // letterali nel JSX (non composte a runtime): Tailwind scansiona il sorgente,
+  // non esegue il JS, quindi un valore interpolato non verrebbe generato.
+  const btnRevealBase =
+    "transition duration-200 motion-reduce:transition-none motion-reduce:delay-0 lg:delay-0 lg:transition-none " +
+    (expanded ? "opacity-100 translate-y-0 " : "opacity-0 translate-y-1 ") +
+    "lg:opacity-100 lg:translate-y-0";
+
   return (
     <div className={`relative bg-paper-card border border-ink shadow-card ${tilt}`}>
-      <div className="p-5 sm:py-[26px] sm:px-[30px] grid gap-6 lg:gap-8 lg:grid-cols-[184px_minmax(0,1fr)_208px]">
-        {/* col 1 — copertina (placeholder subito, immagine async) */}
-        <div>
-          <AlbumCover artist={album.artist} title={album.title} tint={coverTint} index={index} />
-          <div className="mt-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-muted">
-            {n} / 03 · FT-R/{index + 1}
-          </div>
-        </div>
-
-        {/* col 2 — testo + azioni */}
-        <div className="min-w-0">
+      {/* Teaser — sempre visibile sotto lg, unico punto di tap per aprire/chiudere.
+          Obi + titolo + artista: è il "cardine", non anima mai. */}
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={expanded}
+        aria-controls={discId}
+        onClick={() => onToggle?.()}
+        onKeyDown={handleToggleKey}
+        className="lg:hidden cursor-pointer select-none p-5"
+      >
+        <div className="flex items-start gap-2">
           <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent-text">
             {[album.genre, album.year].filter(Boolean).join(" · ")}
           </div>
-          <h3 className="font-black text-[24px] sm:text-album [font-stretch:112%] [text-wrap:pretty] leading-none mt-3">
-            {album.title}
-          </h3>
-          <p className="text-[17px] sm:text-[19px] font-medium text-ink-secondary mt-2">{album.artist}</p>
-          {album.description && (
-            <p className="text-[14.5px] sm:text-[15.5px] leading-relaxed text-ink-body mt-4 max-w-prose">
-              {album.description}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 mt-5 font-mono text-[11px] uppercase tracking-[0.12em]">
-            <button
-              onClick={toggleSave}
-              className={`tap border border-ink px-3 py-2 transition ${saved ? "bg-ink text-paper" : "bg-accent text-accent-ink hover:bg-accent-hover"}`}
-            >
-              {saved ? "Salvato" : "Salva"}
-            </button>
-            <button
-              onClick={() => onFindSimilar?.(album)}
-              className="tap border border-ink px-3 py-2 transition hover:bg-ink hover:text-paper"
-            >
-              Più come questo
-            </button>
-            <button
-              onClick={() => onToggle?.()}
-              aria-expanded={expanded}
-              aria-controls={panelId}
-              className={`tap border px-3 py-2 transition ${expanded ? "bg-blue text-paper border-blue" : "border-ink hover:bg-ink hover:text-paper"}`}
-            >
-              i · {expanded ? "aperto" : "approfondisci"}
-            </button>
-          </div>
+          <span
+            aria-hidden="true"
+            className={`ml-auto shrink-0 text-sm transition-transform duration-[240ms] ease-[cubic-bezier(.22,.61,.36,1)] motion-reduce:transition-none ${expanded ? "rotate-180 text-accent-text" : "text-ink-muted"}`}
+          >▾</span>
         </div>
+        <h3 className="font-black text-[24px] [font-stretch:112%] [text-wrap:pretty] leading-none mt-3">
+          {album.title}
+        </h3>
+        <p className="text-[17px] font-medium text-ink-secondary mt-2">{album.artist}</p>
+        {album.description && (
+          <p
+            className={`text-[14.5px] leading-relaxed text-ink-body mt-3 border-l-2 border-accent pl-3 ${
+              expanded ? "" : "line-clamp-2"
+            }`}
+          >
+            {album.description}
+          </p>
+        )}
+      </div>
 
-        {/* col 3 — scheda: bottoni "Ascolta" */}
-        <div className="border-t border-ink/25 pt-4 lg:border-t-0 lg:border-l lg:border-ink/25 lg:pl-6 lg:pt-0">
-          <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink mb-2.5">Ascolta</div>
-          <div className="flex flex-col gap-2">
-            {platforms.map((p) => (
-              <a
-                key={p.label}
-                href={p.url}
-                target="_blank"
-                rel="noreferrer"
-                className="tap group flex items-center justify-between gap-2 border border-ink px-3 py-2 font-mono text-[11px] uppercase tracking-[0.1em] text-ink transition hover:bg-ink hover:text-paper active:bg-ink active:text-paper"
-              >
-                <span>{p.label}</span>
-                <span aria-hidden="true" className="text-ink-muted transition group-hover:text-paper">↗</span>
-              </a>
-            ))}
+      {/* Corpo apribile: copertina, descrizione, azioni, ascolta.
+          <lg: chiuso di default (grid-template-rows 0fr -> 1fr al tap sul teaser).
+          >=lg: sempre aperto (stesso meccanismo di .vetrina-panel), invariato. */}
+      <div id={discId} className={`result-disclosure ${expanded ? "is-open" : ""}`} aria-hidden={!expanded}>
+        <div>
+          <div className="px-5 pb-5 sm:p-[26px] sm:px-[30px] grid gap-6 lg:gap-8 lg:grid-cols-[184px_minmax(0,1fr)_208px]">
+            {/* col 1 — copertina: scorre fuori da dietro il bordo sinistro */}
+            <div>
+              <div className="w-full lg:w-[184px] overflow-hidden">
+                <div
+                  className={`transition-transform duration-[240ms] ease-[cubic-bezier(.22,.61,.36,1)] motion-reduce:transition-none lg:transition-none ${
+                    expanded ? "translate-x-0" : "-translate-x-full"
+                  } lg:translate-x-0`}
+                >
+                  <AlbumCover artist={album.artist} title={album.title} tint={coverTint} index={index} />
+                </div>
+              </div>
+              <div className="mt-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-muted">
+                {n} / 03 · FT-R/{index + 1}
+              </div>
+            </div>
+
+            {/* col 2 — testo + azioni */}
+            <div className="min-w-0">
+              {/* obi/titolo/artista da lg in su: sotto lg li mostra già il teaser sopra */}
+              <div className="hidden lg:block font-mono text-[11px] uppercase tracking-[0.16em] text-accent-text">
+                {[album.genre, album.year].filter(Boolean).join(" · ")}
+              </div>
+              <h3 className="hidden lg:block font-black sm:text-album [font-stretch:112%] [text-wrap:pretty] leading-none lg:mt-3">
+                {album.title}
+              </h3>
+              <p className="hidden lg:block text-[19px] font-medium text-ink-secondary mt-2">{album.artist}</p>
+
+              {/* descrizione: sotto lg la mostra già il teaser sopra (sempre visibile, chiusa o aperta) */}
+              {album.description && (
+                <p className="hidden lg:block text-[15.5px] leading-relaxed text-ink-body lg:mt-4 max-w-prose">
+                  {album.description}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 mt-5 font-mono text-[11px] uppercase tracking-[0.12em]">
+                <button
+                  onClick={toggleSave}
+                  className={`tap border border-ink px-3 py-2 delay-[0ms] ${btnRevealBase} ${saved ? "bg-ink text-paper" : "bg-accent text-accent-ink hover:bg-accent-hover"}`}
+                >
+                  {saved ? "Salvato" : "Salva"}
+                </button>
+                <button
+                  onClick={() => onFindSimilar?.(album)}
+                  className={`tap border border-ink px-3 py-2 delay-[40ms] ${btnRevealBase} hover:bg-ink hover:text-paper`}
+                >
+                  Album simili
+                </button>
+                <button
+                  onClick={handleApprofondisciClick}
+                  aria-expanded={infoPanelOpen}
+                  aria-controls={panelId}
+                  className={`tap border px-3 py-2 delay-[80ms] ${btnRevealBase} ${infoPanelOpen ? "bg-blue text-paper border-blue" : "border-ink hover:bg-ink hover:text-paper"}`}
+                >
+                  i · {infoPanelOpen ? "aperto" : "approfondisci"}
+                </button>
+              </div>
+            </div>
+
+            {/* col 3 — scheda: bottoni "Ascolta" */}
+            <div className="border-t border-ink/25 pt-4 lg:border-t-0 lg:border-l lg:border-ink/25 lg:pl-6 lg:pt-0">
+              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink mb-2.5">Ascolta</div>
+              <div className="flex flex-col gap-2">
+                {platforms.map((p) => (
+                  <a
+                    key={p.label}
+                    href={p.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="tap group flex items-center justify-between gap-2 border border-ink px-3 py-2 font-mono text-[11px] uppercase tracking-[0.1em] text-ink transition hover:bg-ink hover:text-paper active:bg-ink active:text-paper"
+                  >
+                    <span>{p.label}</span>
+                    <span aria-hidden="true" className="text-ink-muted transition group-hover:text-paper">↗</span>
+                  </a>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
       {/* collage — timbro sulla prima, etichetta sulla terza, niente sulla
-          seconda; nascosto quando la card è aperta */}
-      {index === 0 && !expanded && (
+          seconda; nascosto quando il pannello approfondimento è aperto */}
+      {index === 0 && !infoPanelOpen && (
         <span
           aria-hidden="true"
           className="hidden sm:flex flex-col absolute right-[-10px] top-[-18px] z-[2] w-[104px] h-[104px] border-strong border-accent-text rounded-full -rotate-[9deg] items-center justify-center text-center bg-paper/75"
@@ -321,7 +406,7 @@ export default function AlbumCard({
           </span>
         </span>
       )}
-      {index === 2 && !expanded && (
+      {index === 2 && !infoPanelOpen && (
         <span
           aria-hidden="true"
           className="hidden sm:block absolute left-[-14px] bottom-6 z-[2] px-3.5 py-1.5 bg-mustard border border-ink -rotate-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-ink"
@@ -331,7 +416,7 @@ export default function AlbumCard({
       )}
 
       {/* PANNELLO APPROFONDIMENTO — blu, fisarmonica (una card aperta per volta) */}
-      <div id={panelId} className={`card-accordion ${expanded ? "is-open" : ""}`} aria-hidden={!expanded}>
+      <div id={panelId} className={`card-accordion ${infoPanelOpen ? "is-open" : ""}`} aria-hidden={!infoPanelOpen}>
         <div className="card-accordion__inner">
           <div className="border-t border-ink bg-blue text-blue-ink px-5 sm:px-[30px] py-6" ref={infoWrapRef}>
             <AlbumInfoPanel album={album} open={infoPanelOpen} />

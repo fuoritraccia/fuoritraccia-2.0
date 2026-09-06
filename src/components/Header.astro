@@ -7,7 +7,10 @@ const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 // senza toccare src/data/nav.js.
 const navLinks = [{ href: "/", label: "Scopri" }, ...NAV_LINKS];
 ---
-<header class="w-full bg-paper border-b border-ink px-5 sm:px-8 xl:px-[72px] pt-[22px] pb-[18px] sm:pt-[26px] sm:pb-[22px]">
+<header
+  data-ft-header
+  class="sticky top-0 z-40 w-full bg-paper border-b border-ink px-5 sm:px-8 xl:px-[72px] pt-[22px] pb-[18px] sm:pt-[26px] sm:pb-[22px] transition-shadow duration-200 motion-reduce:transition-none"
+>
   <div class="flex items-center justify-between gap-4">
     <div class="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
       <button
@@ -63,5 +66,20 @@ const navLinks = [{ href: "/", label: "Scopri" }, ...NAV_LINKS];
         window.dispatchEvent(new CustomEvent("ft:toggle-drawer"));
       }
     });
+  }
+
+  // Header fisso: ombra dura solo dopo un filo di scroll, per staccarlo dal
+  // contenuto senza un bordo sempre visibile. L'header sopravvive alle view
+  // transitions (transition:persist), quindi il listener va montato una sola
+  // volta; astro:page-load risincronizza lo stato ad ogni cambio pagina.
+  if (!window.__ftHeaderScrollInit) {
+    window.__ftHeaderScrollInit = true;
+    const syncHeaderShadow = () => {
+      const header = document.querySelector("[data-ft-header]");
+      if (header) header.classList.toggle("shadow-card-sm", window.scrollY > 4);
+    };
+    document.addEventListener("scroll", syncHeaderShadow, { passive: true });
+    document.addEventListener("astro:page-load", syncHeaderShadow);
+    syncHeaderShadow();
   }
 </script>

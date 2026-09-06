@@ -51,6 +51,7 @@ Rispondi ESCLUSIVAMENTE con un JSON valido:
 {"is_album": true|false, "artist": "nome artista o null", "title": "titolo album o null", "description": "una frase evocativa e concreta sull'album (max ~20 parole), oppure null"}
 Regole:
 - is_album=true solo se è chiaramente un disco identificabile.
+- Titolo e artista possono comparire in QUALSIASI ordine, con o senza connettivi ("di", "by", "-", "–") o senza alcun connettivo: valuta entrambe le interpretazioni prima di concludere che non è un album. Esempi tutti equivalenti: "Armani Doc IDDU", "IDDU Armani Doc", "IDDU di Armani Doc", "IDDU - Armani Doc" => is_album=true, artist="Armani Doc", title="IDDU".
 - Frasi come "qualcosa di rilassante", "musica per studiare", "un pomeriggio di pioggia" => is_album=false.
 - Richieste di somiglianza ("qualcosa di simile a X", "come X", "sullo stile di X", "tipo X") => is_album=false: l'utente vuole dischi affini, non quel disco.
 - Non inventare album.`;

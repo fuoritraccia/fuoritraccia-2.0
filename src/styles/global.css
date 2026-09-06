@@ -101,6 +101,20 @@ button, a, [role="button"], summary, label.tap { touch-action: manipulation; }
   .vetrina-panel { grid-template-rows: 1fr; }
 }
 
+/* CARD RISULTATO — su mobile è chiusa di default (solo obi + tipografia), il
+   resto (copertina, descrizione, azioni, ascolta) si rivela al tap. Da lg in
+   su resta sempre aperta, stesso meccanismo di .vetrina-panel. */
+.result-disclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.24s var(--ease-out);
+}
+.result-disclosure.is-open { grid-template-rows: 1fr; }
+.result-disclosure > div { overflow: hidden; min-height: 0; }
+@media (min-width: 1024px) {
+  .result-disclosure { grid-template-rows: 1fr; }
+}
+
 /* CHAT — bolle su palette carta / blu */
 .chat-bubble-user {
   background: var(--ft-accent);
@@ -132,7 +146,7 @@ button, a, [role="button"], summary, label.tap { touch-action: manipulation; }
   html { scroll-behavior: auto; }
   .tap { transition: none; }
   .tap:active { transform: none; }
-  .card-accordion, .vetrina-panel { transition: none; }
+  .card-accordion, .vetrina-panel, .result-disclosure { transition: none; }
   .ft-rise { animation: none; }
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

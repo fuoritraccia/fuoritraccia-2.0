@@ -24,12 +24,20 @@ function detectSimilarity(q) {
   return ref ? { reference: ref } : null;
 }
 
+// Vocabolario tipico di una frase-mood breve (non un titolo): se una query
+// corta lo contiene, non vale la pena del giro in più su album-lookup.
+const MOOD_WORDS_RE =
+  /\b(musica|canzon[ei]|brani|sound|vibe|atmosfer[ae]|mood|energ[ia]|energic[oa]|ritmo|ritmat[ao]|genere|stile|rilassant[ei]|allegr[oa]e?|trist[ei]|malinconic[oa]|cup[ao]|ballabile|strumental[ei]|acustic[oa]|elettronic[ao]|studiare|studio|pioggia|sera|mattina|estate|inverno|viaggio|corsa|palestra|fest[ae]|party)\b/i;
+
 // Euristica "sembra il titolo di un album" (decide se interpellare album-lookup)
 function looksLikeTitle(q) {
   const t = String(q || "").trim();
   if (/["'«»“”]/.test(t)) return true;
   if (/\b(album|disco|dischi|lp|ep)\b/i.test(t)) return true;
-  return t.split(/\s+/).filter(Boolean).length <= 5;
+  const words = t.split(/\s+/).filter(Boolean);
+  if (words.length > 5) return false;
+  if (MOOD_WORDS_RE.test(t)) return false;
+  return true;
 }
 
 function normStr(s) {
@@ -836,13 +844,14 @@ export default function SearchApp() {
                     key={`feat-${featSalt}`}
                     className="ft-rise grid gap-4 sm:grid-cols-2 lg:grid-cols-3 items-start"
                   >
-                    {featured.map((a) => {
+                    {featured.map((a, i) => {
                       const k = `${a.artist}-${a.title}`;
                       return (
                         <AlbumCard
                           key={k}
                           album={{ ...a, description: a.blurb }}
                           compact
+                          index={i}
                           expanded={expandedKey === k}
                           onToggle={() => setExpandedKey((x) => (x === k ? null : k))}
                           onFindSimilar={findSimilar}
