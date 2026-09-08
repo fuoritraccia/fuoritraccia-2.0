@@ -6,6 +6,8 @@ import GenreTile, { toneForIndex } from "./GenreTile";
 import { pickMonoliti, GENRES } from "../../data/genres";
 import { getContext, pickFeatured } from "../../data/featured";
 import { getLibrary } from "../../lib/library";
+import { ATMOSPHERES, getAtmosphere, pickAtmospherePrompt } from "../../data/atmospheres";
+import { useAuth } from "../../hooks/useAuth";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
@@ -74,20 +76,56 @@ function sameAlbum(album, ref) {
 const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel formato:
 {"albums":[{"artist":"...","title":"...","genre":"...","year":"....","description":"una frase evocativa"}],"subfilters":[{"label":"...","kind":"genre"}]}
 - "albums": esattamente 3 album reali e verificabili, mai singoli, mai brani sciolti.
-- "subfilters": 4-6 leve per cambiare i PROSSIMI 3 risultati rispetto a quelli qui sopra. Ogni voce è un oggetto {"label":"...","kind":"..."}:
+- "subfilters": 5-8 leve per cambiare i PROSSIMI 3 risultati rispetto a quelli qui sopra. Ogni voce è un oggetto {"label":"...","kind":"..."}:
   * kind "genre" = un sotto-genere o una scena più circoscritta (es. "post-bop", "shoegaze britannico")
   * kind "era"   = un'epoca precisa (es. "anni '70", "primi 2000")
   * kind "axis"  = uno spostamento lungo una dimensione (es. "più ruvido", "più strumentale", "meno conosciuti", "più recenti")
-  Includi 2-3 voci genre/era e 1-2 voci axis. Etichette brevi (1-3 parole), minuscole, diverse tra loro,
-  niente aggettivi generici, niente nomi di artisti o album, niente cose già vere di tutti e 3 gli album qui sopra.`;
+  Includi 3-5 voci genre/era e 2-3 voci axis. Etichette brevi (1-3 parole), minuscole, diverse tra loro,
+  niente aggettivi generici, niente nomi di artisti o album, niente cose già vere di tutti e 3 gli album qui sopra.
+  Dammi solo leve davvero pertinenti: meglio 5 calzanti che 8 forzate.`;
 
 const MONOLITI_PROMPT_BASE =
   "i dischi più imprescindibili e fondamentali, i pilastri di ogni grande genere musicale";
 
+// Modalità "dai tuoi salvati": mood neutro quando l'utente non sceglie un'atmosfera
+// (entra da "Scegli per me"). Funziona bene sia in modalità web che favorites.
+const FAV_ANY_PROMPT =
+  "qualcosa di bello da ascoltare adesso, con un po' di varietà rispetto alle scelte più ovvie";
+
+/** Riga di vincoli cumulativi (sottofiltri attivati + "+ altro") per il prompt. */
+function filterClause(filters) {
+  if (!filters || !filters.length) return "";
+  return ` Rispetta INSIEME, tutti contemporaneamente, questi vincoli: ${filters
+    .map((f) => `"${f}"`)
+    .join(", ")}.`;
+}
+
+/** Prompt per far scegliere a Gemini 3 dischi SOLO tra i preferiti salvati. */
+function favoritesPrompt(moodText, library, filters = []) {
+  const list = library
+    .slice(0, 120)
+    .map(
+      (a) =>
+        `- ${a.artist} — ${a.title}${a.genre ? ` (${a.genre})` : ""}${a.year ? `, ${a.year}` : ""}`
+    )
+    .join("\n");
+  return (
+    `Questi sono gli album che l'utente ha salvato nei preferiti:\n${list}\n\n` +
+    `L'utente ora cerca: "${moodText}".${filterClause(filters)}\n` +
+    `Scegli ESATTAMENTE 3 album da QUESTA LISTA (solo da questa, non aggiungerne altri) ` +
+    `che rispondono meglio a quella richiesta. Se meno di 3 sono adatti, restituisci solo quelli.\n` +
+    RESPONSE_SCHEMA_HINT
+  );
+}
+
 const KINDS = new Set(["genre", "era", "axis"]);
 
-/** Normalizza i sottofiltri (stringhe vecchie o oggetti nuovi) in { label, kind }. */
-function normalizeSubfilters(arr, { query = "", activeLabel = "", prev = [] } = {}) {
+/**
+ * Normalizza i sottofiltri PROPOSTI da Gemini (stringhe vecchie o oggetti nuovi)
+ * in { label, kind }. `exclude` = vincoli già attivi, che non vanno riproposti
+ * (compaiono già come chip attivi).
+ */
+function normalizeSubfilters(arr, { query = "", activeLabel = "", prev = [], exclude = [] } = {}) {
   if (!Array.isArray(arr)) return [];
   const stop = new Set(
     [query, activeLabel, ...prev.map((p) => (typeof p === "string" ? p : p.label))]
@@ -96,6 +134,7 @@ function normalizeSubfilters(arr, { query = "", activeLabel = "", prev = [] } = 
       .split(/[^a-zà-ù0-9']+/i)
       .filter(Boolean)
   );
+  const excludeSet = new Set(exclude.map((s) => String(s).toLowerCase()));
   const seen = new Set();
   const out = [];
   for (const raw of arr) {
@@ -104,12 +143,12 @@ function normalizeSubfilters(arr, { query = "", activeLabel = "", prev = [] } = 
     if (!label || label.length > 36) continue;
     const kind = KINDS.has(obj.kind) ? obj.kind : "genre";
     const key = label.toLowerCase();
-    if (seen.has(key)) continue;
+    if (seen.has(key) || excludeSet.has(key)) continue;
     if (key === activeLabel.toLowerCase() || key === query.toLowerCase()) continue;
     if (!label.includes(" ") && stop.has(key)) continue;
     seen.add(key);
     out.push({ label, kind });
-    if (out.length >= 6) break;
+    if (out.length >= 8) break;
   }
   return out;
 }
@@ -132,6 +171,15 @@ const GREETING = {
   pomeriggio: "Buon pomeriggio",
   sera: "Buonasera",
 };
+
+// Ogni tanto al posto del saluto orario esce "Bentornato": la Home non dice
+// sempre la stessa cosa. Scelto una volta al mount, mai in fase di render
+// (altrimenti cambierebbe a ogni aggiornamento di stato).
+const BACK_GREETING_ODDS = 0.3;
+
+// Prima visita: il messaggio di benvenuto compare una volta sola, per
+// dispositivo. Segnato solo quando la Home a riposo è davvero a schermo.
+const HOME_SEEN_KEY = "fuoritraccia_home_seen";
 
 // "Consigliati per te": la selezione resta fissa per tutta la giornata (in
 // localStorage, per data). Cambia da sola al giorno dopo; "Rimescola" ne forza
@@ -158,6 +206,74 @@ function saveDailyFeatured(albums) {
   }
 }
 
+// Riga di chip a scorrimento orizzontale — stesso pattern di CardRow (fade sul
+// bordo destro per far capire che continua). Usata sia per i sottofiltri IA
+// (modalità web) sia per le atmosfere (modalità "dai tuoi salvati").
+function ChipRow({ children }) {
+  return (
+    <div className="ft-rise row-fade -mx-5 sm:-mx-6 lg:-mx-10 mt-4">
+      <div className="row-scroll px-5 sm:px-6 lg:px-10 pb-1" style={{ gap: 8 }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Chip({ selected, deselectable, disabled, onClick, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={selected}
+      className={`tap shrink-0 rounded-pill px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition disabled:opacity-50 ${
+        selected
+          ? "bg-accent text-accent-ink"
+          : "bg-paper-sunk text-ink border border-ink/10 hover:border-ink/25"
+      }`}
+    >
+      {children}
+      {selected && deselectable && (
+        <span aria-hidden="true" className="ml-1.5 opacity-70">×</span>
+      )}
+    </button>
+  );
+}
+
+// "+ altro": diventa un input a pillola in-place. 16px reali (niente zoom iOS)
+// ridotti otticamente a ~13px via .ft-chip-input (vedi global.css).
+function ChipInput({ onCommit, onCancel }) {
+  const [v, setV] = useState("");
+  const doneRef = useRef(false);
+  const commit = (val) => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    onCommit(val);
+  };
+  const cancel = () => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    onCancel();
+  };
+  return (
+    <span className="ft-chip-input-wrap shrink-0">
+      <input
+        autoFocus
+        className="ft-chip-input"
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit(v);
+          else if (e.key === "Escape") cancel();
+        }}
+        onBlur={() => (v.trim() ? commit(v) : cancel())}
+        placeholder="un vincolo tuo…"
+        aria-label="Aggiungi un vincolo alla ricerca"
+      />
+    </span>
+  );
+}
+
 export default function SearchApp() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
@@ -167,6 +283,10 @@ export default function SearchApp() {
   const [activeLabel, setActiveLabel] = useState("");
   const [expandedKey, setExpandedKey] = useState(null);
   const [viewNonce, setViewNonce] = useState(0);
+  const [source, setSource] = useState("web"); // "web" (nuove scoperte) | "favorites" (tra i salvati)
+  const [activeAtmo, setActiveAtmo] = useState(""); // chiave atmosfera corrente, per la pill attiva
+  const [activeFilters, setActiveFilters] = useState([]); // vincoli cumulativi (sottofiltri toggle + "+ altro")
+  const [constraintEditing, setConstraintEditing] = useState(false); // "+ altro" in modifica
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [ctx, setCtx] = useState(null); // contesto ora/giorno/stagione, solo dopo il mount
@@ -174,8 +294,20 @@ export default function SearchApp() {
   const [weather, setWeather] = useState(null); // { tag, condition, temp, isDay } — solo se disponibile
   const [geoState, setGeoState] = useState("unknown"); // unknown | prompt | granted | denied | unsupported
   const [recent, setRecent] = useState([]); // ultimi salvati (localStorage), per la riga della Home
+  const [firstVisit, setFirstVisit] = useState(false); // mai vista la Home su questo dispositivo
+  const [useBackGreeting, setUseBackGreeting] = useState(false); // "Bentornato" invece del saluto orario
+
+  const { user } = useAuth();
+  const firstName = (
+    user?.user_metadata?.full_name ||
+    user?.user_metadata?.name ||
+    ""
+  )
+    .trim()
+    .split(/\s+/)[0]; // solo un nome vero: mai la parte prima della @ dell'email
 
   const baseIntentRef = useRef(""); // intento originale dell'utente (non cresce col drill-down)
+  const lastSearchRef = useRef(null); // { promptText, label, intent, atmoKey } — per rieseguire cambiando sorgente
   const reqIdRef = useRef(0);
   const recognitionRef = useRef(null);
   const scrollAnchorRef = useRef(null);
@@ -187,11 +319,24 @@ export default function SearchApp() {
   const applyState = useCallback((ft) => {
     reqIdRef.current++;
     baseIntentRef.current = ft.intent || ft.promptText || "";
+    const filters = Array.isArray(ft.activeFilters) ? ft.activeFilters : [];
     setLoading(false);
     setError("");
     setResults(ft.albums && ft.albums.length ? ft.albums : null);
-    setSubfilters(normalizeSubfilters(ft.subfilters));
+    setSubfilters(normalizeSubfilters(ft.subfilters, { exclude: filters }));
     setActiveLabel(ft.label || "");
+    setSource(ft.source === "favorites" ? "favorites" : "web");
+    setActiveAtmo(ft.atmoKey || "");
+    setActiveFilters(filters);
+    setConstraintEditing(false);
+    if (ft.promptText) {
+      lastSearchRef.current = {
+        promptText: ft.promptText,
+        label: ft.label || "",
+        intent: baseIntentRef.current,
+        atmoKey: ft.atmoKey || "",
+      };
+    }
     setExpandedKey(null);
     setViewNonce((n) => n + 1);
   }, []);
@@ -199,11 +344,16 @@ export default function SearchApp() {
   const clearToStart = useCallback(() => {
     reqIdRef.current++;
     baseIntentRef.current = "";
+    lastSearchRef.current = null;
     setLoading(false);
     setError("");
     setResults(null);
     setSubfilters([]);
     setActiveLabel("");
+    setSource("web");
+    setActiveAtmo("");
+    setActiveFilters([]);
+    setConstraintEditing(false);
     setExpandedKey(null);
     setViewNonce((n) => n + 1);
   }, []);
@@ -214,6 +364,7 @@ export default function SearchApp() {
     setSubfilters(subs);
     setActiveLabel(label);
     setExpandedKey(null);
+    setConstraintEditing(false);
     setViewNonce((n) => n + 1);
     setLoading(false);
     if (histMode !== "replace") scrollPendingRef.current = true;
@@ -226,19 +377,62 @@ export default function SearchApp() {
 
   async function runSearch(
     promptText,
-    { label = "", history: histMode = "push", intent, pin = null, exclude = null } = {}
+    {
+      label = "",
+      history: histMode = "push",
+      intent,
+      pin = null,
+      exclude = null,
+      source: src = "web",
+      atmoKey = "",
+      filtersActive = [],
+      avoid = [],
+    } = {}
   ) {
     if (!promptText || !promptText.trim()) return;
+    const fromFavorites = src === "favorites";
     const reqId = ++reqIdRef.current;
     setLoading(true);
     setError("");
     setExpandedKey(null);
+    setSource(src);
+    setActiveAtmo(atmoKey);
+    setActiveFilters(filtersActive);
+    setConstraintEditing(false);
+    lastSearchRef.current = { promptText, label, intent: intent ?? baseIntentRef.current, atmoKey };
     if (histMode === "push") {
       scrollPendingRef.current = true;
       setViewNonce((n) => n + 1);
     }
 
-    const prompt = `Un utente cerca musica descrivendo così il suo mood/richiesta: "${promptText}".\n${RESPONSE_SCHEMA_HINT}`;
+    // URL: le atmosfere e la modalità "salvati" restano nella query per il reload.
+    const qs = new URLSearchParams();
+    if (atmoKey) qs.set("atmo", atmoKey);
+    if (fromFavorites) qs.set("source", "favorites");
+    if (!atmoKey) qs.set("r", slugify(label || promptText));
+    const url = `${window.location.pathname}?${qs.toString()}`;
+
+    let library = null;
+    if (fromFavorites) {
+      library = getLibrary();
+      if (library.length === 0) {
+        if (intent != null) baseIntentRef.current = intent;
+        setResults(null);
+        setSubfilters([]);
+        setActiveLabel(label || "");
+        setLoading(false);
+        setError("__no_favorites__");
+        return;
+      }
+    }
+
+    const avoidLine = avoid.length
+      ? ` Evita di riproporre: ${avoid.map((t) => `"${t}"`).join(", ")}.`
+      : "";
+    const prompt = fromFavorites
+      ? favoritesPrompt(promptText, library, filtersActive)
+      : `Un utente cerca musica descrivendo così il suo mood/richiesta: "${promptText}".` +
+        `${filterClause(filtersActive)}${avoidLine}\n${RESPONSE_SCHEMA_HINT}`;
 
     const ctrl = new AbortController();
     const killer = setTimeout(() => ctrl.abort(), 28000);
@@ -249,6 +443,7 @@ export default function SearchApp() {
         signal: ctrl.signal,
         body: JSON.stringify({
           model: GEMINI_MODEL,
+          verifyAlbums: !fromFavorites, // i salvati sono già album reali: niente verifica Discogs
           payload: {
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { responseMimeType: "application/json" },
@@ -263,15 +458,33 @@ export default function SearchApp() {
       if (!raw) throw new Error("Risposta vuota");
       const clean = raw.replace(/```json/gi, "").replace(/```/g, "").trim();
       const parsed = JSON.parse(clean);
+      const suggested = Array.isArray(parsed.albums) ? parsed.albums : [];
 
-      // Enforcement dell'intento (client, non affidato al prompt).
-      let albums = Array.isArray(parsed.albums) ? parsed.albums.slice() : [];
-      if (exclude) albums = albums.filter((a) => !sameAlbum(a, exclude));
-      if (pin) albums = [pin, ...albums.filter((a) => !sameAlbum(a, pin))];
-      albums = albums.slice(0, 3);
+      let albums;
+      if (fromFavorites) {
+        // Enforcement: tieni SOLO i dischi che sono davvero nella libreria.
+        albums = [];
+        for (const g of suggested) {
+          const hit = library.find((l) => sameAlbum(l, { artist: g.artist, title: g.title }));
+          if (hit && !albums.some((x) => x.id === hit.id)) {
+            albums.push({ ...hit, description: g.description || hit.description || "" });
+          }
+        }
+        albums = albums.slice(0, 3);
+      } else {
+        // Enforcement dell'intento (client, non affidato al prompt).
+        albums = suggested.slice();
+        if (exclude) albums = albums.filter((a) => !sameAlbum(a, exclude));
+        if (pin) albums = [pin, ...albums.filter((a) => !sameAlbum(a, pin))];
+        albums = albums.slice(0, 3);
+      }
 
       if (albums.length === 0) {
-        setError("Nessun album verificato trovato per questa ricerca. Prova a riformulare.");
+        setError(
+          fromFavorites
+            ? "Nessuno dei tuoi salvati sembra adatto a questa atmosfera. Prova un'altra atmosfera o passa alle nuove scoperte."
+            : "Nessun album verificato trovato per questa ricerca. Prova a riformulare."
+        );
         setLoading(false);
         return;
       }
@@ -280,14 +493,18 @@ export default function SearchApp() {
         promptText,
         label: label || "",
         albums,
-        subs: normalizeSubfilters(parsed.subfilters, {
-          query: intent ?? baseIntentRef.current,
-          activeLabel: label || "",
-          prev: subfilters,
-        }),
-        url: `${window.location.pathname}?r=${slugify(label || promptText)}`,
+        subs: fromFavorites
+          ? []
+          : normalizeSubfilters(parsed.subfilters, {
+              query: intent ?? baseIntentRef.current,
+              activeLabel: label || "",
+              prev: filtersActive,
+              exclude: filtersActive,
+            }),
+        url,
         histMode,
         intent,
+        extra: { source: src, atmoKey, activeFilters: filtersActive },
       });
     } catch (e) {
       clearTimeout(killer);
@@ -304,7 +521,17 @@ export default function SearchApp() {
   // Enter a vuoto: i "monoliti" (lista curata, nessuna chiamata)
   function showMonoliti(histMode = "push") {
     reqIdRef.current++;
+    setSource("web");
+    setActiveAtmo("");
+    setActiveFilters([]);
+    setConstraintEditing(false);
     const albums = pickMonoliti();
+    lastSearchRef.current = {
+      promptText: MONOLITI_PROMPT_BASE,
+      label: "Monoliti",
+      intent: MONOLITI_PROMPT_BASE,
+      atmoKey: "",
+    };
     commitView({
       promptText: MONOLITI_PROMPT_BASE,
       label: "Monoliti",
@@ -313,13 +540,18 @@ export default function SearchApp() {
       url: `${window.location.pathname}?r=monoliti`,
       histMode,
       intent: MONOLITI_PROMPT_BASE,
-      extra: { monoliti: true },
+      extra: { monoliti: true, activeFilters: [] },
     });
     setError("");
   }
 
   async function submitFree() {
     const q = query.trim();
+    // Una ricerca digitata riparte sempre dalle nuove scoperte, senza vincoli.
+    setSource("web");
+    setActiveAtmo("");
+    setActiveFilters([]);
+    setConstraintEditing(false);
     if (!q) {
       showMonoliti();
       return;
@@ -379,10 +611,28 @@ export default function SearchApp() {
     runSearch(q, { label: q, intent: q });
   }
 
-  // Contesto (ora/giorno/stagione) calcolato solo lato client
+  // Contesto (ora/giorno/stagione), prima visita e variante del saluto: tutto
+  // lato client e nello stesso effetto, così il titolo si assesta in un colpo solo.
   useEffect(() => {
     setCtx(getContext());
+    setUseBackGreeting(Math.random() < BACK_GREETING_ODDS);
+    try {
+      setFirstVisit(!window.localStorage.getItem(HOME_SEEN_KEY));
+    } catch {
+      /* storage non disponibile: nessun benvenuto, nessun danno */
+    }
   }, []);
+
+  // Il benvenuto vale per chi la Home l'ha davvero vista a riposo: chi arriva
+  // dritto su un risultato (`/?atmo=`, `/?mood=`) lo troverà al prossimo giro.
+  useEffect(() => {
+    if (!firstVisit || searchActive) return;
+    try {
+      window.localStorage.setItem(HOME_SEEN_KEY, "1");
+    } catch {
+      /* noop */
+    }
+  }, [firstVisit, searchActive]);
 
   // Ultimi salvati per la Home + aggiornamento quando cambiano i preferiti
   useEffect(() => {
@@ -562,9 +812,30 @@ export default function SearchApp() {
       return;
     }
     const params = new URLSearchParams(window.location.search);
+    const atmoParam = params.get("atmo");
+    const sourceParam = params.get("source") === "favorites" ? "favorites" : "web";
     const moodParam = params.get("mood");
     const rParam = params.get("r");
-    if (moodParam) {
+    const atmo = atmoParam ? getAtmosphere(atmoParam) : null;
+
+    if (atmo) {
+      const variant = pickAtmospherePrompt(atmoParam);
+      runSearch(variant, {
+        label: atmo.label,
+        history: "replace",
+        intent: variant,
+        atmoKey: atmoParam,
+        source: sourceParam,
+      });
+    } else if (sourceParam === "favorites") {
+      // "Scegli per me": nessuna atmosfera, il sistema sceglie tra i salvati
+      runSearch(FAV_ANY_PROMPT, {
+        label: "Dai tuoi salvati",
+        history: "replace",
+        intent: "i tuoi preferiti",
+        source: "favorites",
+      });
+    } else if (moodParam) {
       runSearch(moodParam, { label: "", history: "replace", intent: moodParam });
     } else if (rParam === "monoliti") {
       showMonoliti("replace");
@@ -589,15 +860,79 @@ export default function SearchApp() {
     return () => window.removeEventListener("popstate", onPop);
   }, [applyState, clearToStart]);
 
-  function refine(subLabel) {
-    const intent = baseIntentRef.current || "";
-    const focus =
-      activeLabel && activeLabel !== "Monoliti" ? ` (al momento sto guardando "${activeLabel}")` : "";
-    const exclude = (results || []).map((a) => `"${a.title}"`).join(", ");
-    const prompt =
-      `${intent}${focus}. Ora sposta la selezione verso: "${subLabel}", ` +
-      `restando coerente con la richiesta iniziale. Proponi 3 album diversi da: ${exclude}.`;
-    runSearch(prompt, { label: subLabel });
+  // Rilancia la ricerca corrente (stesso mood/atmosfera/sorgente) con un nuovo
+  // set di vincoli cumulativi.
+  function rerunWithFilters(nextFilters) {
+    const ls = lastSearchRef.current;
+    if (!ls) return;
+    runSearch(ls.promptText, {
+      label: ls.label,
+      intent: ls.intent,
+      atmoKey: ls.atmoKey,
+      source,
+      filtersActive: nextFilters,
+      avoid: (results || []).map((a) => a.title),
+      history: "replace",
+    });
+  }
+
+  // Sottofiltro = toggle: tap per attivare, tap per disattivare. Più vincoli
+  // attivi si combinano (tutti insieme) nel prompt IA.
+  function toggleFilter(label) {
+    const norm = label.toLowerCase();
+    const next = activeFilters.some((f) => f.toLowerCase() === norm)
+      ? activeFilters.filter((f) => f.toLowerCase() !== norm)
+      : [...activeFilters, label];
+    rerunWithFilters(next);
+  }
+
+  // "+ altro": il vincolo digitato si comporta come un sottofiltro attivo in più.
+  function applyFreeConstraint(text) {
+    const t = text.trim();
+    setConstraintEditing(false);
+    if (!t) return;
+    if (activeFilters.some((f) => f.toLowerCase() === t.toLowerCase())) return;
+    rerunWithFilters([...activeFilters, t]);
+  }
+
+  // Toggle "Nuove scoperte" / "Dai tuoi salvati": rifà l'ultima ricerca cambiando
+  // sorgente. I sottofiltri sono un concetto della modalità web → si azzerano.
+  function switchSource(next) {
+    const ls = lastSearchRef.current;
+    if (!ls || next === source) return;
+    runSearch(ls.promptText, {
+      label: ls.label,
+      intent: ls.intent,
+      atmoKey: ls.atmoKey,
+      history: "replace",
+      source: next,
+    });
+  }
+
+  // In modalità "salvati": una pill atmosfera cambia il mood di base tra i preferiti.
+  function pickAtmoInFavorites(key) {
+    const a = getAtmosphere(key);
+    runSearch(pickAtmospherePrompt(key), {
+      label: a ? a.label : "",
+      intent: a ? a.label : key,
+      atmoKey: key,
+      source: "favorites",
+    });
+  }
+
+  function retry() {
+    const ls = lastSearchRef.current;
+    if (ls) {
+      runSearch(ls.promptText, {
+        label: ls.label,
+        intent: ls.intent,
+        atmoKey: ls.atmoKey,
+        source,
+        filtersActive: activeFilters,
+      });
+    } else {
+      submitFree();
+    }
   }
 
   function backToHome() {
@@ -610,7 +945,15 @@ export default function SearchApp() {
     }
   }
 
-  const greeting = ctx ? GREETING[ctx.slot] || "Bentornato" : "Bentornato";
+  // Titolo della Home: benvenuto alla prima visita, altrimenti saluto (orario o
+  // "Bentornato") col nome quando lo conosciamo.
+  const baseGreeting =
+    useBackGreeting || !ctx ? "Bentornato" : GREETING[ctx.slot] || "Bentornato";
+  const headline = firstVisit
+    ? "Benvenuto"
+    : firstName
+      ? `${baseGreeting}, ${firstName}`
+      : baseGreeting;
 
   // ----------------------------------------------------------------
   // Barra di ricerca compatta — condivisa da stato idle e attivo
@@ -628,7 +971,7 @@ export default function SearchApp() {
         onKeyDown={(e) => e.key === "Enter" && submitFree()}
         placeholder="Racconta un'atmosfera, un momento, un disco…"
         aria-label="Cerca musica"
-        className="ft-searchfield flex-1 min-w-0 bg-transparent border-0 outline-none text-[15px] text-ink placeholder:text-ink-muted"
+        className="ft-searchfield flex-1 min-w-0 bg-transparent border-0 outline-none text-ink placeholder:text-ink-muted"
       />
       {voiceSupported && (
         <button
@@ -676,37 +1019,113 @@ export default function SearchApp() {
             <h1 className="text-screen-title text-ink mt-6">{activeLabel}</h1>
           )}
 
-          {(hasResults || loading) && subfilters.length > 0 && (
-            <div key={`sf-${viewNonce}`} className="ft-rise mt-4 flex flex-wrap gap-2">
-              {subfilters.map((s) => (
+          {(hasResults || loading || error === "__no_favorites__") && lastSearchRef.current && (
+            <div className="mt-4 inline-flex rounded-pill bg-paper-sunk p-1" style={{ gap: 4 }}>
+              {[
+                ["web", "Nuove scoperte"],
+                ["favorites", "Dai tuoi salvati"],
+              ].map(([val, txt]) => (
                 <button
-                  key={s.label}
-                  onClick={() => refine(s.label)}
+                  key={val}
+                  type="button"
+                  onClick={() => switchSource(val)}
                   disabled={loading}
-                  className={`tap rounded-pill px-3.5 py-1.5 text-[13px] font-medium transition disabled:opacity-50 ${
-                    s.kind === "axis"
-                      ? "bg-blue text-blue-ink hover:bg-blue/90"
-                      : "bg-paper-sunk text-ink hover:bg-paper-deep"
+                  aria-pressed={source === val}
+                  className={`tap rounded-pill px-3.5 py-1.5 text-[13px] font-semibold transition disabled:opacity-50 ${
+                    source === val
+                      ? "bg-accent text-accent-ink"
+                      : "text-ink-secondary hover:text-ink"
                   }`}
                 >
-                  {s.label}
+                  {txt}
                 </button>
               ))}
             </div>
           )}
 
-          {error && (
+          {hasResults && source === "favorites" && (
+            <ChipRow>
+              {ATMOSPHERES.map((a) => (
+                <Chip
+                  key={a.key}
+                  selected={activeAtmo === a.key}
+                  disabled={loading}
+                  onClick={() => pickAtmoInFavorites(a.key)}
+                >
+                  {a.label}
+                </Chip>
+              ))}
+            </ChipRow>
+          )}
+
+          {hasResults && source !== "favorites" && (
+            <ChipRow>
+              {activeFilters.map((f) => (
+                <Chip
+                  key={`af-${f}`}
+                  selected
+                  deselectable
+                  disabled={loading}
+                  onClick={() => toggleFilter(f)}
+                >
+                  {f}
+                </Chip>
+              ))}
+              {subfilters.map((s) => (
+                <Chip
+                  key={`sf-${s.label}`}
+                  disabled={loading}
+                  onClick={() => toggleFilter(s.label)}
+                >
+                  {s.label}
+                </Chip>
+              ))}
+              {constraintEditing ? (
+                <ChipInput
+                  onCommit={applyFreeConstraint}
+                  onCancel={() => setConstraintEditing(false)}
+                />
+              ) : (
+                <Chip disabled={loading} onClick={() => setConstraintEditing(true)}>
+                  + altro
+                </Chip>
+              )}
+            </ChipRow>
+          )}
+
+          {error === "__no_favorites__" ? (
+            <div className="mt-8 rounded bg-paper-card p-6 max-w-prose">
+              <p className="text-row-title text-ink mb-2">Non hai ancora salvati</p>
+              <p className="text-sm text-ink-body mb-4">
+                Salva qualche disco durante la scoperta e potrai ripescarlo per atmosfera.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href="/scopri"
+                  className="tap rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2"
+                >
+                  Vai a Scopri
+                </a>
+                <button
+                  onClick={() => switchSource("web")}
+                  className="tap rounded-pill bg-paper-sunk text-ink text-[13px] font-semibold px-4 py-2"
+                >
+                  Nuove scoperte
+                </button>
+              </div>
+            </div>
+          ) : error ? (
             <div className="mt-8 rounded bg-paper-card p-6 max-w-prose">
               <p className="text-row-title text-ink mb-2">Non ha funzionato</p>
               <p className="text-sm text-ink-body mb-4">{error}</p>
               <button
-                onClick={submitFree}
+                onClick={retry}
                 className="tap rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2"
               >
                 Riprova
               </button>
             </div>
-          )}
+          ) : null}
 
           {loading && <SearchSkeleton count={hasResults ? results.length : 3} />}
 
@@ -733,9 +1152,13 @@ export default function SearchApp() {
         </>
       ) : (
         <>
-          <div className="flex items-baseline justify-between gap-4 mb-4">
+          <div
+            className={`flex items-baseline justify-between gap-4 ${
+              firstVisit ? "mb-2.5" : "mb-4"
+            }`}
+          >
             <h1 className="text-screen-title sm:text-screen-title-lg text-ink">
-              {greeting}
+              {headline}
             </h1>
             <a
               href="/scopri"
@@ -744,6 +1167,14 @@ export default function SearchApp() {
               Esplora
             </a>
           </div>
+
+          {firstVisit && (
+            <p className="text-[15px] leading-relaxed text-ink-body max-w-prose mb-5">
+              Qui non si cercano canzoni, si cercano dischi. Racconta un'atmosfera,
+              un momento, un disco appena finito — ne escono tre album interi,
+              verificati uno per uno.
+            </p>
+          )}
 
           {searchBar}
 

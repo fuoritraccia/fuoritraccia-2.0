@@ -53,6 +53,26 @@ function normalizeSearchHit(hit) {
   };
 }
 
+// Hit di ricerca a livello "master" (l'album, non l'edizione fisica): titolo
+// "Artista - Titolo", genere pulito, per aggiungere ai Preferiti dalla Libreria.
+function normalizeMasterHit(hit) {
+  const full = String(hit.title || "");
+  const dash = full.indexOf(" - ");
+  const artist = dash > -1 ? full.slice(0, dash).trim() : "";
+  const title = dash > -1 ? full.slice(dash + 3).trim() : full.trim();
+  let genre = "";
+  if (Array.isArray(hit.genre) && hit.genre.length) genre = hit.genre[0];
+  else if (Array.isArray(hit.style) && hit.style.length) genre = hit.style[0];
+  return {
+    id: hit.id,
+    artist: artist.replace(/\s*\(\d+\)\s*$/, ""),
+    title,
+    year: hit.year ? String(hit.year) : "",
+    genre,
+    thumb: hit.cover_image || hit.thumb || "",
+  };
+}
+
 function normalizeCollectionItem(r) {
   const bi = r.basic_information || {};
   const fmt = (bi.formats || [])[0] || {};
@@ -127,6 +147,19 @@ exports.handler = async function (event) {
         token
       );
       return json(200, { results: (data.results || []).map(normalizeSearchHit) });
+    }
+
+    if (body.action === "master-search") {
+      const q = String(body.q || "").trim();
+      if (q.length < 2) return json(400, { error: "Query troppo corta" });
+      const data = await discogsFetch(
+        `/database/search?type=master&per_page=8&q=${encodeURIComponent(q)}`,
+        token
+      );
+      const results = (data.results || [])
+        .map(normalizeMasterHit)
+        .filter((r) => r.title);
+      return json(200, { results });
     }
 
     if (body.action === "release") {

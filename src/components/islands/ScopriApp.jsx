@@ -79,7 +79,7 @@ export default function ScopriApp() {
           onKeyDown={(e) => e.key === "Enter" && submit()}
           placeholder="Cerca un mood o un disco…"
           aria-label="Cerca musica"
-          className="ft-searchfield flex-1 min-w-0 bg-transparent border-0 outline-none text-[15px] text-ink placeholder:text-ink-muted"
+          className="ft-searchfield flex-1 min-w-0 bg-transparent border-0 outline-none text-ink placeholder:text-ink-muted"
         />
         {query && (
           <button
@@ -120,7 +120,7 @@ export default function ScopriApp() {
         {ATMOSPHERES.map((a) => (
           <GenreTile
             key={a.key}
-            href={moodHref(a.prompt)}
+            href={`/?atmo=${a.key}`}
             label={a.label}
             sublabel={a.gloss}
             bgClass={a.bgClass}

@@ -127,7 +127,7 @@ export default function CollectionAddFlow({ onClose, onSaved }) {
                   onChange={(e) => setQ(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && doSearch(q)}
                   placeholder="Titolo e/o artista…"
-                  className="w-full bg-white/5 border border-white/10 rounded-lg pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:border-accent"
+                  className="w-full bg-white/5 border border-white/10 rounded-lg pl-9 pr-3 py-2.5 focus:outline-none focus:border-accent"
                 />
               </div>
               <p className="text-[11px] text-zinc-500 mt-2">

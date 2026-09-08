@@ -7,6 +7,27 @@ import CollectionAddFlow from "./CollectionAddFlow";
 import CollectionImport from "./CollectionImport";
 import CollectionSync from "./CollectionSync";
 
+/** Attesa della collezione: stessa griglia, stesse proporzioni dei dischi veri. */
+function CollectionSkeleton({ label = "Carico la collezione" }) {
+  return (
+    <div
+      className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6"
+      aria-live="polite"
+      aria-busy="true"
+      aria-label={label}
+    >
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div key={i} style={{ "--sk-delay": `${(i % 4) * 0.14}s` }}>
+          <div className="skeleton aspect-square w-full rounded" />
+          <div className="skeleton h-3.5 w-3/4 rounded-pill mt-2.5" />
+          <div className="skeleton h-3 w-1/2 rounded-pill mt-2" />
+          <div className="skeleton h-2.5 w-2/5 rounded-pill mt-2" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function CollectionApp() {
   const { user, loading, configured } = useAuth();
   const [mounted, setMounted] = useState(false);
@@ -101,7 +122,7 @@ export default function CollectionApp() {
 
   // --- Gate ---
   if (!mounted || loading) {
-    return <p className="text-ink-muted text-sm">Caricamento…</p>;
+    return <CollectionSkeleton />;
   }
 
   if (!configured) {
@@ -132,7 +153,7 @@ export default function CollectionApp() {
 
   // --- Utente loggato ---
   const chip =
-    "rounded-pill bg-paper-sunk text-[13px] px-3.5 py-1.5 focus:outline-none";
+    "rounded-pill bg-paper-sunk text-base px-3.5 py-1 focus:outline-none";
 
   return (
     <div>
@@ -170,7 +191,7 @@ export default function CollectionApp() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Cerca per titolo, artista, etichetta, catalogo…"
-          className="flex-1 min-w-[220px] rounded-pill bg-paper-sunk px-4 py-2 text-sm focus:outline-none"
+          className="flex-1 min-w-[220px] rounded-pill bg-paper-sunk px-4 py-2 focus:outline-none"
         />
         <select value={fFormat} onChange={(e) => setFFormat(e.target.value)} className={chip}>
           <option value="">Tutti i formati</option>
@@ -206,7 +227,7 @@ export default function CollectionApp() {
       </div>
 
       {error && <p className="text-sm text-accent-text mb-4">{error}</p>}
-      {dataLoading && <p className="text-sm text-ink-muted">Caricamento della collezione…</p>}
+      {dataLoading && <CollectionSkeleton />}
 
       {!dataLoading && items.length === 0 && (
         <div className="rounded bg-paper-card px-6 py-12 text-center max-w-prose">

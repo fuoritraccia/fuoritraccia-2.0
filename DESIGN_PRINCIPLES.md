@@ -78,10 +78,24 @@ Assegnata per indice via `toneForIndex(i)`, mai a caso.
    vuoti e d'errore.
 4. **Dimensioni card diverse per contesto** (featured `w-44`, tile genere `w-52`,
    risultati in griglia) — non un unico kit di card identiche.
-5. **Un solo momento di motion non innescato**: l'ingresso scaglionato delle righe
-   della Home (`.stagger`). Overlay: `detail-in`. Feedback su azione (hover/tap,
-   apertura pannelli) sempre benvenuto. Tutto rispetta `prefers-reduced-motion`
-   (blocco unico in fondo a `global.css`).
+5. **Motion: o è risposta, o è attesa.** Un solo momento non innescato — l'ingresso
+   scaglionato delle righe della Home (`.stagger`). Tutto il resto risponde a qualcosa:
+   - **navigazione** → slide direzionale del contenuto (`ft-slide-in` / `ft-slide-out`
+     su `::view-transition-*(main-content)`). Il verso non è nei keyframes ma in due
+     variabili CSS scritte prima dello swap: avanti/più a fondo entra da destra,
+     indietro da sinistra. Il dettaglio album entra da destra su mobile
+     (`detail-in-x`) e sale su desktop (`detail-in`), dov'è un pannello centrato.
+   - **attesa** → skeleton con un passaggio di luce lento (`ft-shimmer`: sweep per il
+     60% del ciclo, poi pausa; sfasato di card in card con `--sk-delay`). Mai uno
+     spinner, mai un blocco vuoto. Lo skeleton ha la **forma dell'elemento che
+     sostituisce** — stesse proporzioni, stesso raggio, stessa superficie — e il suo
+     colore vive nella palette: `paper-deep` con luce `paper-card` sulla carta,
+     `.skeleton-on-blue` dentro il pannello "note di copertina".
+   - **hover/tap, apertura pannelli** → sempre benvenuto.
+
+   Tutto resta rapido (entrata 300ms, uscita 150ms) e rispetta `prefers-reduced-motion`
+   — blocco unico in fondo a `global.css`, che spegne a parte anche gli pseudo-elementi
+   `::view-transition-*` (il selettore `*` non li raggiunge).
 6. **Copy**: niente eyebrow ALL-CAPS, niente meta unite da "·" come decorazione,
    niente "→" appeso ai bottoni, niente marcatori 01/02/03 per scelte parallele.
    I bottoni dicono l'azione ("Salva nei preferiti", "Ascolta su Spotify").

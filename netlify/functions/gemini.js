@@ -132,8 +132,10 @@ ZERO CREATIVITÀ SUI DATI SOGGETTIVI/STORICI:
     let responseText = out.text;
     const modelUsed = out.modelUsed;
 
-    // Filtro di verifica con Discogs se la risposta è JSON e contiene "albums"
-    if (config.responseMimeType === "application/json" && discogsToken) {
+    // Filtro di verifica con Discogs se la risposta è JSON e contiene "albums".
+    // Il client può disattivarlo con verifyAlbums:false (es. selezione dai preferiti,
+    // già album reali) per risparmiare la latenza della verifica.
+    if (config.responseMimeType === "application/json" && discogsToken && body.verifyAlbums !== false) {
       try {
         let cleanJson = responseText.replace(/```json/gi, '').replace(/```/g, '').trim();
         const parsedData = JSON.parse(cleanJson);

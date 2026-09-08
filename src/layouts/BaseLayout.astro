@@ -18,9 +18,13 @@ const {
   description = "Scopri album ed EP completi. Trova la musica giusta per ogni tua atmosfera.",
 } = Astro.props;
 
+// Slide direzionale del contenuto principale. Il VERSO non è nei keyframes ma
+// in due variabili CSS (`--ft-slide-in-x` / `--ft-slide-out-x`) che lo script in
+// fondo scrive su <html> prima dello swap, in base alla gerarchia di navigazione.
+// L'uscita è più corta dell'entrata: le due non si accavallano.
 const mainAnim = {
-  old: { name: "fadeIn", duration: "150ms", easing: "var(--ease-out)", direction: "reverse", fillMode: "both" },
-  new: { name: "ft-rise", duration: "360ms", easing: "var(--ease-out)", fillMode: "both" },
+  old: { name: "ft-slide-out", duration: "150ms", easing: "var(--ease-out)", fillMode: "both" },
+  new: { name: "ft-slide-in", duration: "300ms", easing: "var(--ease-fluid)", fillMode: "both" },
 };
 const mainTransition = { forwards: mainAnim, backwards: mainAnim };
 ---
@@ -69,22 +73,63 @@ const mainTransition = { forwards: mainAnim, backwards: mainAnim };
   <AuthBridge client:idle transition:persist="authbridge" />
 
   <script is:inline>
-    // Feedback :active immediato su iOS
-    document.addEventListener("touchstart", function () {}, { passive: true });
+    // Il body viene rimpiazzato a ogni view transition, quindi questo script
+    // rigira: registriamo i listener una volta sola per documento.
+    if (!window.__ftShellInit) {
+      window.__ftShellInit = true;
 
-    // Le navigazioni interne di /scopri (cambio ?r=) sono gestite da SearchApp
-    document.addEventListener("astro:before-preparation", function (event) {
-      try {
-        if (event.from && event.to && event.from.pathname === event.to.pathname) {
-          event.preventDefault();
+      // Feedback :active immediato su iOS
+      document.addEventListener("touchstart", function () {}, { passive: true });
+
+      // Ordine delle voci di nav: definisce cosa vuol dire "avanti".
+      // Una pagina che non è nella nav (chi-siamo, privacy, 404…) conta come
+      // "più a fondo", quindi si entra da destra.
+      var FT_NAV = ["/", "/scopri", "/libreria", "/profilo"];
+
+      function ftNavIndex(pathname) {
+        var p = (pathname || "/").replace(/\/+$/, "") || "/";
+        for (var i = 0; i < FT_NAV.length; i++) {
+          if (FT_NAV[i] === "/") {
+            if (p === "/") return i;
+          } else if (p === FT_NAV[i] || p.indexOf(FT_NAV[i] + "/") === 0) {
+            return i;
+          }
         }
-      } catch (e) {}
-    });
+        return -1;
+      }
 
-    // Chiudi l'overlay dettaglio a ogni cambio pagina
-    document.addEventListener("astro:before-swap", function () {
-      window.dispatchEvent(new CustomEvent("ft:close-album"));
-    });
+      function ftSetSlide(forward) {
+        var d = forward ? 1 : -1;
+        var root = document.documentElement;
+        root.style.setProperty("--ft-slide-in-x", d * 28 + "px");
+        root.style.setProperty("--ft-slide-out-x", d * -18 + "px");
+      }
+
+      document.addEventListener("astro:before-preparation", function (event) {
+        try {
+          // Le navigazioni interne di / (cambio ?r=) sono gestite da SearchApp
+          if (event.from && event.to && event.from.pathname === event.to.pathname) {
+            event.preventDefault();
+            return;
+          }
+          var forward = true;
+          if (event.direction === "back") {
+            forward = false;
+          } else if (event.from && event.to) {
+            var a = ftNavIndex(event.from.pathname);
+            var b = ftNavIndex(event.to.pathname);
+            if (a >= 0 && b >= 0) forward = b >= a;
+            else forward = b < 0;
+          }
+          ftSetSlide(forward);
+        } catch (e) {}
+      });
+
+      // Chiudi l'overlay dettaglio a ogni cambio pagina
+      document.addEventListener("astro:before-swap", function () {
+        window.dispatchEvent(new CustomEvent("ft:close-album"));
+      });
+    }
   </script>
 </body>
 </html>

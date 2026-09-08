@@ -94,7 +94,7 @@ Rispondi in modo conciso e utile (massimo 2-3 frasi).`;
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && sendMessage()}
           placeholder={v.placeholder}
-          className="flex-1 rounded-pill bg-paper px-4 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+          className="flex-1 rounded-pill bg-paper px-4 py-2 text-ink placeholder:text-ink-muted focus:outline-none"
         />
         <button
           onClick={sendMessage}

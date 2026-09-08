@@ -23,6 +23,16 @@ export async function searchDiscogs(q) {
   return Array.isArray(results) ? results : [];
 }
 
+/**
+ * Ricerca a livello album ("master" Discogs) — un risultato per disco, non per
+ * edizione. Per aggiungere ai Preferiti dalla Libreria.
+ * @returns {Promise<Array<{id,artist,title,year,genre,thumb}>>}
+ */
+export async function searchAlbums(q) {
+  const { results } = await call({ action: "master-search", q });
+  return Array.isArray(results) ? results : [];
+}
+
 /** @returns {Promise<object>} dettaglio release normalizzato (con anno originale dal master) */
 export async function getDiscogsRelease(id) {
   const { release } = await call({ action: "release", id });

@@ -47,7 +47,7 @@ supabase/migrations/*.sql  DDL — da eseguire manualmente nel SQL Editor Supaba
 
 **Componenti card riusati ovunque:** `AlbumCover.jsx` (fetch copertina lato server, staggerato),
 `MediaCard.jsx` (card cover-forward → apre l'overlay via evento `ft:open-album`),
-`CardRow.jsx` (riga orizzontale con snap), `GenreTile.jsx` (tile cromatica → link `/?mood=`),
+`CardRow.jsx` (riga orizzontale con snap), `GenreTile.jsx` (tile cromatica → link, `/?mood=` per i generi, `/?atmo=` per le atmosfere),
 `AlbumDetailOverlay.jsx` (schermata dettaglio globale: cover, salva, ascolta, pannello IA + chat).
 
 ## Stato attuale
@@ -58,16 +58,42 @@ supabase/migrations/*.sql  DDL — da eseguire manualmente nel SQL Editor Supaba
   voci da `src/data/nav.js`. Vecchie rotte redirette in `astro.config.mjs`
   (`/salvati`→`/libreria`, `/collezione`→`/libreria?tab=collezione`,
   `/impostazioni`→`/profilo`, `/generi`→`/scopri`).
-- **Home** (`index.astro` → `SearchApp.jsx`): stato idle = barra di ricerca compatta +
-  righe orizzontali ("Consigliati per te" contestuale, "Salvati di recente" da
-  localStorage, "Generi in evidenza"). Stato attivo = risultati in griglia + sottofiltri.
-  Tutta la logica di ricerca/history/`?r=`/`?mood=` è invariata.
-- **Scopri** (`scopri.astro` → `ScopriApp.jsx`): righe di tile che linkano nella ricerca
-  (`/?mood=`): atmosfere, generi, "per il momento" (contestuale), striscia "Sorprendimi"
-  (unico collage superstite), link "I monoliti" (`/?r=monoliti`). Nessuna chiamata IA qui.
+- **Home** (`index.astro` → `SearchApp.jsx`): stato idle = titolo di saluto + barra di
+  ricerca compatta + righe orizzontali ("Consigliati per te" contestuale, "Salvati di
+  recente" da localStorage, "Generi in evidenza"). Stato attivo = risultati in griglia
+  + sottofiltri.
+  **Saluto**: alla prima visita (flag `fuoritraccia_home_seen`, scritto solo quando la
+  Home a riposo è davvero a schermo) il titolo è "Benvenuto" + un paragrafo editoriale
+  sopra la barra di ricerca — nessun popup, nessun tutorial, compare una volta sola.
+  Dalle visite dopo: saluto orario (`GREETING[ctx.slot]`) o "Bentornato" (~30% dei
+  caricamenti), col nome quando `useAuth()` lo conosce → "Buonasera, Davide". Mai
+  l'email come nome.
+  Logica di ricerca/history estesa con `?atmo=` e `?source=favorites` (vedi sotto), il
+  resto (`?r=`, `?mood=`, back/forward, restore da `history.state`) invariato.
+- **Scopri** (`scopri.astro` → `ScopriApp.jsx`): righe di tile che linkano nella ricerca.
+  Le **8 atmosfere** → `/?atmo=<key>` (SearchApp pesca una delle 3-4 varianti di prompt in
+  `data/atmospheres.js`, così click ripetuti danno risultati diversi). Generi, "per il
+  momento", striscia "Sorprendimi" → `/?mood=<testo>`. Link "I monoliti" → `/?r=monoliti`.
+  Nessuna chiamata IA in questa pagina.
+- **Strumento atmosfere / sorgente dei risultati** (dentro `SearchApp.jsx`): ogni ricerca ha
+  una `source` — `web` (default: Gemini genera album nuovi, verifica Discogs) o `favorites`
+  (Gemini sceglie **solo dai preferiti salvati**, `verifyAlbums:false`, enforcement client che
+  interseca coi salvati reali). Toggle "Nuove scoperte / Dai tuoi salvati" sopra i risultati.
+  In modalità `favorites` i sottofiltri IA lasciano il posto alle **pill delle 8 atmosfere**
+  (affinamento tra i salvati). Param URL: `?atmo=<key>` e/o `?source=favorites`.
+- **Sottofiltri (modalità web) = toggle cumulativi**: tap per attivare, tap per disattivare;
+  più vincoli attivi si combinano nel prompt IA (`filterClause()` → "rispetta INSIEME…").
+  Stato in `activeFilters` (string[]), riproposto in `history.state`. Le proposte di Gemini
+  (`subfilters`) escludono i vincoli già attivi. Ultimo chip = **"+ altro"**: diventa un
+  input a pillola (`ChipInput` + `.ft-chip-input`), il testo digitato entra in `activeFilters`
+  come gli altri. Nessun reset: per ripartire pulito si torna in `/scopri`. Cambiare `source`
+  azzera i vincoli (concetto solo-web).
 - **Libreria** (`libreria.astro` → `LibraryTabs.jsx`): due tab, `?tab=preferiti|collezione`.
   **Dati separati**: Preferiti = `LibraryApp.jsx` (localStorage), Collezione =
-  `CollectionApp.jsx` (Supabase). Le card aprono l'overlay di dettaglio.
+  `CollectionApp.jsx` (Supabase). Le card aprono l'overlay di dettaglio. "Scegli per me"
+  (Preferiti) è un link a `/?source=favorites` — **nessuna soglia minima di salvati**.
+  In cima alla tab Preferiti c'è `LibrarySearchAdd.jsx`: ricerca album (Discogs `master-search`)
+  e "Aggiungi" diretto (`requireAuth` + `saveAlbum`), senza passare da `/scopri`.
 - **Profilo** (`profilo.astro` → `ProfilePanel.jsx`): blocco account (login/logout Google)
   + `SettingsPanel.jsx` (lingua, connessione Discogs `#discogs`, placeholder streaming).
 - **Overlay dettaglio album** (`AlbumDetailOverlay.jsx`, montato in BaseLayout): qualsiasi
@@ -92,8 +118,10 @@ supabase/migrations/*.sql  DDL — da eseguire manualmente nel SQL Editor Supaba
 ### Codice morto (non importato — verificato con grep)
 - `src/components/islands/MoodMarquee.jsx`
 - `src/components/islands/LibraryTeaser.jsx`
-- `src/components/islands/AlbumChat.jsx` (era usato da `LibraryApp`; ora il "Scegli per me"
-  apre l'overlay). `AlbumChatThread.jsx` è ancora vivo, usato dall'overlay.
+- `src/components/islands/AlbumChat.jsx` (era usato da `LibraryApp`; ora "Scegli per me"
+  è un link a `/?source=favorites`). `AlbumChatThread.jsx` è ancora vivo, usato dall'overlay.
+- `src/lib/library.js` → `libraryStats` / `LIBRARY_UNLOCK_THRESHOLD`: usati solo da
+  `LibraryTeaser.jsx` (morto). Inerti ma lasciati.
 
 Non cancellarli senza chiedere.
 
@@ -107,12 +135,43 @@ Non cancellarli senza chiedere.
   L'accordion in-place delle card è stato rimosso. `.card-accordion` in `global.css` resta
   **solo** per il "Chiedi a FUORITRACCIA" dentro `AlbumInfoPanel`.
 - **Righe orizzontali**: `CardRow` + utility `.row-scroll` (flex + scroll-snap + scrollbar
-  nascosta). Restano orizzontali anche su desktop — è la cifra "scaffale".
+  nascosta). Restano orizzontali anche su desktop — è la cifra "scaffale". I chip (sottofiltri
+  IA, pill atmosfera) usano `ChipRow`/`Chip` in `SearchApp.jsx`, stesso pattern `.row-scroll` +
+  `.row-fade`. Chip selezionato = `bg-accent text-accent-ink` (mai il blu, non è in palette);
+  non selezionato = `bg-paper-sunk` + bordo 1px. Il gradiente di `.row-fade::after` è
+  `top:0 / bottom:0` — deve coprire esattamente l'altezza della riga, non di più.
+- **Campi di testo — 16px reali (anti-zoom iOS)**: Safari iOS zooma sui campi con font-size
+  < 16px al focus. Regola base in `global.css` (`input/textarea/select { font-size:16px }`) +
+  **niente utility `text-*` sub-16px sugli `<input>`** delle superfici ridisegnate (si tengono
+  compatti con padding/altezza). Dove 16px sarebbero sproporzionati (chip "+ altro") →
+  `.ft-chip-input` / `.ft-chip-input-wrap`: 16px reali + `transform: scale(.8125)` + wrapper
+  compensato. Mai `user-scalable=no` nel viewport. Focus dei campi: `rgba(36,28,21,.35)`, mai
+  l'arancio (`.ft-searchfield` sposta il focus sul contenitore a pillola via `focus-within`).
+- **Ricerca — parametri e sorgente** (`SearchApp.jsx`): `?mood=<testo>` (generi, testo libero,
+  "Album simili"), `?r=<slug>` / `?r=monoliti`, `?atmo=<key>` (atmosfera → variante random da
+  `data/atmospheres.js`), `?source=favorites` (Gemini sceglie dai preferiti). Combinabili.
+  `runSearch({ source, atmoKey, filtersActive, avoid })` — `source:"favorites"` manda
+  `verifyAlbums:false` alla function `gemini` e fa enforcement client contro `getLibrary()`;
+  `filtersActive` = i toggle cumulativi (vedi sopra), `avoid` = titoli da non riproporre.
 - **Navigazione**: sorgente unica `src/data/nav.js` (`NAV_LINKS` + `isNavActive`), reso da
   `NavItems.astro`. Lo stato attivo si calcola lato server per pagina — quindi BottomNav e
   SideNav **non** usano `transition:persist` (altrimenti `aria-current` non si aggiorna).
 - **Copertine**: mai chiedere URL immagine al modello. `AlbumCover.jsx` fa il fetch a
-  `cover.js` **dopo il mount**, scaglionato di `index * 350ms`.
+  `cover.js` **dopo il mount**, scaglionato di `index * 350ms`. Tre stati distinti:
+  ricerca in corso → skeleton; trovata → immagine in dissolvenza al `load` (`.ft-img-in`);
+  inesistente → placeholder tinto col titolo (`bg-cover-lines`).
+- **Skeleton**: `.skeleton` (carta) / `.skeleton-on-blue` (pannello IA) danno solo fondo
+  + sweep `ft-shimmer`. **Il raggio va nel markup**, non nella classe: uno skeleton deve
+  avere la forma dell'elemento che sostituisce (`rounded` per le cover, `rounded-pill`
+  per le righe di testo). `--sk-delay` su un antenato sfasa lo shimmer. Mai spinner,
+  mai "Caricamento…" nudo.
+- **Transizioni di pagina**: `<main transition:name="main-content">` in `BaseLayout`,
+  animazioni `ft-slide-in`/`ft-slide-out`. La **direzione** è calcolata dallo script
+  inline prima dello swap (ordine di `NAV_LINKS`; pagina fuori nav = più a fondo;
+  `event.direction === "back"` = indietro) e scritta su `<html>` come
+  `--ft-slide-in-x` / `--ft-slide-out-x`. I listener della shell sono registrati una
+  volta sola per documento (`window.__ftShellInit`), perché il `<body>` viene rimpiazzato
+  a ogni transizione.
 - **Icone**: `<svg>` di linea inline (`currentColor`, 24×24) per nav e controlli ridisegnati.
   Font Awesome resta caricato solo per i modali Collezione — non aggiungerne usi nuovi.
 - **Lingua**: tutto in italiano (copy UI e commenti nel codice).
@@ -151,11 +210,17 @@ per menu/overlay flottanti.
 
 **Utility CSS ricorrenti** (`global.css`): `.app-shell` (grid sidebar+main da `lg`),
 `.app-main` (padding-bottom per bottom nav su mobile), `.card` / `.card-interactive`,
-`.row-scroll`, `.stagger` (ingresso Home), `.detail-panel`/`.detail-backdrop` (overlay),
-`.card-accordion` (solo chat IA). Reduced-motion centralizzato in fondo al file.
+`.row-scroll` + `.row-fade` (righe orizzontali e chip), `.stagger` (ingresso Home),
+`.detail-panel`/`.detail-backdrop` (overlay), `.card-accordion` (solo chat IA),
+`.skeleton` / `.skeleton-on-blue` + `.ft-img-in` (attese), `.ft-searchfield`,
+`.ft-chip-input` / `.ft-chip-input-wrap` (chip "+ altro").
+Reduced-motion centralizzato in fondo al file (copre anche `::view-transition-*`).
 
 **Variabili CSS** `:root`: `--ft-*` colori, `--radius`, `--radius-pill`, `--hover-shadow`,
 `--bottom-nav-h`, `--ease-fluid`, `--ease-out` (riusare questi easing, non inventarne).
+Impostate a runtime, non in `:root`: `--ft-slide-in-x` / `--ft-slide-out-x` (verso della
+transizione di pagina, scritte su `<html>` da `BaseLayout`) e `--sk-delay` (sfasamento
+dello shimmer, messo sul contenitore di uno skeleton).
 
 **Breakpoint**: `lg` (1024px) = mobile (bottom nav) ↔ desktop (sidebar). Unica soglia
 strutturale.
@@ -188,13 +253,21 @@ strutturale.
 
 ## Roadmap — cose da fare, in ordine di priorità indicativo
 
-### Review del redesign strutturale (appena consegnato)
-- Verifica visuale su tutte le schermate (mobile + desktop): Home, Scopri, overlay dettaglio,
-  Libreria (entrambi i tab), Profilo. Serve `netlify dev` per le funzioni.
-- Controllare che ricerca/history/`?r=`/`?mood=` di `SearchApp` funzionino ancora (back/forward,
-  reload su `/?r=<slug>`), e che l'overlay non faccia ripartire la ricerca sottostante.
-- Ridisegnare in alta fedeltà i 5 modali Collezione (ora coperti solo dallo shim `global.css`)
-  e le pagine statiche (chi-siamo, contatti, privacy, 404).
+### Verifica a schermo — arretrato
+Tutto il lavoro dal redesign in poi è stato scritto **senza controllo visivo** (build e
+risposte delle function verificate, resa e interazioni no). Serve `netlify dev`, su mobile
+**e** desktop:
+- Schermate: Home, Scopri, overlay dettaglio, Libreria (entrambi i tab), Profilo.
+- `SearchApp`: ricerca/history con `?r=`, `?mood=`, `?atmo=`, `?source=favorites`
+  (back/forward, reload), overlay che non fa ripartire la ricerca sotto.
+- Sottofiltri toggle cumulativi + chip "+ altro" (incl. lo scale trick su mobile reale).
+- Skeleton (forma e shimmer) e transizioni slide (verso corretto in tutte le direzioni).
+- Zoom iOS sui campi: deve essere sparito ovunque.
+- Benvenuto prima visita / saluto col nome.
+
+### Ancora da ridisegnare
+- I 5 modali Collezione (ora coperti solo dallo shim `global.css`) e le pagine statiche
+  (chi-siamo, contatti, privacy, 404).
 - `AlbumChat.jsx` è codice morto: decidere se rimuoverlo.
 
 ### In corso adesso
@@ -210,9 +283,10 @@ strutturale.
 
 ### Libreria → tab Preferiti
 - Stato per disco (da ascoltare / ascoltato / da comprare in vinile), filtro per decennio.
-- Ricerca diretta dentro Preferiti per aggiungere album senza passare da Scopri (lookup
-  deterministico iTunes/MusicBrainz, non chiama il modello).
 - Toggle vista griglia / righe, persistito nelle preferenze.
+- `LibrarySearchAdd` usa Discogs `master-search`: se serve maggiore copertura, valutare un
+  fallback iTunes/MusicBrainz. La normalizzazione artista/titolo su compilation multi-artista
+  è best-effort.
 
 ### Feature più grandi, non ancora iniziate
 - Scaffale della Collezione: dorsi verticali dei dischi da sfogliare.
@@ -224,10 +298,18 @@ strutturale.
 - Inserimento del nuovo logo quando pronto.
 
 ### Problemi aperti
-- Risultati ripetitivi cliccando le stesse tile: pool di varianti di prompt per mood, lista
-  di esclusione degli album già mostrati.
+- Risultati ripetitivi cliccando le stesse tile: per le **atmosfere** c'è il pool di 3-4
+  varianti di prompt (`data/atmospheres.js`). Manca ancora: varianti per i **generi**, e una
+  lista di esclusione degli album già mostrati nella sessione.
 - "Album simili" dall'overlay perde l'esclusione fine che aveva `findSimilar` in `SearchApp`
   (ora è un `?mood=` generico) — accettabile, migliorabile.
+- Sottofiltri IA in modalità `?source=favorites`: nascosti (sostituiti dalle pill atmosfera)
+  perché su un pool piccolo darebbero spesso zero risultati — migliorabile.
+- Toggle di più sottofiltri + `avoid` dei risultati precedenti insieme: se i vincoli sono
+  molti/stretti la ricerca può tornare 0 album (i vecchi restano a schermo con un errore
+  sotto). Recuperabile disattivando un vincolo; si potrebbe ammorbidire l'`avoid`.
+- Chip "+ altro": lo scale trick (`transform: scale(.8125)`) va verificato visivamente su
+  mobile reale — se stona, fallback = accettare 16px e riga un filo più alta in modifica.
 - Da tenere d'occhio: copertine sbagliate o inventate.
 
 ## Importante

@@ -23,7 +23,21 @@ export default function ProfilePanel() {
       {/* Account */}
       <section className="mt-6 rounded bg-paper-card p-5">
         {!mounted || loading ? (
-          <p className="text-sm text-ink-muted">Caricamento…</p>
+          <div
+            className="flex items-center gap-4"
+            aria-live="polite"
+            aria-busy="true"
+            aria-label="Carico l'account"
+          >
+            <div className="skeleton w-14 h-14 rounded-full shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="skeleton h-4 w-40 max-w-full rounded-pill" />
+              <div
+                className="skeleton h-3 w-56 max-w-full rounded-pill mt-2.5"
+                style={{ "--sk-delay": "0.12s" }}
+              />
+            </div>
+          </div>
         ) : !configured ? (
           <p className="text-sm text-ink-secondary max-w-prose">
             Il login non è configurato su questo ambiente. La scoperta funziona lo stesso;

@@ -152,7 +152,9 @@ label.tap {
   scroll-snap-align: start;
   flex: 0 0 auto;
 }
-/* la riga svanisce sul bordo destro → è chiaro che continua oltre */
+/* la riga svanisce sul bordo destro → è chiaro che continua oltre.
+   `.row-fade` avvolge esattamente `.row-scroll`: top/bottom a 0 così il gradiente
+   copre l'altezza reale delle card, non un'area più alta. */
 .row-fade {
   position: relative;
 }
@@ -161,7 +163,7 @@ label.tap {
   position: absolute;
   top: 0;
   right: 0;
-  bottom: 12px;
+  bottom: 0;
   width: 44px;
   pointer-events: none;
   background: linear-gradient(to right, rgba(239, 228, 207, 0), var(--ft-paper));
@@ -204,11 +206,54 @@ label.tap {
     opacity: 1;
   }
 }
+/* Su mobile il dettaglio è a tutto schermo: si entra "più a fondo", quindi
+   scorre da destra. Da `sm` in su è un pannello centrato e sale, come prima. */
+@keyframes detail-in-x {
+  from {
+    opacity: 0;
+    transform: translateX(16%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
 .detail-backdrop {
   animation: backdrop-in 0.2s var(--ease-out) both;
 }
 .detail-panel {
-  animation: detail-in 0.28s var(--ease-fluid) both;
+  animation: detail-in-x 0.28s var(--ease-fluid) both;
+}
+@media (min-width: 640px) {
+  .detail-panel {
+    animation-name: detail-in;
+  }
+}
+
+/* ------------------------------------------------------------------
+   TRANSIZIONI DI PAGINA — slide direzionale sul contenuto principale.
+   La direzione è una variabile CSS scritta su <html> da BaseLayout prima
+   dello swap: due soli keyframes coprono avanti e indietro.
+   ------------------------------------------------------------------ */
+@keyframes ft-slide-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--ft-slide-in-x, 28px), 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes ft-slide-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(var(--ft-slide-out-x, -18px), 0, 0);
+  }
 }
 
 /* ------------------------------------------------------------------
@@ -258,10 +303,72 @@ label.tap {
   }
 }
 
-/* SKELETON — blocchi di superficie, nessuno shimmer */
+/* ------------------------------------------------------------------
+   SKELETON — superficie in attesa, con un passaggio di luce lento.
+   Il RAGGIO arriva dal markup: uno skeleton deve avere la stessa forma
+   dell'elemento che sostituisce (cover → `rounded`, righe → `rounded-pill`).
+   Due registri, come le superfici: carta e blu "note di copertina".
+   ------------------------------------------------------------------ */
+.skeleton,
+.skeleton-on-blue {
+  position: relative;
+  overflow: hidden;
+}
 .skeleton {
   background-color: var(--ft-paper-deep);
-  border-radius: 8px;
+}
+.skeleton-on-blue {
+  background-color: rgba(243, 232, 213, 0.16);
+}
+/* `--sk-delay` su un antenato sfasa il passaggio di luce card per card:
+   la griglia in attesa respira invece di lampeggiare all'unisono. */
+.skeleton::after,
+.skeleton-on-blue::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  animation: ft-shimmer 1.8s linear infinite;
+  animation-delay: var(--sk-delay, 0s);
+}
+.skeleton::after {
+  background: linear-gradient(
+    90deg,
+    rgba(251, 247, 236, 0) 0%,
+    rgba(251, 247, 236, 0.62) 50%,
+    rgba(251, 247, 236, 0) 100%
+  );
+}
+.skeleton-on-blue::after {
+  background: linear-gradient(
+    90deg,
+    rgba(243, 232, 213, 0) 0%,
+    rgba(243, 232, 213, 0.2) 50%,
+    rgba(243, 232, 213, 0) 100%
+  );
+}
+/* sweep per il 60% del ciclo, poi una pausa: respira invece di lampeggiare */
+@keyframes ft-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* L'immagine entra solo quando è davvero decodificata: sotto resta lo skeleton,
+   niente lampo bianco né salto di layout. */
+.ft-img-in {
+  animation: ft-fade-in 0.32s var(--ease-out) both;
+}
+@keyframes ft-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* ACCORDION — resta per il "Chiedi a FUORITRACCIA" dentro AlbumInfoPanel */
@@ -310,6 +417,46 @@ select:focus-visible {
   outline: none;
 }
 
+/* Safari iOS zooma sui campi con font-size < 16px al focus. Teniamo 16px reali
+   ovunque e compattiamo con padding/altezza, non col font. Gli elementi che
+   devono APPARIRE più piccoli (chip "+ altro") usano lo scale trick sotto. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+textarea,
+select {
+  font-size: 16px;
+}
+
+/* Chip-input "+ altro" dei sottofiltri: 16px reali (niente zoom iOS) ridotti
+   otticamente a ~13px per stare in riga con gli altri chip. */
+.ft-chip-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  height: 1.75rem;
+  width: 9rem;
+  padding-inline: 0.75rem;
+  border-radius: var(--radius-pill);
+  background: var(--ft-sunk);
+  border: 1px solid var(--ft-rule-soft);
+  overflow: hidden;
+}
+.ft-chip-input-wrap:focus-within {
+  border-color: rgba(36, 28, 21, 0.35);
+}
+.ft-chip-input {
+  border: 0;
+  outline: 0 !important;
+  background: transparent;
+  color: var(--ft-ink);
+  font-size: 16px;
+  line-height: 1;
+  width: calc(100% / 0.8125);
+  transform: scale(0.8125); /* 13 / 16 */
+  transform-origin: left center;
+}
+.ft-chip-input::placeholder {
+  color: var(--ft-ink-muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -338,6 +485,13 @@ select:focus-visible {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+  /* Gli pseudo-elementi di view transition non sono coperti da `*`: vanno
+     spenti a parte, altrimenti lo slide di pagina resta attivo. */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
 

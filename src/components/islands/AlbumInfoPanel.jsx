@@ -71,10 +71,15 @@ Tono appassionato ma diretto, in italiano. Niente elenchi, niente formattazione 
       <p className="text-[15px] font-semibold text-blue-ink mb-3">Cosa rende speciale questo disco</p>
 
       {loading && (
-        <div className="space-y-2 py-1" aria-live="polite" aria-label="Sto raccogliendo il contesto">
-          <div className="skeleton h-3.5 w-full"></div>
-          <div className="skeleton h-3.5 w-[92%]"></div>
-          <div className="skeleton h-3.5 w-3/4"></div>
+        <div
+          className="space-y-2.5 py-1"
+          aria-live="polite"
+          aria-busy="true"
+          aria-label="Sto raccogliendo il contesto"
+        >
+          <div className="skeleton-on-blue h-3.5 w-full rounded-pill"></div>
+          <div className="skeleton-on-blue h-3.5 w-[92%] rounded-pill" style={{ "--sk-delay": "0.12s" }}></div>
+          <div className="skeleton-on-blue h-3.5 w-3/4 rounded-pill" style={{ "--sk-delay": "0.24s" }}></div>
         </div>
       )}
 

@@ -125,7 +125,7 @@ export default function CollectionImport({ onClose, onImported }) {
   }
 
   const box = "glass w-full sm:max-w-2xl sm:rounded-2xl rounded-t-2xl flex flex-col max-h-[92vh]";
-  const sel = "bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:border-accent";
+  const sel = "bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-base focus:outline-none focus:border-accent";
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4" onClick={onClose}>

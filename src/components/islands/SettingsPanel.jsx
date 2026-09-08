@@ -136,7 +136,7 @@ export default function SettingsPanel() {
                     onChange={(e) => setDgInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && !dgBusy && connectDiscogs()}
                     placeholder="username Discogs"
-                    className="flex-1 rounded-pill bg-paper-sunk px-4 py-2.5 text-sm focus:outline-none"
+                    className="flex-1 rounded-pill bg-paper-sunk px-4 py-2 focus:outline-none"
                   />
                   <button
                     onClick={connectDiscogs}

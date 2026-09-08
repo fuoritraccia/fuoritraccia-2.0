@@ -1,7 +1,7 @@
 import { FORMATS, CONDITIONS, CURRENCIES, CURRENCY_SYMBOL } from "../../lib/collection";
 
 const field =
-  "w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent";
+  "w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-base focus:outline-none focus:border-accent";
 const lbl = "text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1 block";
 const groupTitle = "col-span-2 text-[11px] font-mono font-semibold uppercase tracking-wider text-accent mt-1";
 
