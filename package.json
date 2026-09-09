@@ -8,7 +8,9 @@
     "preview": "astro preview",
     "test:parity": "node scripts/compare-functions.mjs",
     "test:overlay": "node scripts/test-overlay-close.mjs",
-    "test:swipe": "node scripts/test-scopri-swipe.mjs"
+    "test:swipe": "node scripts/test-scopri-swipe.mjs",
+    "test:splash": "node scripts/test-splash.mjs",
+    "test:home": "node scripts/test-home-persist.mjs"
   },
   "dependencies": {
     "@astrojs/react": "^3.6.0",

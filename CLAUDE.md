@@ -63,7 +63,9 @@ src/
                          immersivo, ScopriApp — qui vive tutta la ricerca), libreria,
                          profilo, statiche. Vecchie rotte → redirect in public/_redirects
   data/*.js              dati statici puri: atmospheres, genres, featured pool, nav
-  lib/*.js               wrapper con side-effect (Supabase, localStorage, fetch)
+  lib/*.js               wrapper con side-effect (Supabase, localStorage, fetch).
+                         `coverCache.js` = cache client delle copertine, viva per
+                         tutta la navigazione (vedi Convenzioni)
   hooks/useAuth.js        hook condiviso sullo stato auth
   styles/global.css       token CSS, .card / .row-scroll / .app-shell / overlay, reduced-motion
 netlify/functions/*.js   backend, formato Netlify: gemini, cover, album-lookup, weather, discogs
@@ -198,6 +200,24 @@ Non cancellarli senza chiedere.
   dal ramo `immersive`). Uscita (X sempre visibile, swipe verso il basso, Esc) →
   `window.location.href = "/"`, **mai** un reset di stato locale: `/` e `/scopri` sono pagine
   diverse adesso.
+- **La Home non deve ripartire da zero tornandoci.** Le View Transitions smontano e
+  rimontano le isole a ogni cambio pagina, ma **non ricaricano il contesto JS**: lo stato a
+  livello di MODULO sopravvive alla navigazione, ed è l'unico aggancio possibile, perché
+  `transition:persist` qui non serve a niente (conserva un nodo solo se esiste in entrambe
+  le pagine dello swap, e `HomeApp` esiste solo su `/`). Tre cose ci si appoggiano:
+  `src/lib/coverCache.js` (copertine già risolte, esiti negativi compresi, con appoggio su
+  `sessionStorage`), `liveNowCache` in `HomeApp` e il flag `staggerGiaVisto`.
+  **Attenzione a `pickFeatured`: non è idempotente.** Scrive i propri pick nella memoria
+  "mostrati di recente" e all'inizio la rilegge per penalizzarli, quindi due chiamate con lo
+  stesso contesto danno due elenchi diversi. Per questo la riga "Consigli per <momento>" va
+  calcolata una volta per contesto e poi tenuta. Coperto da `npm run test:home`.
+- **Schermata di benvenuto** (`WelcomeSplash.astro`): markup statico, **non** un'isola —
+  se la montasse React si vedrebbe la pagina per un istante prima dello splash. La decide
+  uno script classico in `<head>` (`sessionStorage`, una volta per sessione) prima del primo
+  paint. Se ne va quando la Home ha davvero qualcosa (`ft:home-ready` da `HomeApp` + 4
+  `ft:cover-settled` da `AlbumCover`), con minimo 600ms e tetto 2500ms. **Il tetto non è
+  opzionale**: senza, un segnale che non arriva lascerebbe il sito coperto per sempre.
+  Coperto da `npm run test:splash`. Lo slot per il simbolo del marchio è già lì, vuoto.
 - **`.scopri-stage` vuole `height`, non `min-height`.** È la riga più fragile di tutto
   l'evento: con `min-height` l'elemento cresce fino all'altezza del contenuto, quindi non
   scrolla mai (scrolla il body) e da lì nascono DUE bug che sembrano scollegati — lo
@@ -349,6 +369,12 @@ copie delle funzioni leggono gli stessi `process.env`.
   mezzo dei risultati, pull corto in cima, pull lungo, flick veloce, swipe orizzontale, due
   dita. La verifica che conta: uno scroll normale non deve mai chiudere **né** chiamare
   `preventDefault()`. Controlla anche che `.scopri-stage` non torni a `min-height`.
+- `npm run test:home` — persistenza della Home fra cambi pagina: cache copertine (modulo
+  reale) e stabilità della riga contestuale (con `pickFeatured` reale). Dimostra anche il
+  difetto di partenza, così se un giorno `pickFeatured` diventasse idempotente lo si scopre.
+- `npm run test:splash` — congedo della schermata di benvenuto, col codice reale estratto da
+  `BaseLayout` su un orologio finto. La verifica che conta: **si chiude sempre**, anche se
+  non arriva nessun segnale.
 - Nessun'altra suite di test nel repo: il resto è verifica manuale via browser.
 - Migration Supabase: eseguire `supabase/migrations/000{1..4}_*.sql` **manualmente** nel SQL Editor, in ordine numerico. Nessun runner configurato.
 

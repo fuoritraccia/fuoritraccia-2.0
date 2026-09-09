@@ -235,6 +235,85 @@ label.tap {
 }
 
 /* ------------------------------------------------------------------
+   SCHERMATA DI BENVENUTO — una volta per sessione, prima del primo paint.
+   Nascosta di default: la mostra lo script in <head> di BaseLayout mettendo
+   `ft-splash-on` su <html>. Così l'ordine è "prima il marchio, poi la pagina"
+   e non il contrario.
+   ------------------------------------------------------------------ */
+.ft-splash {
+  display: none;
+}
+html.ft-splash-on .ft-splash {
+  display: grid;
+  place-items: center;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background-color: var(--ft-paper);
+}
+/* stessa grana del resto del sito: lo splash è opaco e coprirebbe quella del
+   body, e una carta perfettamente liscia qui stonerebbe */
+html.ft-splash-on .ft-splash::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.055;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 140px 140px;
+}
+.ft-splash-lockup {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  /* centratura ottica: il baricentro percepito di un lockup sta sopra il
+     centro geometrico, quindi lo si alza di un soffio */
+  transform: translateY(-4vh);
+  animation: ft-splash-in 0.5s var(--ease-fluid) both;
+}
+/* Slot del simbolo: finché è vuoto non occupa spazio e non lascia buchi nella
+   composizione. Quando arriverà il logo, il `gap` sopra fa il resto. */
+.ft-splash-mark:empty {
+  display: none;
+}
+.ft-splash-mark > * {
+  display: block;
+  width: clamp(56px, 16vw, 88px);
+  height: auto;
+}
+.ft-splash-word {
+  font-family: "Inter", system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  font-size: clamp(30px, 10vw, 56px);
+  line-height: 1;
+  white-space: nowrap;
+}
+@keyframes ft-splash-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-4vh + 8px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-4vh);
+  }
+}
+/* uscita: dissolvenza, mai un taglio netto */
+html.ft-splash-off .ft-splash {
+  animation: ft-splash-out 0.32s var(--ease-out) both;
+  pointer-events: none;
+}
+@keyframes ft-splash-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* ------------------------------------------------------------------
    TRANSIZIONI DI PAGINA — slide direzionale sul contenuto principale.
    La direzione è una variabile CSS scritta su <html> da BaseLayout prima
    dello swap: due soli keyframes coprono avanti e indietro.

@@ -1,6 +1,20 @@
 import { useState, useEffect } from "react";
+import { readCover, writeCover } from "../../lib/coverCache";
 
 const TINTS = ["bg-cover-rust", "bg-cover-pine", "bg-cover-plum"];
+
+/**
+ * Una copertina si è "assestata": trovata, o accertata inesistente. La
+ * schermata di benvenuto conta questi eventi per capire quando la Home ha
+ * davvero qualcosa da mostrare, invece di aspettare un tempo fisso.
+ */
+function segnalaAssestata() {
+  try {
+    window.dispatchEvent(new CustomEvent("ft:cover-settled"));
+  } catch {
+    /* noop */
+  }
+}
 
 /**
  * Copertina di un album. Contenitore ad aspect ratio fisso: la card compare
@@ -18,8 +32,18 @@ const TINTS = ["bg-cover-rust", "bg-cover-pine", "bg-cover-plum"];
  * possiede. Se c'è, si usa quella e la funzione `cover` non viene chiamata.
  */
 export default function AlbumCover({ artist, title, index = 0, rounded = true, className = "", coverUrl = "" }) {
-  const [src, setSrc] = useState(coverUrl || null);
-  const [done, setDone] = useState(Boolean(coverUrl)); // la ricerca della copertina è finita
+  // Stato iniziale già dalla cache: al rimontaggio la copertina è lì subito,
+  // senza un fotogramma di skeleton. Inizializzatore pigro — non deve rigirare
+  // a ogni render.
+  const [src, setSrc] = useState(() => {
+    if (coverUrl) return coverUrl;
+    const hit = readCover(artist, title);
+    return hit ? hit.url : null;
+  });
+  const [done, setDone] = useState(() => {
+    if (coverUrl) return true;
+    return readCover(artist, title) !== undefined;
+  });
   const [imgLoaded, setImgLoaded] = useState(false);
   const tint = TINTS[index % TINTS.length];
 
@@ -28,13 +52,28 @@ export default function AlbumCover({ artist, title, index = 0, rounded = true, c
     if (coverUrl) {
       setSrc(coverUrl);
       setDone(true);
+      segnalaAssestata();
       return;
     }
-    setSrc(null);
     if (!artist || !title) {
+      setSrc(null);
       setDone(true);
+      segnalaAssestata();
       return;
     }
+
+    // Già risolta prima in questa sessione: niente richiesta, niente attesa
+    // scaglionata. È questo che impedisce alla Home di ricaricarsi da capo
+    // ogni volta che ci si torna.
+    const cached = readCover(artist, title);
+    if (cached !== undefined) {
+      setSrc(cached.url);
+      setDone(true);
+      segnalaAssestata();
+      return;
+    }
+
+    setSrc(null);
     setDone(false);
 
     let alive = true;
@@ -46,12 +85,20 @@ export default function AlbumCover({ artist, title, index = 0, rounded = true, c
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (!alive) return;
-          if (d && d.cover_url) setSrc(d.cover_url);
+          const found = (d && d.cover_url) || null;
+          if (found) setSrc(found);
+          writeCover(artist, title, found); // si memorizza anche il "non esiste"
           setDone(true);
+          segnalaAssestata();
         })
         .catch(() => {
-          // nessuna copertina (o richiesta annullata): resta il placeholder
-          if (alive) setDone(true);
+          // nessuna copertina (o richiesta annullata): resta il placeholder.
+          // Non si scrive in cache: una richiesta annullata dallo smontaggio
+          // non è una risposta, e memorizzarla brucerebbe la copertina.
+          if (alive) {
+            setDone(true);
+            segnalaAssestata();
+          }
         });
     }, index * 350);
 

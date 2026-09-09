@@ -69,6 +69,25 @@ function moodHref(text) {
   return `/scopri?mood=${encodeURIComponent(text)}`;
 }
 
+// --- stato che deve sopravvivere ai cambi pagina -------------------------
+// Le View Transitions smontano e rimontano quest'isola a ogni ritorno in Home,
+// ma NON ricaricano il contesto JS: quello che sta qui, a livello di modulo,
+// resta vivo per tutta la navigazione. È l'aggancio giusto per le due cose che
+// devono restare come le hai lasciate.
+
+/**
+ * `pickFeatured` non è idempotente: scrive i propri pick nella memoria
+ * "mostrati di recente" e all'inizio la rilegge per penalizzarli. Chiamarla
+ * due volte con lo stesso identico contesto dà due elenchi DIVERSI. Senza
+ * questa cache, la riga "Consigli per <momento>" cambiava album a ogni ritorno.
+ * Chiave: giorno + fascia + meteo — cioè esattamente ciò che dovrebbe farla
+ * cambiare davvero.
+ */
+let liveNowCache = { chiave: null, albums: [] };
+
+/** L'ingresso scaglionato è un benvenuto, non un effetto: una volta a sessione. */
+let staggerGiaVisto = false;
+
 export default function HomeApp() {
   const [query, setQuery] = useState("");
   const [ctx, setCtx] = useState(null); // contesto ora/giorno/stagione, solo dopo il mount
@@ -147,12 +166,18 @@ export default function HomeApp() {
   }
 
   // "Consigli per <momento>": riflette la fascia oraria + il meteo di ADESSO.
-  // Mai in cache. Salt diverso da "Consigliati per te" così le due righe non
-  // ripropongono la stessa selezione — vedi il commento su HOME_FEAT_KEY.
-  const liveNow = useMemo(
-    () => (ctx ? pickFeatured(ctx, 12, 7, weather) : []),
-    [ctx, weather]
-  );
+  // Salt diverso da "Consigliati per te" così le due righe non ripropongono la
+  // stessa selezione — vedi il commento su HOME_FEAT_KEY. La selezione si
+  // calcola UNA volta per contesto e poi resta (vedi `liveNowCache`): cambia
+  // quando cambia davvero il momento, non ogni volta che torni in Home.
+  const liveNow = useMemo(() => {
+    if (!ctx) return [];
+    const chiave = `${todayStr()}|${ctx.slot}|${weather ? weather.tag : ""}`;
+    if (liveNowCache.chiave === chiave) return liveNowCache.albums;
+    const albums = pickFeatured(ctx, 12, 7, weather);
+    liveNowCache = { chiave, albums };
+    return albums;
+  }, [ctx, weather]);
 
   const recentSorted = useMemo(
     () =>
@@ -235,6 +260,17 @@ export default function HomeApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Le righe hanno dei dati da mostrare: da qui in poi la Home non è più vuota.
+  // La schermata di benvenuto aspetta questo segnale (più qualche copertina
+  // assestata) invece di un tempo fisso. Marca anche lo stagger come già visto,
+  // così i ritorni successivi non lo rigiocano.
+  const righePronte = liveNow.length > 0 || featured.length > 0;
+  useEffect(() => {
+    if (!righePronte) return;
+    staggerGiaVisto = true;
+    window.dispatchEvent(new CustomEvent("ft:home-ready"));
+  }, [righePronte]);
+
   // Titolo della Home: benvenuto alla prima visita, altrimenti saluto (orario o
   // "Bentornato") col nome quando lo conosciamo.
   const baseGreeting =
@@ -301,7 +337,9 @@ export default function HomeApp() {
         )}
       </div>
 
-      <div className="mt-8 stagger">
+      {/* `stagger` solo la prima volta della sessione: al ritorno la Home deve
+          essere già lì com'era, non ricostruirsi a vista riga per riga. */}
+      <div className={`mt-8${staggerGiaVisto ? "" : " stagger"}`}>
         {/* 1. Consigli per <momento>: riflette la fascia oraria + il meteo
             di ADESSO, mai in cache — vedi il commento su `liveNow`. */}
         {liveNow.length > 0 && (

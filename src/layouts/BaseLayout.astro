@@ -5,6 +5,7 @@ import SideNav from "../components/SideNav.astro";
 import BottomNav from "../components/BottomNav.astro";
 import AuthBridge from "../components/islands/AuthBridge.jsx";
 import AlbumDetailOverlay from "../components/islands/AlbumDetailOverlay.jsx";
+import WelcomeSplash from "../components/WelcomeSplash.astro";
 import { ViewTransitions } from "astro:transitions";
 import "../styles/global.css";
 
@@ -80,6 +81,22 @@ const stageTransition = { forwards: stageAnim, backwards: stageAnim };
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&family=Courier+Prime:wght@400;700&family=Inter:wght@800&display=swap" rel="stylesheet" />
 
   <ViewTransitions />
+
+  <script is:inline>
+    // Decide se mostrare la schermata di benvenuto PRIMA che il body venga
+    // dipinto: è per questo che sta in <head> ed è uno script classico (non un
+    // module, che sarebbe differito). Una volta per sessione: `sessionStorage`
+    // sopravvive ai reload ma non alla chiusura della scheda, che è
+    // esattamente la definizione di "all'apertura".
+    try {
+      if (!sessionStorage.getItem("fuoritraccia_splash")) {
+        sessionStorage.setItem("fuoritraccia_splash", "1");
+        document.documentElement.classList.add("ft-splash-on");
+      }
+    } catch (e) {
+      /* storage bloccato: niente splash, nessun danno */
+    }
+  </script>
 </head>
 <body class="overflow-x-hidden">
   {immersive ? (
@@ -100,6 +117,7 @@ const stageTransition = { forwards: stageAnim, backwards: stageAnim };
   )}
 
   {!immersive && <BottomNav />}
+  <WelcomeSplash />
   <AlbumDetailOverlay client:idle transition:persist="albumdetail" />
   <AuthBridge client:idle transition:persist="authbridge" />
 
@@ -111,6 +129,61 @@ const stageTransition = { forwards: stageAnim, backwards: stageAnim };
 
       // Feedback :active immediato su iOS
       document.addEventListener("touchstart", function () {}, { passive: true });
+
+      // --- congedo della schermata di benvenuto -------------------------
+      // Non un tempo fisso: se ne va quando la Home ha davvero qualcosa da
+      // mostrare. "Qualcosa" = le righe hanno dati (`ft:home-ready`, emesso da
+      // HomeApp) E almeno qualche copertina si è assestata (`ft:cover-settled`,
+      // da AlbumCover). Aspettarle TUTTE sarebbe assurdo: con lo scaglionamento
+      // di 350ms l'ultima della riga arriva dopo più di quattro secondi.
+      //
+      // Il minimo evita che sparisca prima di essere letta su connessione
+      // veloce; il massimo evita di tenere ostaggio chi ce l'ha lenta.
+      if (document.documentElement.classList.contains("ft-splash-on")) {
+        var SPLASH_MIN = 600;
+        var SPLASH_MAX = 2500;
+        var SPLASH_COVERS = 4; // quante copertine bastano per dire "c'è qualcosa"
+        var splashDal = Date.now();
+        var splashRighe = false;
+        var splashCopertine = 0;
+        var splashChiuso = false;
+
+        function chiudiSplash() {
+          if (splashChiuso) return;
+          splashChiuso = true;
+          var root = document.documentElement;
+          root.classList.add("ft-splash-off");
+          // via del tutto a dissolvenza finita: niente nodo fisso a schermo
+          setTimeout(function () {
+            root.classList.remove("ft-splash-on", "ft-splash-off");
+          }, 360);
+        }
+
+        function forseChiudi() {
+          if (splashChiuso) return;
+          if (!splashRighe || splashCopertine < SPLASH_COVERS) return;
+          var restano = SPLASH_MIN - (Date.now() - splashDal);
+          if (restano > 0) setTimeout(chiudiSplash, restano);
+          else chiudiSplash();
+        }
+
+        window.addEventListener("ft:home-ready", function () {
+          splashRighe = true;
+          forseChiudi();
+        });
+        window.addEventListener("ft:cover-settled", function () {
+          splashCopertine++;
+          forseChiudi();
+        });
+
+        // Pagine che non sono la Home non hanno copertine da aspettare: lì il
+        // benvenuto dura il minimo e basta.
+        document.addEventListener("astro:page-load", function () {
+          if (location.pathname !== "/") setTimeout(chiudiSplash, SPLASH_MIN);
+        });
+
+        setTimeout(chiudiSplash, SPLASH_MAX); // rete lenta: non si blocca nessuno
+      }
 
       // --- popstate "interni" vs vere navigazioni -------------------------
       // Overlay dettaglio e cronologia di ricerca di SearchApp vivono DENTRO

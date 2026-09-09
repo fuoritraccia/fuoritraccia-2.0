@@ -1,0 +1,30 @@
+---
+/**
+ * Schermata di benvenuto — un attimo di marchio prima di entrare, una volta
+ * per sessione.
+ *
+ * Perché è markup statico e non un'isola React: se la montasse React, sulla
+ * prima apertura si vedrebbe per un istante la pagina *prima* dello splash,
+ * perché l'idratazione arriva dopo il primo paint. Qui il markup è già in
+ * pagina e uno script classico in `<head>` (vedi BaseLayout) decide se
+ * mostrarlo PRIMA che il body venga dipinto. Nessun lampeggio, e non dipende
+ * da quanto ci mette React.
+ *
+ * Durata: non fissa. Vive finché la Home non segnala di avere qualcosa da
+ * mostrare (`ft:home-ready` + qualche `ft:cover-settled`), con un minimo
+ * percepibile e un massimo che non blocca chi ha la connessione lenta. La
+ * logica sta nello script in fondo, che gira una volta sola per documento.
+ *
+ * Il simbolo del marchio non c'è ancora (in disegno). Lo slot qui sotto è
+ * pronto: quando arriva basta passarlo come figlio, senza toccare il resto —
+ * il lockup si ricompone da solo perché la spaziatura è sul contenitore.
+ */
+---
+<div id="ft-splash" class="ft-splash" aria-hidden="true">
+  <div class="ft-splash-lockup">
+    <div class="ft-splash-mark"><slot /></div>
+    <p class="ft-splash-word">
+      <span class="text-ink">FUORI</span><span class="text-accent-text">TRACCIA</span>
+    </p>
+  </div>
+</div>

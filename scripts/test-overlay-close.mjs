@@ -111,16 +111,26 @@ globalThis.history = {
 
 // --- document (il minimo che il router tocca) ---------------------------
 const docTarget = new EventTarget();
-const el = (attrs = {}) => ({
-  getAttribute: (k) => attrs[k] ?? null,
-  setAttribute() {},
-  removeAttribute() {},
-  dataset: {},
-  style: { setProperty() {}, removeProperty() {} },
-  append() {},
-  className: "",
-  textContent: "",
-});
+const el = (attrs = {}) => {
+  const classi = new Set();
+  return {
+    getAttribute: (k) => attrs[k] ?? null,
+    setAttribute() {},
+    removeAttribute() {},
+    dataset: {},
+    style: { setProperty() {}, removeProperty() {} },
+    append() {},
+    className: "",
+    textContent: "",
+    // Serve allo script della schermata di benvenuto, che vive nello stesso
+    // BaseLayout: qui non è sotto test, deve solo non far esplodere niente.
+    classList: {
+      add: (...c) => c.forEach((x) => classi.add(x)),
+      remove: (...c) => c.forEach((x) => classi.delete(x)),
+      contains: (c) => classi.has(c),
+    },
+  };
+};
 globalThis.document = {
   addEventListener: docTarget.addEventListener.bind(docTarget),
   removeEventListener: docTarget.removeEventListener.bind(docTarget),
@@ -174,7 +184,11 @@ globalThis.fetch = async (href) => {
 const layout = BEFORE
   ? execSync("git show HEAD:src/layouts/BaseLayout.astro", { cwd: ROOT }).toString("utf8")
   : fs.readFileSync(path.join(ROOT, "src/layouts/BaseLayout.astro"), "utf8");
-const m = /<script is:inline>([\s\S]*?)<\/script>/.exec(layout);
+// BaseLayout ha più di uno script inline (quello dello splash sta in <head>):
+// serve QUELLO della shell, riconoscibile dalla guardia __ftShellInit.
+const m = [...layout.matchAll(/<script is:inline>([\s\S]*?)<\/script>/g)]
+  .map((x) => x)
+  .find((x) => x[1].includes("__ftShellInit"));
 if (!m) throw new Error("script di shell non trovato in BaseLayout.astro");
 if (BEFORE && /ft:popstate/.test(m[1])) {
   throw new Error("HEAD contiene già la correzione: --before non proverebbe nulla");
