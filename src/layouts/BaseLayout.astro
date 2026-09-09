@@ -11,11 +11,21 @@ import "../styles/global.css";
 interface Props {
   title: string;
   description?: string;
+  /**
+   * Modalità "evento" a schermo intero (solo /scopri): nessuna chrome di
+   * navigazione (SideNav/Header/BottomNav/Footer), il contenuto occupa tutto
+   * lo schermo su un fondo dedicato, e il `<main>` usa un nome di transizione
+   * e un'animazione proprie (vedi `stageTransition` più giù) invece di quelle
+   * generiche di `main-content`. AlbumDetailOverlay e AuthBridge restano
+   * montati sempre: l'apertura di una scheda album non cambia con la modalità.
+   */
+  immersive?: boolean;
 }
 
 const {
   title,
   description = "Scopri album ed EP completi. Trova la musica giusta per ogni tua atmosfera.",
+  immersive = false,
 } = Astro.props;
 
 // Slide direzionale del contenuto principale. Il VERSO non è nei keyframes ma
@@ -27,6 +37,19 @@ const mainAnim = {
   new: { name: "ft-slide-in", duration: "300ms", easing: "var(--ease-fluid)", fillMode: "both" },
 };
 const mainTransition = { forwards: mainAnim, backwards: mainAnim };
+
+// L'evento /scopri ha il suo `transition:name` ("scopri-stage", non
+// "main-content") e la sua coppia di keyframes ("ft-scopri-rise"/"-fall"):
+// una copertina che si sfila verticalmente, non la slide orizzontale generica.
+// Nessuna logica di verso qui: chi entra sale sempre da sotto, chi esce scende
+// sempre sotto, a prescindere da dov'è l'innesco (nav, mood card, ricerca) o
+// da come si chiude (X, swipe, indietro del browser) — è sempre lo stesso
+// gesto fisico, non una direzione relativa alla gerarchia della nav.
+const stageAnim = {
+  old: { name: "ft-scopri-fall", duration: "320ms", easing: "var(--ease-out)", fillMode: "both" },
+  new: { name: "ft-scopri-rise", duration: "420ms", easing: "var(--ease-fluid)", fillMode: "both" },
+};
+const stageTransition = { forwards: stageAnim, backwards: stageAnim };
 ---
 <!DOCTYPE html>
 <html lang="it">
@@ -45,7 +68,7 @@ const mainTransition = { forwards: mainAnim, backwards: mainAnim };
   <link rel="apple-touch-icon" href="/apple-touch-icon-180.png" />
   <meta name="apple-mobile-web-app-title" content="FUORITRACCIA" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#efe4cf" />
+  <meta name="theme-color" content={immersive ? "#2a1b12" : "#efe4cf"} />
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -56,19 +79,25 @@ const mainTransition = { forwards: mainAnim, backwards: mainAnim };
 
   <ViewTransitions />
 </head>
-<body class="overflow-x-hidden">
-  <div class="app-shell">
-    <SideNav />
-    <div class="flex flex-col min-w-0">
-      <Header transition:persist="header" />
-      <main class="app-main flex-1 w-full" transition:name="main-content" transition:animate={mainTransition}>
-        <slot />
-      </main>
-      <Footer />
+<body class:list={["overflow-x-hidden", immersive && "ft-scopri-body"]}>
+  {immersive ? (
+    <main class="scopri-stage" transition:name="scopri-stage" transition:animate={stageTransition}>
+      <slot />
+    </main>
+  ) : (
+    <div class="app-shell">
+      <SideNav />
+      <div class="flex flex-col min-w-0">
+        <Header transition:persist="header" />
+        <main class="app-main flex-1 w-full" transition:name="main-content" transition:animate={mainTransition}>
+          <slot />
+        </main>
+        <Footer />
+      </div>
     </div>
-  </div>
+  )}
 
-  <BottomNav />
+  {!immersive && <BottomNav />}
   <AlbumDetailOverlay client:idle transition:persist="albumdetail" />
   <AuthBridge client:idle transition:persist="authbridge" />
 
@@ -81,10 +110,39 @@ const mainTransition = { forwards: mainAnim, backwards: mainAnim };
       // Feedback :active immediato su iOS
       document.addEventListener("touchstart", function () {}, { passive: true });
 
+      // --- popstate "interni" vs vere navigazioni -------------------------
+      // Overlay dettaglio e cronologia di ricerca di SearchApp vivono DENTRO
+      // la pagina: spingono voci di history con `pushState` che il router di
+      // Astro non conosce. Quando una di quelle voci viene poppata, il router
+      // la tratta comunque come navigazione e rifà fetch + swap del documento
+      // (remount di tutte le isole). È questo — non un refetch dei risultati —
+      // il "reload" che si vedeva chiudendo la card album.
+      //
+      // Qui fermiamo quei popstate prima che il router li veda, e li rilanciamo
+      // come `ft:popstate` per le isole. FUNZIONA SOLO SE questo listener è
+      // registrato prima di quello di Astro: lo è perché questo è uno script
+      // classico inline (eseguito durante il parsing) mentre <ViewTransitions />
+      // carica un module script, che è differito e parte a parsing finito.
+      var ftCurrentPath = location.pathname;
+      document.addEventListener("astro:page-load", function () {
+        ftCurrentPath = location.pathname;
+      });
+
+      window.addEventListener("popstate", function (e) {
+        // Pathname diverso = si cambia pagina davvero: lascia fare al router.
+        if (location.pathname !== ftCurrentPath) return;
+        e.stopImmediatePropagation();
+        window.dispatchEvent(
+          new CustomEvent("ft:popstate", { detail: { state: e.state } })
+        );
+      });
+
       // Ordine delle voci di nav: definisce cosa vuol dire "avanti".
       // Una pagina che non è nella nav (chi-siamo, privacy, 404…) conta come
       // "più a fondo", quindi si entra da destra.
-      var FT_NAV = ["/", "/scopri", "/libreria", "/profilo"];
+      // Copia a mano di NAV_LINKS (src/data/nav.js): questo script è is:inline
+      // e non può importare. Se cambiano le voci, cambiale anche qui.
+      var FT_NAV = ["/", "/scopri", "/libreria"];
 
       function ftNavIndex(pathname) {
         var p = (pathname || "/").replace(/\/+$/, "") || "/";
@@ -107,11 +165,11 @@ const mainTransition = { forwards: mainAnim, backwards: mainAnim };
 
       document.addEventListener("astro:before-preparation", function (event) {
         try {
-          // Le navigazioni interne di / (cambio ?r=) sono gestite da SearchApp
-          if (event.from && event.to && event.from.pathname === event.to.pathname) {
-            event.preventDefault();
-            return;
-          }
+          // NB: qui NON si chiama event.preventDefault(). Su questo evento
+          // preventDefault non vuol dire "salta la transizione": il router di
+          // Astro ci reagisce con `location.href = to.href`, cioè una
+          // navigazione piena del browser. I popstate della stessa pagina sono
+          // già filtrati sopra e non arrivano mai fin qui.
           var forward = true;
           if (event.direction === "back") {
             forward = false;

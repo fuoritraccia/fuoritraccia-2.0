@@ -6,6 +6,23 @@ import CollectionItemForm from "./CollectionItemForm";
 import CollectionAddFlow from "./CollectionAddFlow";
 import CollectionImport from "./CollectionImport";
 import CollectionSync from "./CollectionSync";
+import MediaCard from "./MediaCard";
+
+/**
+ * Riga di `collection_items` nella forma "album" che l'overlay di dettaglio si
+ * aspetta. `coverUrl` fa usare la copertina della stampa posseduta invece di
+ * quella generica risolta dalla funzione `cover`.
+ */
+function toAlbum(i) {
+  return {
+    id: i.id,
+    artist: i.artist,
+    title: i.title,
+    genre: i.genre || "",
+    year: i.original_year ? String(i.original_year) : "",
+    coverUrl: i.cover_url || "",
+  };
+}
 
 /** Attesa della collezione: stessa griglia, stesse proporzioni dei dischi veri. */
 function CollectionSkeleton({ label = "Carico la collezione" }) {
@@ -38,7 +55,7 @@ export default function CollectionApp() {
   const [error, setError] = useState("");
 
   const [q, setQ] = useState("");
-  const [fFormat, setFFormat] = useState("");
+  const [fGenre, setFGenre] = useState("");
   const [fArtist, setFArtist] = useState("");
   const [fDecade, setFDecade] = useState("");
 
@@ -82,19 +99,23 @@ export default function CollectionApp() {
     () => [...new Set(items.map((i) => decadeOf(i.original_year)).filter(Boolean))].sort(),
     [items]
   );
-  const formats = useMemo(
-    () => [...new Set(items.map((i) => i.format).filter(Boolean))].sort(),
+  // Il formato non è più un filtro: da Discogs arriva sempre vinile. Il genere sì.
+  const genres = useMemo(
+    () =>
+      [...new Set(items.map((i) => i.genre).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b)
+      ),
     [items]
   );
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return items.filter((i) => {
-      if (fFormat && i.format !== fFormat) return false;
+      if (fGenre && i.genre !== fGenre) return false;
       if (fArtist && i.artist !== fArtist) return false;
       if (fDecade && decadeOf(i.original_year) !== fDecade) return false;
       if (needle) {
-        const hay = [i.title, i.artist, i.label, i.catalog_number, i.notes, i.edition_desc]
+        const hay = [i.title, i.artist, i.genre, i.label, i.catalog_number, i.notes, i.edition_desc]
           .filter(Boolean)
           .join(" ")
           .toLowerCase();
@@ -102,7 +123,7 @@ export default function CollectionApp() {
       }
       return true;
     });
-  }, [items, q, fFormat, fArtist, fDecade]);
+  }, [items, q, fGenre, fArtist, fDecade]);
 
   async function handleDelete(item) {
     if (!window.confirm(`Rimuovere "${item.title}" di ${item.artist} dalla collezione?`)) return;
@@ -169,7 +190,7 @@ export default function CollectionApp() {
             title={discogsUser ? `Collezione Discogs: ${discogsUser}` : "Collega Discogs nel Profilo"}
             className="tap text-[13px] font-medium rounded-pill bg-paper-sunk hover:text-accent-text px-3.5 py-2 transition"
           >
-            Sincronizza da Discogs
+            Aggiorna da Discogs
           </button>
           <button
             onClick={() => setImporting(true)}
@@ -193,9 +214,9 @@ export default function CollectionApp() {
           placeholder="Cerca per titolo, artista, etichetta, catalogo…"
           className="flex-1 min-w-[220px] rounded-pill bg-paper-sunk px-4 py-2 focus:outline-none"
         />
-        <select value={fFormat} onChange={(e) => setFFormat(e.target.value)} className={chip}>
-          <option value="">Tutti i formati</option>
-          {formats.map((x) => (
+        <select value={fGenre} onChange={(e) => setFGenre(e.target.value)} className={`${chip} max-w-[180px]`}>
+          <option value="">Tutti i generi</option>
+          {genres.map((x) => (
             <option key={x} value={x}>{x}</option>
           ))}
         </select>
@@ -211,11 +232,11 @@ export default function CollectionApp() {
             <option key={x} value={x}>{x}</option>
           ))}
         </select>
-        {(q || fFormat || fArtist || fDecade) && (
+        {(q || fGenre || fArtist || fDecade) && (
           <button
             onClick={() => {
               setQ("");
-              setFFormat("");
+              setFGenre("");
               setFArtist("");
               setFDecade("");
             }}
@@ -232,8 +253,16 @@ export default function CollectionApp() {
       {!dataLoading && items.length === 0 && (
         <div className="rounded bg-paper-card px-6 py-12 text-center max-w-prose">
           <p className="text-ink font-semibold">La tua collezione è vuota</p>
-          <div className="mt-3 flex justify-center gap-4 text-[13px] font-semibold text-accent-text">
+          <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[13px] font-semibold text-accent-text">
             <button onClick={() => setAdding(true)} className="hover:underline">Aggiungi il primo disco</button>
+            <button
+              onClick={() =>
+                discogsUser ? setSyncing(true) : (window.location.href = "/profilo#discogs")
+              }
+              className="hover:underline"
+            >
+              Importa da Discogs
+            </button>
             <button onClick={() => setImporting(true)} className="hover:underline">Importa da Excel</button>
           </div>
         </div>
@@ -245,39 +274,19 @@ export default function CollectionApp() {
 
       {filtered.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6">
-          {filtered.map((i) => (
-            <div key={i.id} className="group relative">
-              <div className="relative aspect-square rounded overflow-hidden bg-paper-deep">
-                {i.cover_url ? (
-                  <img src={i.cover_url} alt="" className="w-full h-full object-cover" loading="lazy" />
-                ) : (
-                  <span className="absolute inset-0 flex items-center justify-center px-3 text-center font-mono text-[10px] uppercase tracking-meta text-ink-muted">
-                    {i.title}
-                  </span>
-                )}
-                <div className="absolute top-2 right-2 flex flex-col gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition">
-                  <button
-                    onClick={() => setEditing(i)}
-                    aria-label="Modifica"
-                    className="w-8 h-8 rounded-full bg-paper/90 text-ink-muted hover:text-ink flex items-center justify-center text-xs"
-                  >
-                    <i className="fa-solid fa-pen" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(i)}
-                    aria-label="Elimina"
-                    className="w-8 h-8 rounded-full bg-paper/90 text-ink-muted hover:text-accent-text flex items-center justify-center text-xs"
-                  >
-                    <i className="fa-solid fa-trash" />
-                  </button>
-                </div>
-              </div>
-              <p className="text-card-title text-ink truncate mt-2.5">{i.title}</p>
-              <p className="text-[13px] text-ink-muted truncate mt-0.5">{i.artist}</p>
-              <p className="text-[11px] font-mono text-ink-muted mt-1 truncate">
-                {[i.original_year, i.format, i.media_condition].filter(Boolean).join(" · ")}
-              </p>
-            </div>
+          {filtered.map((i, n) => (
+            <MediaCard
+              key={i.id}
+              album={toAlbum(i)}
+              // lo scaglionamento di AlbumCover riparte ogni 8: una collezione di
+              // 200 dischi senza copertina non deve aspettare 70 secondi
+              coverIndex={n % 8}
+              coverUrl={i.cover_url || ""}
+              meta={[i.original_year, i.genre, i.media_condition].filter(Boolean).join(" · ")}
+              onEdit={() => setEditing(i)}
+              onRemove={() => handleDelete(i)}
+              removeLabel={`Rimuovi ${i.title} dalla collezione`}
+            />
           ))}
         </div>
       )}

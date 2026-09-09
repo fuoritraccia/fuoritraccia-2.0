@@ -12,16 +12,25 @@ const TINTS = ["bg-cover-rust", "bg-cover-pine", "bg-cover-plum"];
  *  - sto cercando / sto scaricando → skeleton con passaggio di luce
  *  - copertina trovata             → immagine in dissolvenza quando è decodificata
  *  - copertina inesistente         → placeholder tinto col titolo (scelta di design)
+ *
+ * `coverUrl`: copertina già nota e più precisa di quella generica — è il caso
+ * della Collezione, dove l'immagine arriva dalla release Discogs esatta che si
+ * possiede. Se c'è, si usa quella e la funzione `cover` non viene chiamata.
  */
-export default function AlbumCover({ artist, title, index = 0, rounded = true, className = "" }) {
-  const [src, setSrc] = useState(null);
-  const [done, setDone] = useState(false); // la ricerca della copertina è finita
+export default function AlbumCover({ artist, title, index = 0, rounded = true, className = "", coverUrl = "" }) {
+  const [src, setSrc] = useState(coverUrl || null);
+  const [done, setDone] = useState(Boolean(coverUrl)); // la ricerca della copertina è finita
   const [imgLoaded, setImgLoaded] = useState(false);
   const tint = TINTS[index % TINTS.length];
 
   useEffect(() => {
-    setSrc(null);
     setImgLoaded(false);
+    if (coverUrl) {
+      setSrc(coverUrl);
+      setDone(true);
+      return;
+    }
+    setSrc(null);
     if (!artist || !title) {
       setDone(true);
       return;
@@ -51,7 +60,7 @@ export default function AlbumCover({ artist, title, index = 0, rounded = true, c
       clearTimeout(delay);
       ctrl.abort();
     };
-  }, [artist, title, index]);
+  }, [artist, title, index, coverUrl]);
 
   const noCover = done && !src;
   const waiting = !done || (src && !imgLoaded);
@@ -75,6 +84,7 @@ export default function AlbumCover({ artist, title, index = 0, rounded = true, c
           onError={() => {
             setSrc(null);
             setImgLoaded(false);
+            setDone(true);
           }}
           className={`absolute inset-0 w-full h-full object-cover ${
             imgLoaded ? "ft-img-in" : "opacity-0"

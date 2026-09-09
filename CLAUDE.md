@@ -14,14 +14,37 @@ Sito di scoperta musicale: l'utente scrive una richiesta libera o sceglie una di
 
 - **Astro 4** (SSG, `astro build` → `dist/`) + **React 18** per le parti interattive, montate come isole (`client:load` / `client:idle`) dentro pagine `.astro`.
 - **Tailwind 3** (`@astrojs/tailwind`, `applyBaseStyles:false` — il reset/base arriva dalla direttiva `@tailwind base` dentro `src/styles/global.css`, non dall'integrazione).
-- **Netlify Functions** (`netlify/functions/*.js`, CommonJS, `exports.handler`) fanno da backend leggero: proxy verso Gemini/Discogs/iTunes/MusicBrainz/Open-Meteo, tengono le chiavi fuori dal client.
+- **Funzioni serverless** — backend leggero: proxy verso Gemini/Discogs/iTunes/MusicBrainz/Open-Meteo, tengono le chiavi fuori dal client. Esistono **in due copie gemelle**, una per piattaforma (vedi "Doppio deploy" qui sotto): `netlify/functions/*.js` (CommonJS, `exports.handler`) e `api/*.js` (ESM, `export default handler(req, res)`).
 - **Supabase**: opzionale per login (Google OAuth) e Collezione; **il sito funziona identico senza** se `PUBLIC_SUPABASE_URL`/`PUBLIC_SUPABASE_ANON_KEY` non sono impostate (vedi `src/lib/supabase.js`, flag `isSupabaseConfigured`).
-- **Netlify** per hosting + functions + redirect (`astro.config.mjs` → `redirects: {"/libreria":"/salvati"}`).
+- **Hosting**: Netlify (`netlify.toml`) **e** Vercel (`vercel.json`) in parallelo, stessa repo e stesso sito statico. Redirect delle rotte storiche duplicati anche loro: `public/_redirects` (formato solo-Netlify, su Vercel è un file statico inerte) e il blocco `redirects` di `vercel.json`.
+
+### Doppio deploy — Netlify e Vercel
+
+Il sito è servito da entrambe le piattaforme, dallo stesso codice. **Solo le funzioni
+serverless sono duplicate**, perché le due firme sono incompatibili:
+
+| | Netlify | Vercel |
+|---|---|---|
+| cartella | `netlify/functions/` | `api/` |
+| firma | `exports.handler = async (event, context)` | `export default async function handler(req, res)` |
+| moduli | CommonJS (`require`) | ESM (`import`) — obbligatorio, `package.json` ha `"type": "module"` |
+| metodo / query / body | `event.httpMethod` · `event.queryStringParameters` · `JSON.parse(event.body)` | `req.method` · `req.query` · `req.body` (già parsato) |
+| risposta | `return { statusCode, headers, body }` | `res.setHeader(...)` + `res.status().send()` |
+
+Le due copie **non sono condivise**: `netlify/functions/*.js` è CommonJS dentro un package
+`"type": "module"` (funziona solo perché lo bundla esbuild di Netlify), quindi un file ESM
+in `api/` non può importarlo. **Se tocchi la logica di una funzione, replicala nell'altra
+copia** e verifica con `npm run test:parity`. Dettagli in `api/README.md`.
+
+Il **client non cambia**: continua a chiamare `/.netlify/functions/<nome>` ovunque. Su Vercel
+il rewrite `/.netlify/functions/:fn` → `/api/:fn` in `vercel.json` porta la richiesta sulla
+funzione giusta — nessun rilevamento di piattaforma nel bundle. Le variabili d'ambiente vanno
+impostate **su entrambe** le dashboard.
 
 **Come comunicano i tre livelli:**
-1. Un'isola React fa `fetch("/.netlify/functions/<nome>", {...})` (path relativo, mai chiamate dirette a servizi esterni dal browser).
+1. Un'isola React fa `fetch("/.netlify/functions/<nome>", {...})` (path relativo, mai chiamate dirette a servizi esterni dal browser). Su Vercel il rewrite lo gira su `/api/<nome>`: il codice client è identico sulle due piattaforme.
 2. La function valida l'input, chiama l'API esterna che le compete, normalizza la risposta, ritorna `{statusCode, headers: {CORS...}, body: JSON.stringify(...)}`.
-3. Il client fa `res.json()`, applica eventuale enforcement/filtri lato client (es. `pin`/`exclude` album in `SearchApp.jsx`), aggiorna lo stato React.
+3. Il client fa `res.json()`, applica eventuale enforcement/filtri lato client (es. `pin`/`exclude` album in `ScopriApp.jsx`), aggiorna lo stato React.
 
 Le pagine Astro sono guscio statico (SEO, `<head>`, nav, layout); tutta l'interattività vive nelle isole sotto `src/components/islands/`.
 
@@ -33,49 +56,67 @@ src/
                          SideNav.astro (sidebar desktop), BottomNav.astro (barra fissa mobile),
                          NavItems.astro (voci nav condivise) — chrome, non isole
     islands/*.jsx         componenti React interattivi (client:load/idle)
-  layouts/BaseLayout.astro  <head>, font, ViewTransitions, .app-shell (sidebar+main),
-                         monta AlbumDetailOverlay + AuthBridge globali
-  pages/*.astro          routing basato su file: index (=Home/ricerca), scopri, libreria,
-                         profilo, statiche. Vecchie rotte → redirect in astro.config.mjs
+  layouts/BaseLayout.astro  <head>, font, ViewTransitions; prop `immersive` (solo /scopri) —
+                         salta .app-shell/nav e monta lo stage a schermo intero. Monta
+                         AlbumDetailOverlay + AuthBridge globali in entrambi i casi.
+  pages/*.astro          routing basato su file: index (=Home, HomeApp), scopri (=evento
+                         immersivo, ScopriApp — qui vive tutta la ricerca), libreria,
+                         profilo, statiche. Vecchie rotte → redirect in public/_redirects
   data/*.js              dati statici puri: atmospheres, genres, featured pool, nav
   lib/*.js               wrapper con side-effect (Supabase, localStorage, fetch)
   hooks/useAuth.js        hook condiviso sullo stato auth
   styles/global.css       token CSS, .card / .row-scroll / .app-shell / overlay, reduced-motion
-netlify/functions/*.js   backend: gemini, cover, album-lookup, weather, discogs
+netlify/functions/*.js   backend, formato Netlify: gemini, cover, album-lookup, weather, discogs
+api/*.js                 le stesse cinque funzioni, formato Vercel (+ api/README.md)
+scripts/compare-functions.mjs  test di parità fra le due copie (`npm run test:parity`)
 supabase/migrations/*.sql  DDL — da eseguire manualmente nel SQL Editor Supabase, non c'è un runner
+netlify.toml / vercel.json  config di deploy, una per piattaforma
 ```
 
 **Componenti card riusati ovunque:** `AlbumCover.jsx` (fetch copertina lato server, staggerato),
-`MediaCard.jsx` (card cover-forward → apre l'overlay via evento `ft:open-album`),
-`CardRow.jsx` (riga orizzontale con snap), `GenreTile.jsx` (tile cromatica → link, `/?mood=` per i generi, `/?atmo=` per le atmosfere),
-`AlbumDetailOverlay.jsx` (schermata dettaglio globale: cover, salva, ascolta, pannello IA + chat).
+`MediaCard.jsx` (card cover-forward → apre l'overlay via evento `ft:open-album`, usata da
+`HomeApp`/Libreria), `CardRow.jsx` (riga orizzontale con snap, solo `HomeApp`), `GenreTile.jsx`
+(tile cromatica → link, sempre verso `/scopri?...`), `AlbumDetailOverlay.jsx` (schermata
+dettaglio globale: cover, salva, ascolta, pannello IA + chat).
+
+**Solo nell'evento `/scopri`:** `VinylLoader.jsx` (attesa risultati: disco che ruota, puntina
+che scende/sale — non uno skeleton), `ScopriResultCard.jsx` (risultato impilato, copertina
+grande, fascetta obi).
 
 ## Stato attuale
 
 ### Navigazione e struttura (post-redesign)
-- **4 sezioni**: Home (`/`), Scopri (`/scopri`), Libreria (`/libreria`), Profilo (`/profilo`).
-  Bottom nav fissa su mobile (`BottomNav.astro`), sidebar su desktop (`SideNav.astro`),
-  voci da `src/data/nav.js`. Vecchie rotte redirette in `astro.config.mjs`
-  (`/salvati`→`/libreria`, `/collezione`→`/libreria?tab=collezione`,
-  `/impostazioni`→`/profilo`, `/generi`→`/scopri`).
-- **Home** (`index.astro` → `SearchApp.jsx`): stato idle = titolo di saluto + barra di
-  ricerca compatta + righe orizzontali ("Consigliati per te" contestuale, "Salvati di
-  recente" da localStorage, "Generi in evidenza"). Stato attivo = risultati in griglia
-  + sottofiltri.
-  **Saluto**: alla prima visita (flag `fuoritraccia_home_seen`, scritto solo quando la
-  Home a riposo è davvero a schermo) il titolo è "Benvenuto" + un paragrafo editoriale
-  sopra la barra di ricerca — nessun popup, nessun tutorial, compare una volta sola.
-  Dalle visite dopo: saluto orario (`GREETING[ctx.slot]`) o "Bentornato" (~30% dei
-  caricamenti), col nome quando `useAuth()` lo conosce → "Buonasera, Davide". Mai
+- **3 voci in nav** (Home, Scopri, Libreria — non 4: il Profilo si apre dall'avatar in
+  `AuthButton`, non dalla nav) + le pagine `/` e `/scopri`. Bottom nav fissa su mobile
+  (`BottomNav.astro`, la voce "Scopri" è un disco accent in rilievo — vedi Convenzioni),
+  sidebar su desktop (`SideNav.astro`), voci da `src/data/nav.js`. Vecchie rotte redirette
+  in `public/_redirects` (`/salvati`→`/libreria`, `/collezione`→`/libreria?tab=collezione`,
+  `/impostazioni`→`/profilo`, `/generi`→`/scopri`) e in `vercel.json` (stesse rotte, formato
+  Vercel — vedi "Doppio deploy" più su).
+- **Home** (`index.astro` → `HomeApp.jsx`): superficie leggera, **nessuna chiamata a
+  Gemini/Discogs**. Titolo di saluto + barra di ricerca compatta (che lancia l'evento su
+  `/scopri`, non cerca in-place) + righe orizzontali ("Consigli per \<momento\>" da
+  data/ora/meteo, "Consigliati per te" stabile 24h, "Salvati di recente", "Atmosfere",
+  "Esplora per genere", "I monoliti"). Ogni riga che avvia una ricerca linka a `/scopri?...`.
+  **Saluto**: alla prima visita (flag `fuoritraccia_home_seen`) il titolo è "Benvenuto" + un
+  paragrafo editoriale sopra la barra di ricerca — nessun popup, nessun tutorial, compare
+  una volta sola. Dalle visite dopo: saluto orario (`GREETING[ctx.slot]`) o "Bentornato"
+  (~30% dei caricamenti), col nome quando `useAuth()` lo conosce → "Buonasera, Davide". Mai
   l'email come nome.
-  Logica di ricerca/history estesa con `?atmo=` e `?source=favorites` (vedi sotto), il
-  resto (`?r=`, `?mood=`, back/forward, restore da `history.state`) invariato.
-- **Scopri** (`scopri.astro` → `ScopriApp.jsx`): righe di tile che linkano nella ricerca.
-  Le **8 atmosfere** → `/?atmo=<key>` (SearchApp pesca una delle 3-4 varianti di prompt in
-  `data/atmospheres.js`, così click ripetuti danno risultati diversi). Generi, "per il
-  momento", striscia "Sorprendimi" → `/?mood=<testo>`. Link "I monoliti" → `/?r=monoliti`.
-  Nessuna chiamata IA in questa pagina.
-- **Strumento atmosfere / sorgente dei risultati** (dentro `SearchApp.jsx`): ogni ricerca ha
+- **Scopri** (`scopri.astro` → `ScopriApp.jsx`, `BaseLayout` con `immersive`): l'**evento**
+  a schermo intero — qui vive tutta la ricerca (era in `SearchApp.jsx`, rimosso, che stava
+  su `/`; la logica non è cambiata, si è solo spostata di file). Nessuna chrome di
+  navigazione: X in alto a sinistra sempre visibile, swipe verso il basso ed Esc chiudono
+  verso `/` (`window.location.href = "/"`, una navigazione vera, non un reset locale).
+  Stato **idle** (nessun parametro in URL, es. tap sulla voce "Scopri" della bottom nav):
+  barra di ricerca, "Fidati della puntina", le 8 atmosfere in griglia. Stato **attivo**
+  (arrivo con `?mood=`/`?atmo=`/`?r=`/`?source=` già in URL — tap su un'atmosfera/genere in
+  Home, "I monoliti", la barra di Home — oppure dopo una ricerca fatta qui): sottofiltri
+  fissi in alto, `VinylLoader` durante l'attesa, `ScopriResultCard` impilate a schermo
+  intero con fascetta obi. Tema scuro e caldo dedicato (`body.ft-scopri-body`, token
+  `scopri.*`) — **unica eccezione** a tema chiaro e "niente texture di fondo pagina" di
+  `DESIGN_PRINCIPLES.md`, dichiarata lì.
+- **Strumento atmosfere / sorgente dei risultati** (dentro `ScopriApp.jsx`): ogni ricerca ha
   una `source` — `web` (default: Gemini genera album nuovi, verifica Discogs) o `favorites`
   (Gemini sceglie **solo dai preferiti salvati**, `verifyAlbums:false`, enforcement client che
   interseca coi salvati reali). Toggle "Nuove scoperte / Dai tuoi salvati" sopra i risultati.
@@ -91,7 +132,7 @@ supabase/migrations/*.sql  DDL — da eseguire manualmente nel SQL Editor Supaba
 - **Libreria** (`libreria.astro` → `LibraryTabs.jsx`): due tab, `?tab=preferiti|collezione`.
   **Dati separati**: Preferiti = `LibraryApp.jsx` (localStorage), Collezione =
   `CollectionApp.jsx` (Supabase). Le card aprono l'overlay di dettaglio. "Scegli per me"
-  (Preferiti) è un link a `/?source=favorites` — **nessuna soglia minima di salvati**.
+  (Preferiti) è un link a `/scopri?source=favorites` — **nessuna soglia minima di salvati**.
   In cima alla tab Preferiti c'è `LibrarySearchAdd.jsx`: ricerca album (Discogs `master-search`)
   e "Aggiungi" diretto (`requireAuth` + `saveAlbum`), senza passare da `/scopri`.
 - **Profilo** (`profilo.astro` → `ProfilePanel.jsx`): blocco account (login/logout Google)
@@ -99,10 +140,10 @@ supabase/migrations/*.sql  DDL — da eseguire manualmente nel SQL Editor Supaba
 - **Overlay dettaglio album** (`AlbumDetailOverlay.jsx`, montato in BaseLayout): qualsiasi
   card lo apre con `ft:open-album`. Contiene cover, salva, link "Ascolta su", pannello IA
   (`AlbumInfoPanel`) + chat. Apre con `history.pushState({ftOverlay:true})` così il tasto
-  indietro lo chiude senza toccare la history di `SearchApp` (che ora ignora `ftOverlay`).
+  indietro lo chiude senza toccare la history di `ScopriApp` (che ora ignora `ftOverlay`).
 
 ### Invariato dal redesign
-- **Riconoscimento intento**: `detectSimilarity()` / `looksLikeTitle()` in `SearchApp.jsx`.
+- **Riconoscimento intento**: `detectSimilarity()` / `looksLikeTitle()` in `ScopriApp.jsx`.
 - **Copertine**: sempre lato server da `cover.js` (cache Supabase → iTunes → MusicBrainz/CAA,
   matching Dice ≥ 0.85). `AlbumCover.jsx` fa il fetch dopo il mount, staggerato `index*350`.
 - **Meteo contestuale**: `weather.js` + geolocalizzazione opt-in (mai all'avvio).
@@ -130,16 +171,35 @@ Non cancellarli senza chiedere.
 - **Naming file**: `PascalCase.jsx` per isole React, `PascalCase.astro` per componenti/pagine Astro, `camelCase.js` per `lib/`/`data/`/`hooks/`.
 - **Isole vs lib**: `data/*.js` = solo dati/costanti, zero side-effect, zero fetch. `lib/*.js` = wrapper con side-effect (localStorage, Supabase, fetch). Le isole in `components/islands/` orchestrano UI + chiamano `lib/`.
 - **Funzioni Netlify**: CommonJS (`exports.handler = async (event) => {...}`), oggetto `CORS` con gli header ripetuto in ogni file (non condiviso), branch `OPTIONS` sempre per primo, `JSON.parse(event.body || "{}")` in try/catch, risposta sempre `{statusCode, headers, body: JSON.stringify(...)}`. **Codice duplicato tra funzioni apposta** (es. `normalize()`/Dice-similarity in sia `cover.js` sia `album-lookup.js`): Netlify tratta ogni file in `netlify/functions/` come una function a sé, un modulo condiviso richiederebbe una sottocartella `_`-prefixata (non ancora fatto).
-- **Card → dettaglio**: ogni card cover-forward (`MediaCard`, e i risultati di `SearchApp`)
-  apre l'overlay globale con `window.dispatchEvent(new CustomEvent("ft:open-album", { detail:{ album } }))`.
+- **Funzioni Vercel** (`api/*.js`): ESM (`export default async function handler(req, res)`),
+  stesso oggetto `CORS` ripetuto, stesso branch `OPTIONS` per primo, helper `json(res, ...)` e
+  `readBody(req)` locali a ogni file. **Ogni file è la copia gemella di quello omonimo in
+  `netlify/functions/`**: stessa logica riga per riga, cambia solo l'involucro. Toccarne una
+  e non l'altra è un bug — `npm run test:parity` lo intercetta.
+- **Card → dettaglio**: ogni card cover-forward (`MediaCard` in Home/Libreria,
+  `ScopriResultCard` nei risultati di `ScopriApp`) apre l'overlay globale con
+  `window.dispatchEvent(new CustomEvent("ft:open-album", { detail:{ album } }))`.
   L'accordion in-place delle card è stato rimosso. `.card-accordion` in `global.css` resta
   **solo** per il "Chiedi a FUORITRACCIA" dentro `AlbumInfoPanel`.
 - **Righe orizzontali**: `CardRow` + utility `.row-scroll` (flex + scroll-snap + scrollbar
-  nascosta). Restano orizzontali anche su desktop — è la cifra "scaffale". I chip (sottofiltri
-  IA, pill atmosfera) usano `ChipRow`/`Chip` in `SearchApp.jsx`, stesso pattern `.row-scroll` +
-  `.row-fade`. Chip selezionato = `bg-accent text-accent-ink` (mai il blu, non è in palette);
-  non selezionato = `bg-paper-sunk` + bordo 1px. Il gradiente di `.row-fade::after` è
-  `top:0 / bottom:0` — deve coprire esattamente l'altezza della riga, non di più.
+  nascosta) — solo in `HomeApp.jsx`. Restano orizzontali anche su desktop — è la cifra
+  "scaffale". I chip (sottofiltri IA, pill atmosfera) usano `ChipRow`/`Chip` in
+  `ScopriApp.jsx`, stesso pattern `.row-scroll` + `.row-fade`, ma in palette `scopri-*` (fondo
+  scuro). Chip selezionato = `bg-accent text-accent-ink` (mai il blu, non è in palette);
+  non selezionato = `bg-scopri-surface` + bordo 1px lì, `bg-paper-sunk` sulle superfici chiare.
+  Il gradiente di `.row-fade::after` è `top:0 / bottom:0` — deve coprire esattamente l'altezza
+  della riga, non di più.
+- **L'evento `/scopri`**: `BaseLayout` con `immersive` salta tutta la chrome (SideNav/Header/
+  BottomNav/Footer) e monta un `<main transition:name="scopri-stage">` con la sua coppia di
+  keyframes (`ft-scopri-rise`/`-fall`, in `global.css`) — non quelli generici di
+  `main-content` (`ft-slide-in`/`-out`). Un solo gesto fisico, sempre lo stesso, a
+  prescindere da dove porta l'altro lato della transizione: entra sempre da sotto, esce
+  sempre verso sotto. `AlbumDetailOverlay`/`AuthBridge` restano montati anche qui (sono fuori
+  dal ramo `immersive`). Uscita (X sempre visibile, swipe verso il basso solo dalla cima
+  dello scroll, Esc) → `window.location.href = "/"`, **mai** un reset di stato locale: `/` e
+  `/scopri` sono pagine diverse adesso. Il tema scuro (`scopri.*`, `body.ft-scopri-body`) e la
+  grana più marcata (`body.ft-scopri-body::before { opacity:.16 }`) sono **l'unica eccezione**
+  del sito al tema chiaro unico — dichiarata anche in `DESIGN_PRINCIPLES.md`.
 - **Campi di testo — 16px reali (anti-zoom iOS)**: Safari iOS zooma sui campi con font-size
   < 16px al focus. Regola base in `global.css` (`input/textarea/select { font-size:16px }`) +
   **niente utility `text-*` sub-16px sugli `<input>`** delle superfici ridisegnate (si tengono
@@ -147,12 +207,14 @@ Non cancellarli senza chiedere.
   `.ft-chip-input` / `.ft-chip-input-wrap`: 16px reali + `transform: scale(.8125)` + wrapper
   compensato. Mai `user-scalable=no` nel viewport. Focus dei campi: `rgba(36,28,21,.35)`, mai
   l'arancio (`.ft-searchfield` sposta il focus sul contenitore a pillola via `focus-within`).
-- **Ricerca — parametri e sorgente** (`SearchApp.jsx`): `?mood=<testo>` (generi, testo libero,
-  "Album simili"), `?r=<slug>` / `?r=monoliti`, `?atmo=<key>` (atmosfera → variante random da
-  `data/atmospheres.js`), `?source=favorites` (Gemini sceglie dai preferiti). Combinabili.
-  `runSearch({ source, atmoKey, filtersActive, avoid })` — `source:"favorites"` manda
-  `verifyAlbums:false` alla function `gemini` e fa enforcement client contro `getLibrary()`;
-  `filtersActive` = i toggle cumulativi (vedi sopra), `avoid` = titoli da non riproporre.
+- **Ricerca — parametri e sorgente** (`ScopriApp.jsx`, su `/scopri`): `?mood=<testo>` (generi,
+  testo libero, "Album simili"), `?r=<slug>` / `?r=monoliti`, `?atmo=<key>` (atmosfera →
+  variante random da `data/atmospheres.js`), `?source=favorites` (Gemini sceglie dai
+  preferiti). Combinabili. Chi linka una ricerca (Home, "Album simili", "Scegli per me" in
+  Libreria) punta sempre a `/scopri?...`, mai a `/?...`. `runSearch({ source, atmoKey,
+  filtersActive, avoid })` — `source:"favorites"` manda `verifyAlbums:false` alla function
+  `gemini` e fa enforcement client contro `getLibrary()`; `filtersActive` = i toggle
+  cumulativi (vedi sopra), `avoid` = titoli da non riproporre.
 - **Navigazione**: sorgente unica `src/data/nav.js` (`NAV_LINKS` + `isNavActive`), reso da
   `NavItems.astro`. Lo stato attivo si calcola lato server per pagina — quindi BottomNav e
   SideNav **non** usano `transition:persist` (altrimenti `aria-current` non si aggiorna).
@@ -164,7 +226,10 @@ Non cancellarli senza chiedere.
   + sweep `ft-shimmer`. **Il raggio va nel markup**, non nella classe: uno skeleton deve
   avere la forma dell'elemento che sostituisce (`rounded` per le cover, `rounded-pill`
   per le righe di testo). `--sk-delay` su un antenato sfasa lo shimmer. Mai spinner,
-  mai "Caricamento…" nudo.
+  mai "Caricamento…" nudo. **Eccezione dichiarata**: l'attesa risultati dentro l'evento
+  `/scopri` è `VinylLoader.jsx` (disco che ruota + puntina che scende/sale), non uno
+  skeleton — coerente col resto (risponde allo stato `loading`, non è motion a caso), ma
+  è l'unico punto del sito con un'attesa figurativa invece che una forma-fantasma.
 - **Transizioni di pagina**: `<main transition:name="main-content">` in `BaseLayout`,
   animazioni `ft-slide-in`/`ft-slide-out`. La **direzione** è calcolata dallo script
   inline prima dello swap (ordine di `NAV_LINKS`; pagina fuori nav = più a fondo;
@@ -172,6 +237,20 @@ Non cancellarli senza chiedere.
   `--ft-slide-in-x` / `--ft-slide-out-x`. I listener della shell sono registrati una
   volta sola per documento (`window.__ftShellInit`), perché il `<body>` viene rimpiazzato
   a ogni transizione.
+- **Popstate della stessa pagina — non farli arrivare al router.** Overlay dettaglio e
+  cronologia di ricerca di `ScopriApp` spingono voci di history con `pushState` che il
+  router di Astro non conosce; quando vengono poppate lui le tratta come navigazioni e
+  rifà fetch + swap del documento. Lo script di shell in `BaseLayout` intercetta i popstate
+  con lo stesso `pathname` della pagina renderizzata, li ferma con `stopImmediatePropagation()`
+  e li rilancia come **`ft:popstate`** (stato in `e.detail.state`) per le isole. Funziona solo
+  perché quello è uno script classico inline, eseguito durante il parsing, e quindi registrato
+  prima del module script differito di `<ViewTransitions />`: **non trasformarlo in
+  `type="module"` e non spostarlo**. Chi ascolta `popstate` in un'isola deve ascoltare anche
+  `ft:popstate`.
+- **Mai `event.preventDefault()` su `astro:before-preparation`.** Non vuol dire "salta la
+  transizione": il router reagisce con `location.href = to.href`, cioè un reload pieno del
+  browser (`astro/dist/transitions/router.js`). È stata la causa del bug "chiudere la card
+  album ricarica la pagina". Regressione coperta da `npm run test:overlay`.
 - **Icone**: `<svg>` di linea inline (`currentColor`, 24×24) per nav e controlli ridisegnati.
   Font Awesome resta caricato solo per i modali Collezione — non aggiungerne usi nuovi.
 - **Lingua**: tutto in italiano (copy UI e commenti nel codice).
@@ -227,6 +306,10 @@ strutturale.
 
 ## Variabili d'ambiente (`.env`, mai committato)
 
+Le stesse chiavi vanno impostate **su entrambe** le dashboard di deploy (Netlify → Site
+configuration → Environment variables, Vercel → Settings → Environment Variables): le due
+copie delle funzioni leggono gli stessi `process.env`.
+
 | Chiave | Serve a | Obbligatoria? |
 |---|---|---|
 | `GEMINI_API_KEY` | `gemini.js`, `album-lookup.js` | Sì, senza il sito non genera risultati |
@@ -238,8 +321,14 @@ strutturale.
 
 - `npm run dev` — solo Astro, **le funzioni Netlify NON rispondono** (404 su `/.netlify/functions/*`, il sito degrada bene: copertine restano placeholder, ricerche falliscono con l'errore gestito).
 - `netlify dev` (richiede `netlify-cli`, vedi config `netlify-dev` in `.claude/launch.json` come riferimento) — stack completo incluse le funzioni, usa `.env` in locale. Se un'istanza precedente è stata terminata in modo brusco può restare un processo `node` orfano sulla porta 8888: la nuova istanza parte comunque ma su una porta casuale. Se succede, individuare il processo (`netstat -ano` sulla 8888) e chiuderlo prima di riavviare.
-- `npm run build` — build statica in `dist/`.
-- Nessuna suite di test automatici nel repo: verifica manuale via browser.
+- `npm run build` — build statica in `dist/`. Stessa build su entrambe le piattaforme.
+- `npm run test:parity` — confronta le funzioni `netlify/functions/*` con le gemelle `api/*`:
+  invoca le due versioni in-process con la stessa richiesta e verifica che status, header e
+  corpo coincidano. Legge le chiavi da `.env`. `--offline` salta i casi che chiamano la rete;
+  un nome (`... discogs`) filtra per endpoint. **Da rilanciare ogni volta che si tocca una
+  function.** Attenzione: i casi live di `gemini` e `album-lookup` sono confrontati per
+  *forma* (chiavi e tipi), non alla lettera — il modello varia il testo anche a temperature 0.
+- Nessun'altra suite di test nel repo: il resto è verifica manuale via browser.
 - Migration Supabase: eseguire `supabase/migrations/000{1..4}_*.sql` **manualmente** nel SQL Editor, in ordine numerico. Nessun runner configurato.
 
 ## Regole permanenti — da rispettare sempre, anche senza che l'utente le ripeta
@@ -257,9 +346,17 @@ strutturale.
 Tutto il lavoro dal redesign in poi è stato scritto **senza controllo visivo** (build e
 risposte delle function verificate, resa e interazioni no). Serve `netlify dev`, su mobile
 **e** desktop:
-- Schermate: Home, Scopri, overlay dettaglio, Libreria (entrambi i tab), Profilo.
-- `SearchApp`: ricerca/history con `?r=`, `?mood=`, `?atmo=`, `?source=favorites`
+- Schermate: Home, Scopri (idle e attivo), overlay dettaglio, Libreria (entrambi i tab), Profilo.
+- **Nuovo, non ancora visto a schermo**: tutto l'evento immersivo `/scopri` — transizione
+  di apertura/chiusura (`ft-scopri-rise`/`-fall`, verso corretto da qualunque pagina, non
+  solo da Home), tema scuro/grana dedicati, `VinylLoader`, `ScopriResultCard` impilate,
+  X/swipe-down/Esc per chiudere, sottofiltri sticky in alto. Costruito e verificato solo
+  in build/JS-DOM (`npm run test:overlay`), non a occhio in un browser reale.
+- `ScopriApp`: ricerca/history con `?r=`, `?mood=`, `?atmo=`, `?source=favorites`
   (back/forward, reload), overlay che non fa ripartire la ricerca sotto.
+  *Fatto su desktop: la chiusura dell'overlay (click fuori) non ricarica più — vedi la
+  convenzione sui popstate della stessa pagina. Resta da provare: back/forward fra due
+  ricerche, che passava dallo stesso difetto, e tutto il resto su mobile.*
 - Sottofiltri toggle cumulativi + chip "+ altro" (incl. lo scale trick su mobile reale).
 - Skeleton (forma e shimmer) e transizioni slide (verso corretto in tutte le direzioni).
 - Zoom iOS sui campi: deve essere sparito ovunque.
@@ -301,7 +398,7 @@ risposte delle function verificate, resa e interazioni no). Serve `netlify dev`,
 - Risultati ripetitivi cliccando le stesse tile: per le **atmosfere** c'è il pool di 3-4
   varianti di prompt (`data/atmospheres.js`). Manca ancora: varianti per i **generi**, e una
   lista di esclusione degli album già mostrati nella sessione.
-- "Album simili" dall'overlay perde l'esclusione fine che aveva `findSimilar` in `SearchApp`
+- "Album simili" dall'overlay perde l'esclusione fine che aveva `findSimilar` in `ScopriApp`
   (ora è un `?mood=` generico) — accettabile, migliorabile.
 - Sottofiltri IA in modalità `?source=favorites`: nascosti (sostituiti dalle pill atmosfera)
   perché su un pool piccolo darebbero spesso zero risultati — migliorabile.

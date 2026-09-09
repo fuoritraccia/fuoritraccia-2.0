@@ -63,7 +63,7 @@ export default function LibraryApp() {
           Non sai cosa ascoltare? Fai scegliere un disco tra i tuoi salvati, per atmosfera.
         </p>
         <a
-          href="/?source=favorites"
+          href="/scopri?source=favorites"
           className="tap rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2.5 shrink-0 text-center"
         >
           Scegli per me
@@ -101,6 +101,7 @@ export default function LibraryApp() {
             subtitle={album.artist}
             coverIndex={i}
             onRemove={handleRemove}
+            removeLabel={`Togli ${album.title} dai preferiti`}
           />
         ))}
       </div>

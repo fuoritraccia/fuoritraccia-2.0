@@ -79,12 +79,16 @@ function normalizeCollectionItem(r) {
   const lbl = (bi.labels || [])[0] || {};
   const notes = Array.isArray(r.notes) ? r.notes : [];
   const noteVal = (id) => notes.find((n) => n.field_id === id)?.value || "";
+  // Discogs espone `genres` (macro: Rock, Jazz…) e `styles` (Post-Punk, Hard Bop…):
+  // teniamo il primo genere, e ripieghiamo sullo stile quando il genere manca.
+  const genre = (bi.genres || [])[0] || (bi.styles || [])[0] || "";
   return {
     discogs_release_id: bi.id || null,
     title: bi.title || "",
     artist: (bi.artists || []).map((a) => cleanName(a.name)).filter(Boolean).join(", "),
     year: bi.year || "",
     formatRaw: [fmt.name, ...(fmt.descriptions || []), fmt.text].filter(Boolean).join(" "),
+    genre,
     label: cleanName(lbl.name),
     catno: lbl.catno || "",
     country: "",
@@ -108,6 +112,7 @@ function normalizeRelease(rel, originalYear) {
     .join(", ");
 
   const lbl = (rel.labels || [])[0] || {};
+  const genre = (rel.genres || [])[0] || (rel.styles || [])[0] || "";
 
   return {
     id: rel.id,
@@ -119,6 +124,7 @@ function normalizeRelease(rel, originalYear) {
     label: cleanName(lbl.name),
     catno: lbl.catno || "",
     formatRaw: [fmt.name, ...descriptions, fmt.text].filter(Boolean).join(" "),
+    genre,
     editionDesc,
     cover: (rel.images || [])[0]?.uri || (rel.images || [])[0]?.resource_url || "",
     discogsUrl: `https://www.discogs.com/release/${rel.id}`,

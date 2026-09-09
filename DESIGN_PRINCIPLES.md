@@ -103,15 +103,39 @@ Assegnata per indice via `toneForIndex(i)`, mai a caso.
 ## La striscia "Sorprendimi"
 
 È **l'unico** punto dove sopravvive il linguaggio "a sorpresa": nastro diagonale
-(`bg-surprise-tape`), fascetta ruotata "a sorpresa", colore acceso. Vive in cima a
-`/scopri`. Non replicare quel trattamento altrove.
+(`bg-surprise-tape`), fascetta ruotata "a sorpresa", colore acceso. Vive nello stato
+idle di `/scopri`. Non replicare quel trattamento altrove — la **fascetta obi** dei
+risultati (banda orizzontale bassa sulla copertina, non un nastro diagonale) è un
+linguaggio diverso, vedi "L'evento /scopri" più giù.
+
+## L'evento /scopri
+
+**Unica eccezione** del sito al tema chiaro unico e a "niente texture di fondo pagina"
+qui sopra — dichiarata, non una deriva. `/scopri` è un evento a schermo intero (nessuna
+chrome di navigazione), non una pagina come le altre: una stanza di ascolto, fondo scuro
+e caldo (`scopri.bg` `#2A1B12`, superficie `scopri.surface` `#3B2A1B`, testo
+`scopri.ink`/`scopri.ink-muted`), stessa grana di `body::before` ma più presente
+(opacity `.16` invece di `.055`). `accent` e la fascetta obi (`paper` chiaro su testo
+`ink`) restano gli stessi del tema chiaro: qui cambia solo il fondo, non il vocabolario
+dei colori.
+
+Attesa risultati: `VinylLoader` (disco che ruota, puntina che scende/sale), non uno
+skeleton — unica attesa figurativa del sito, vedi CLAUDE.md. Risultati impilati
+verticalmente (`ScopriResultCard`), non in griglia. Transizione di apertura/chiusura:
+`main` dedicato (`transition:name="scopri-stage"`), keyframes propri
+(`ft-scopri-rise`/`-fall`) — una copertina che si sfila verticalmente dalla custodia,
+non la slide orizzontale generica delle altre pagine.
 
 ## Navigazione
 
-- **Mobile** (`< lg`): bottom nav fissa a 4 voci (Home, Scopri, Libreria, Profilo),
-  icone di linea `currentColor`, attivo = `accent-text`. Top bar minima solo con
-  logo + account. `env(safe-area-inset-bottom)` sempre.
-- **Desktop** (`>= lg`): sidebar 232px sticky, stesse 4 voci, account in fondo.
+- **Mobile** (`< lg`): bottom nav fissa a 3 voci (Home, Scopri, Libreria — non 4: il
+  Profilo si apre dall'avatar, non dalla nav), icone di linea `currentColor`, attivo =
+  `accent-text`. La voce "Scopri" è sollevata: un disco `accent` che sfonda il bordo
+  superiore della barra dentro un alone `paper-card` — non porta a una pagina di
+  contenuto, avvia l'evento. Top bar minima solo con logo + account.
+  `env(safe-area-inset-bottom)` sempre.
+- **Desktop** (`>= lg`): sidebar 232px sticky, stesse 3 voci (nessun disco in rilievo:
+  in una colonna verticale non significherebbe niente), account in fondo.
 - Sorgente unica: `src/data/nav.js` (`NAV_LINKS` + `isNavActive`), reso da
   `NavItems.astro`.
 

@@ -20,7 +20,7 @@ function platformsFor(album) {
  * Full-screen su mobile, pannello centrato su desktop.
  *
  * Apertura: pushState di una voce sentinella così il tasto indietro la chiude
- * senza toccare la cronologia di ricerca di SearchApp.
+ * senza toccare la cronologia di ricerca di ScopriApp (quando montato su /scopri).
  */
 export default function AlbumDetailOverlay() {
   const [album, setAlbum] = useState(null);
@@ -29,14 +29,15 @@ export default function AlbumDetailOverlay() {
   const albumRef = useRef(null);
 
   // Smonta l'overlay e ripulisce lo stato. `window.__ftAlbumOpen` resta true
-  // finché non arriviamo qui: così SearchApp (che ascolta lo stesso popstate)
-  // sa di dover ignorare il pop e NON rifà il rendering dei risultati.
+  // finché non arriviamo qui: così ScopriApp (che ascolta lo stesso popstate,
+  // quando montato su /scopri) sa di dover ignorare il pop e NON rifà il
+  // rendering dei risultati.
   function teardown() {
     pushedRef.current = false;
     albumRef.current = null;
     setAlbum(null);
     // Libera il flag solo dopo che tutti i listener di questo popstate hanno
-    // girato (l'ordine tra isole non è garantito): così SearchApp lo vede
+    // girato (l'ordine tra isole non è garantito): così ScopriApp lo vede
     // sempre ancora true e salta il re-render dei risultati.
     setTimeout(() => {
       window.__ftAlbumOpen = false;
@@ -88,11 +89,18 @@ export default function AlbumDetailOverlay() {
     }
     window.addEventListener("ft:open-album", onOpen);
     window.addEventListener("ft:close-album", onClose);
+    // `ft:popstate` = popstate della stessa pagina, rilanciato dallo script di
+    // shell in BaseLayout dopo averlo tolto di mano al router di Astro (che
+    // altrimenti rifarebbe fetch + swap del documento). È questo il canale su
+    // cui arriva la chiusura da tasto indietro; `popstate` resta agganciato per
+    // i casi in cui l'evento non passa dallo shim.
+    window.addEventListener("ft:popstate", onPop);
     window.addEventListener("popstate", onPop);
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("ft:open-album", onOpen);
       window.removeEventListener("ft:close-album", onClose);
+      window.removeEventListener("ft:popstate", onPop);
       window.removeEventListener("popstate", onPop);
       window.removeEventListener("keydown", onKey);
     };
@@ -189,7 +197,7 @@ export default function AlbumDetailOverlay() {
         <div className="px-5 sm:px-8 pb-10">
           <div className="flex flex-col sm:flex-row gap-5 sm:gap-7">
             <div className="w-full sm:w-56 shrink-0">
-              <AlbumCover artist={album.artist} title={album.title} index={0} />
+              <AlbumCover artist={album.artist} title={album.title} index={0} coverUrl={album.coverUrl || ""} />
             </div>
             <div className="min-w-0 flex-1">
               {meta && (
@@ -219,7 +227,7 @@ export default function AlbumDetailOverlay() {
                 <button
                   onClick={() => {
                     const q = `Album simili a "${album.title}" di ${album.artist}, stesso genere e atmosfera ma dischi diversi. Non riproporre "${album.title}".`;
-                    window.location.href = `/?mood=${encodeURIComponent(q)}`;
+                    window.location.href = `/scopri?mood=${encodeURIComponent(q)}`;
                   }}
                   className="tap rounded-pill px-5 py-2.5 text-sm font-semibold bg-paper-sunk text-ink transition hover:bg-paper-deep"
                 >

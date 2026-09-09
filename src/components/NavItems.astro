@@ -22,6 +22,53 @@ const isBottom = variant === "bottom";
 {
   NAV_LINKS.map((link) => {
     const active = isNavActive(link, path);
+    const raised = isBottom && link.raised;
+
+    // Voce sollevata: il disco è fuori dal flusso e ancorato sopra l'etichetta,
+    // mentre nel flusso resta un segnaposto 24×24 alto quanto un'icona normale.
+    // Così le tre etichette restano sulla stessa linea di base senza calcoli.
+    // L'alone `paper-card` è la barra che si gonfia attorno al disco: profondità
+    // dal contrasto di superficie, come ovunque nel sito — nessuna ombra.
+    if (raised) {
+      return (
+        <a
+          href={link.href}
+          aria-current={active ? "page" : undefined}
+          class="tap group relative flex-1 flex flex-col items-center gap-1 py-2 justify-center text-center text-ink-muted transition-colors duration-150"
+        >
+          <span aria-hidden="true" class="w-6 h-6" />
+          <span class="absolute left-1/2 -translate-x-1/2 bottom-[28px] rounded-full p-[5px] bg-paper-card">
+            <span
+              class:list={[
+                "flex items-center justify-center w-[52px] h-[52px] rounded-full text-accent-ink",
+                active ? "bg-accent-hover" : "bg-accent",
+              ]}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="w-7 h-7"
+                aria-hidden="true"
+                set:html={ICONS[link.icon]}
+              />
+            </span>
+          </span>
+          <span
+            class:list={[
+              "text-[10.5px] font-semibold tracking-[0.01em]",
+              active && "text-accent-text",
+            ]}
+          >
+            {link.label}
+          </span>
+        </a>
+      );
+    }
+
     return (
       <a
         href={link.href}

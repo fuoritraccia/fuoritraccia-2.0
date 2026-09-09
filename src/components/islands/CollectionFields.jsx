@@ -44,6 +44,10 @@ export default function CollectionFields({ f, set }) {
         </select>
       </div>
       <div>
+        <label className={lbl}>Genere</label>
+        <input className={field} value={f.genre} onChange={(e) => set("genre", e.target.value)} placeholder="Rock, Jazz, Funk / Soul…" />
+      </div>
+      <div>
         <label className={lbl}>Paese di stampa</label>
         <input className={field} value={f.country} onChange={(e) => set("country", e.target.value)} placeholder="Italy" />
       </div>

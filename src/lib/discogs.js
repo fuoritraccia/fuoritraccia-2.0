@@ -57,6 +57,7 @@ export function releaseToForm(r) {
     edition_year: r.editionYear ? String(r.editionYear) : "",
     edition_desc: r.editionDesc || "",
     format: normalizeFormat(r.formatRaw) || "",
+    genre: r.genre || "",
     label: r.label || "",
     catalog_number: r.catno || "",
     country: r.country || "",

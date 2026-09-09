@@ -36,6 +36,7 @@ export const DB_FIELDS = [
   { key: "edition_year", label: "Anno edizione posseduta", type: "year" },
   { key: "edition_desc", label: "Descrizione edizione", type: "text" },
   { key: "format", label: "Formato", type: "format" },
+  { key: "genre", label: "Genere", type: "text" },
   { key: "label", label: "Etichetta discografica", type: "text" },
   { key: "catalog_number", label: "Numero di catalogo", type: "text" },
   { key: "country", label: "Paese di stampa", type: "text" },
@@ -263,6 +264,7 @@ function discogsItemToRow(it) {
     original_year: coerceYear(it.year),
     edition_year: coerceYear(it.year),
     format: normalizeFormat(it.formatRaw),
+    genre: CLEAN(it.genre),
     label: CLEAN(it.label),
     catalog_number: CLEAN(it.catno),
     country: CLEAN(it.country),
@@ -276,8 +278,33 @@ function discogsItemToRow(it) {
 }
 
 /**
- * Importa/aggiorna la collezione da Discogs. Matcha per `discogs_release_id`:
- * gli item già presenti vengono saltati (le note personali non si toccano).
+ * Chiave di confronto artista+titolo: minuscolo, senza accenti, senza
+ * punteggiatura e senza le code tipo "(Remastered)" / "[Deluxe Edition]".
+ * Serve solo come rete di sicurezza contro i duplicati, non come identità.
+ */
+function matchKey(artist, title) {
+  const norm = (v) =>
+    String(v || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/\s*[([][^)\]]*[)\]]\s*/g, " ")
+      .replace(/[^a-z0-9]+/g, "")
+      .trim();
+  const a = norm(artist);
+  const t = norm(title);
+  return a && t ? `${a}|${t}` : "";
+}
+
+/**
+ * Importa/aggiorna la collezione da Discogs. Aggiunge solo i dischi nuovi;
+ * quelli già presenti vengono saltati e non vengono toccati (le note personali
+ * restano intatte). Doppio criterio per riconoscerli:
+ *  1. `discogs_release_id` — identità esatta della stampa posseduta;
+ *  2. artista+titolo normalizzati — rete per i soli dischi inseriti a mano o
+ *     da Excel, che un id Discogs non ce l'hanno. Non si applica alle righe
+ *     che l'id ce l'hanno: due stampe diverse dello stesso album sono due
+ *     dischi diversi in uno scaffale, e vanno importate entrambe.
  * @param {string} username
  * @param {{ onProgress?: (p:{page:number,pages:number,added:number,skipped:number,failed:number})=>void }} opts
  * @returns {Promise<{ added:number, skipped:number, failed:number }>}
@@ -287,14 +314,24 @@ export async function syncFromDiscogs(username, { onProgress } = {}) {
   const userId = currentUserId();
   if (!username) throw new Error("Nessun account Discogs collegato.");
 
-  // id release già in collezione
+  // cosa c'è già in collezione: id release + chiavi artista/titolo
   const { data: existing, error: exErr } = await client
     .from(TABLE)
-    .select("discogs_release_id")
-    .eq("user_id", userId)
-    .not("discogs_release_id", "is", null);
+    .select("discogs_release_id, artist, title")
+    .eq("user_id", userId);
   if (exErr) throw exErr;
-  const have = new Set((existing || []).map((r) => Number(r.discogs_release_id)));
+
+  const have = new Set(
+    (existing || [])
+      .map((r) => Number(r.discogs_release_id))
+      .filter((n) => Number.isFinite(n) && n > 0)
+  );
+  const haveKeys = new Set(
+    (existing || [])
+      .filter((r) => !r.discogs_release_id)
+      .map((r) => matchKey(r.artist, r.title))
+      .filter(Boolean)
+  );
 
   let page = 1;
   let pages = 1;
@@ -315,11 +352,14 @@ export async function syncFromDiscogs(username, { onProgress } = {}) {
     const toInsert = [];
     for (const it of data.items || []) {
       const id = Number(it.discogs_release_id);
-      if (!id || have.has(id)) {
+      const key = matchKey(it.artist, it.title);
+      const known = (id && have.has(id)) || (key && haveKeys.has(key));
+      if (known || (!id && !key)) {
         skipped++;
         continue;
       }
-      have.add(id);
+      if (id) have.add(id);
+      else if (key) haveKeys.add(key);
       toInsert.push({ ...discogsItemToRow(it), user_id: userId });
     }
     if (toInsert.length) {
@@ -347,6 +387,7 @@ export function emptyItem() {
     edition_year: "",
     edition_desc: "",
     format: "",
+    genre: "",
     label: "",
     catalog_number: "",
     country: "",
@@ -371,6 +412,7 @@ export function itemToForm(item) {
   return {
     ...base,
     ...item,
+    genre: s(item.genre),
     original_year: s(item.original_year),
     edition_year: s(item.edition_year),
     price_paid: s(item.price_paid),
@@ -393,6 +435,7 @@ export function toItemPayload(f) {
     edition_year: num(f.edition_year),
     edition_desc: str(f.edition_desc),
     format: f.format || null,
+    genre: str(f.genre),
     label: str(f.label),
     catalog_number: str(f.catalog_number),
     country: str(f.country),

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "astro",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/.netlify/functions/:fn", "destination": "/api/:fn" }
+  ],
+  "redirects": [
+    { "source": "/salvati", "destination": "/libreria", "statusCode": 301 },
+    { "source": "/libreria/preferiti", "destination": "/libreria", "statusCode": 301 },
+    { "source": "/collezione", "destination": "/libreria?tab=collezione", "statusCode": 301 },
+    { "source": "/impostazioni", "destination": "/profilo", "statusCode": 301 },
+    { "source": "/generi", "destination": "/scopri", "statusCode": 301 }
+  ]
+}

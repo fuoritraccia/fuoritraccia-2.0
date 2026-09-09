@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "test:parity": "node scripts/compare-functions.mjs",
+    "test:overlay": "node scripts/test-overlay-close.mjs"
   },
   "dependencies": {
     "@astrojs/react": "^3.6.0",

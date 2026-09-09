@@ -22,6 +22,11 @@
   --ft-blue-ink-muted: #c8bca6;
   /* --- senape (solo striscia Sorprendimi) --- */
   --ft-mustard: #d89a2b;
+  /* --- modalità immersiva /scopri: unica eccezione al tema chiaro --- */
+  --ft-scopri-bg: #2a1b12;
+  --ft-scopri-surface: #3b2a1b;
+  --ft-scopri-ink: #f2e4cd;
+  --ft-scopri-ink-muted: #c7a98a;
   /* --- filetti --- */
   --ft-rule-soft: rgba(36, 28, 21, 0.14);
   --ft-rule-on-blue: rgba(243, 232, 213, 0.24);
@@ -36,6 +41,8 @@
 
   /* altezza della bottom nav su mobile (barra + safe area) */
   --bottom-nav-h: calc(60px + env(safe-area-inset-bottom));
+  /* quanto il disco "Scopri" sporge sopra il bordo della barra */
+  --bottom-nav-raise: 30px;
 }
 
 html {
@@ -107,7 +114,8 @@ label.tap {
 }
 .app-main {
   min-width: 0;
-  padding-bottom: calc(var(--bottom-nav-h) + 16px);
+  /* + la sporgenza del disco, altrimenti l'ultimo elemento ci finisce sotto */
+  padding-bottom: calc(var(--bottom-nav-h) + var(--bottom-nav-raise) + 16px);
 }
 @media (min-width: 1024px) {
   .app-main {
@@ -254,6 +262,110 @@ label.tap {
     opacity: 0;
     transform: translate3d(var(--ft-slide-out-x, -18px), 0, 0);
   }
+}
+
+/* ------------------------------------------------------------------
+   EVENTO /SCOPRI — modalità immersiva a schermo intero. Unica eccezione al
+   tema chiaro e a "niente texture di fondo pagina" (DESIGN_PRINCIPLES.md):
+   qui la richiesta esplicita è una stanza di ascolto, non la carta della
+   vetrina. Attivata da BaseLayout via la prop `immersive` — mai altrove.
+   ------------------------------------------------------------------ */
+body.ft-scopri-body {
+  background-color: var(--ft-scopri-bg);
+  color: var(--ft-scopri-ink);
+}
+/* Stessa grana di `body::before`, riusata più calda e più presente: non è
+   decorazione nuova, è lo stesso "non-piatto" del fondo carta portato a un
+   registro più profondo. */
+body.ft-scopri-body::before {
+  opacity: 0.16;
+}
+.scopri-stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+/* Il focus da tastiera generico (`input:focus-visible` in fondo al file) è
+   inchiostro scuro su carta chiara: su questo fondo scuro sparirebbe. */
+.scopri-stage :focus-visible {
+  outline-color: rgba(242, 228, 205, 0.6);
+}
+/* barra superiore (chiudi + ricerca + sottofiltri): fissa, non scrolla via
+   coi risultati — stesso comportamento di oggi, nuova collocazione. */
+.scopri-stage-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding-top: env(safe-area-inset-top);
+  background: linear-gradient(
+    to bottom,
+    var(--ft-scopri-bg) 65%,
+    rgba(42, 27, 18, 0)
+  );
+}
+
+/* --- copertina che si sfila dalla custodia: apertura/chiusura di /scopri.
+   Un solo gesto fisico, sempre lo stesso — non una direzione relativa alla
+   gerarchia della nav (quella resta cosa di ft-slide-in/-out). "new" = lo
+   stage che arriva, sale da sotto a coprire tutto; "old" = lo stage che se ne
+   va, ridiscende. La pagina sotto/dietro non viene toccata: resta quello che
+   fa già oggi (ft-slide-out/-in), la scena qui è tutta dello stage. --- */
+@keyframes ft-scopri-rise {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes ft-scopri-fall {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+/* ------------------------------------------------------------------
+   VINILE — l'attesa dei risultati nella modalità immersiva (sostituisce lo
+   skeleton lì soltanto). Rotazione lenta e continua = "sto ascoltando/sto
+   cercando", non decorazione: risponde allo stato `loading`, non è motion
+   innescata a caso. La puntina scende quando la richiesta parte, risale
+   quando arrivano i risultati (transizione su una classe, non un keyframe).
+   ------------------------------------------------------------------ */
+@keyframes ft-vinyl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ft-vinyl-disc {
+  animation: ft-vinyl-spin 2.6s linear infinite;
+}
+.ft-vinyl-tonearm {
+  transform-origin: 86% 14%;
+  transform: rotate(-28deg);
+  transition: transform 0.5s var(--ease-fluid);
+}
+.ft-vinyl-tonearm.is-playing {
+  transform: rotate(0deg);
+}
+
+/* ------------------------------------------------------------------
+   FASCETTA OBI — banda sulla copertina dei risultati in modalità immersiva.
+   Linguaggio diverso dal nastro diagonale "a sorpresa" (quello resta solo
+   per la striscia Sorprendimi): qui è una banda orizzontale bassa, come le
+   fascette reali sulle edizioni giapponesi dei vinili.
+   ------------------------------------------------------------------ */
+.ft-obi {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14%;
+  background-color: var(--ft-paper);
+  color: var(--ft-ink);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.2), 0 -1px 0 rgba(0, 0, 0, 0.08);
 }
 
 /* ------------------------------------------------------------------
