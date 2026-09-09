@@ -2,20 +2,23 @@ import AlbumCover from "./AlbumCover";
 import { openAlbum } from "./MediaCard";
 
 /**
- * Card risultato della modalità immersiva di /scopri: impilate verticalmente,
- * copertina grande, fascetta obi protagonista — non la griglia/card compatta
- * della Home (`MediaCard`, invariata, resta lì). Tap → stesso overlay di
- * dettaglio di sempre (`ft:open-album`, via `openAlbum`).
+ * Card risultato dentro /scopri: copertina grande e tutte della stessa
+ * dimensione — la griglia le mette a tre in riga da `sm` in su, una sotto
+ * l'altra su mobile. Nessuna card "principale" più grossa delle altre: sono
+ * tre proposte pari.
  *
- * `top`: la prima card della terna — copertina ancora più grande, com'era
- * "la scelta principale" nella griglia di prima.
+ * Anno e genere sono una riga di dati catalogo sotto la copertina, in
+ * `font-mono` come ovunque nel sito, non una fascetta stampata sopra
+ * l'immagine: la copertina resta la copertina.
+ *
+ * Tap → stesso overlay di dettaglio di sempre (`ft:open-album`).
  */
-export default function ScopriResultCard({ album, index = 0, top = false }) {
-  const badge = [album.genre, album.year].filter(Boolean).join(" · ");
+export default function ScopriResultCard({ album, index = 0 }) {
+  const meta = [album.genre, album.year].filter(Boolean).join(" · ");
 
   return (
     <div
-      className="group relative cursor-pointer"
+      className="group cursor-pointer"
       role="button"
       tabIndex={0}
       onClick={() => openAlbum(album)}
@@ -26,29 +29,20 @@ export default function ScopriResultCard({ album, index = 0, top = false }) {
         }
       }}
     >
-      <div
-        className={`relative mx-auto rounded overflow-hidden transition group-hover:scale-[1.01] ${
-          top ? "max-w-md" : "max-w-xs"
-        }`}
-      >
+      <div className="card card-interactive overflow-hidden">
         <AlbumCover artist={album.artist} title={album.title} index={index} rounded={false} />
-
-        {badge && (
-          <div className="ft-obi px-4 py-2 flex items-center justify-center">
-            <span className="font-mono text-[11px] uppercase tracking-meta">{badge}</span>
-          </div>
-        )}
       </div>
 
-      <div className={`mt-4 text-center ${top ? "max-w-md" : "max-w-xs"} mx-auto`}>
-        <p className={`text-scopri-ink font-bold [text-wrap:balance] ${top ? "text-2xl" : "text-xl"}`}>
+      <div className="mt-3.5">
+        {meta && (
+          <p className="font-mono text-[11px] uppercase tracking-meta text-accent-text">{meta}</p>
+        )}
+        <p className="text-[19px] font-bold leading-tight text-ink mt-1 [text-wrap:balance]">
           {album.title}
         </p>
-        <p className="text-scopri-ink-muted text-[15px] mt-1">{album.artist}</p>
+        <p className="text-[14px] text-ink-secondary mt-0.5">{album.artist}</p>
         {album.description && (
-          <p className="text-scopri-ink-muted/90 text-[14px] leading-relaxed mt-2.5">
-            {album.description}
-          </p>
+          <p className="text-[14px] leading-relaxed text-ink-body mt-2">{album.description}</p>
         )}
       </div>
     </div>

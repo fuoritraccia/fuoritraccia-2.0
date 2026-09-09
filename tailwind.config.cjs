@@ -68,17 +68,6 @@ module.exports = {
           pine: "#2E4A46",
           plum: "#4A3E6B",
         },
-        // --- modalità immersiva di /scopri: unica eccezione al tema chiaro.
-        //     Stesso principio di profondità del resto del sito (contrasto fra
-        //     superfici, non ombre) ma su un fondo scuro e caldo — una stanza
-        //     di ascolto, non la carta della vetrina. `accent` e `paper` (per
-        //     la fascetta obi) restano gli stessi: qui cambia solo il fondo. ---
-        scopri: {
-          bg: "#2A1B12",      // fondo pagina della modalità immersiva
-          surface: "#3B2A1B", // superficie "sopra" — header sticky, card risultato
-          ink: "#F2E4CD",     // testo primario su questo fondo
-          "ink-muted": "#C7A98A",
-        },
         rule: {
           DEFAULT: "#241C15",
           soft: "rgba(36,28,21,.14)",

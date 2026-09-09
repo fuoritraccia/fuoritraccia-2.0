@@ -11,8 +11,8 @@ import { ATMOSPHERES, SURPRISE_PROMPT, getAtmosphere, pickAtmospherePrompt } fro
  * È qui che vive TUTTA la logica di ricerca — spostata da SearchApp.jsx
  * (rimosso), che stava su `/`, invariata riga per riga: riconoscimento
  * intento, chiamate a Gemini/Discogs, sottofiltri, dedup, history. Cambia
- * solo il layout: stato idle (ricerca + sorpresa + atmosfere) o attivo
- * (risultati impilati a schermo intero), invece della griglia della Home.
+ * solo il layout: stato idle (ricerca + atmosfere + sorpresa) o attivo
+ * (tre risultati pari, in riga da `sm` in su, uno sotto l'altro su mobile).
  *
  * Tre inneschi arrivano già con `?atmo=`/`?mood=`/`?r=`/`?source=` in URL
  * (tap su un'atmosfera/genere in Home, "I monoliti", la barra di ricerca di
@@ -204,7 +204,7 @@ function Chip({ selected, deselectable, disabled, onClick, children }) {
       className={`tap shrink-0 rounded-pill px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition disabled:opacity-50 ${
         selected
           ? "bg-accent text-accent-ink"
-          : "bg-scopri-surface text-scopri-ink border border-scopri-ink/15 hover:border-scopri-ink/30"
+          : "bg-paper-sunk text-ink border border-ink/10 hover:border-ink/25"
       }`}
     >
       {children}
@@ -741,6 +741,21 @@ export default function ScopriApp() {
     });
   }
 
+  // Tap su un'atmosfera dallo stato idle: stessa cosa che fa l'effetto di avvio
+  // quando l'URL arriva con `?atmo=`, ma senza navigare — siamo già qui.
+  // `runSearch` spinge comunque `?atmo=<key>` nella history, quindi reload e
+  // tasto indietro si comportano come se ci fossi arrivato da un link.
+  function pickAtmo(key) {
+    const a = getAtmosphere(key);
+    const variant = pickAtmospherePrompt(key);
+    runSearch(variant, {
+      label: a ? a.label : "",
+      intent: variant,
+      atmoKey: key,
+      source: "web",
+    });
+  }
+
   // In modalità "salvati": una pill atmosfera cambia il mood di base tra i preferiti.
   function pickAtmoInFavorites(key) {
     const a = getAtmosphere(key);
@@ -775,56 +790,115 @@ export default function ScopriApp() {
     window.location.href = "/";
   }
 
-  // --- Swipe verso il basso per chiudere, solo dalla cima dello scroll (come
-  // un modale mobile): un ascoltatore nativo, non la prop onTouchMove di React
-  // (che è passiva di default — preventDefault() lì non avrebbe effetto). ---
+  // --- Swipe verso il basso per chiudere ---------------------------------
+  // Il gesto NON deve mai rubare lo scroll dei risultati. Tre fasi distinte:
+  //
+  //   ARMA    A) il tocco parte nei primi GRAB_ZONE px dello stage (la fascia
+  //              della X e dell'header: è la "maniglia"), oppure
+  //           B) lo stage è già in cima (scrollTop <= 0).
+  //   IMPEGNA solo se il movimento è verticale verso il basso e supera la
+  //           soglia della via da cui è partito. Via B chiede molto di più:
+  //           un flick corto in cima resta scroll nativo e non fa nulla.
+  //   CONFERMA per distanza, oppure per velocità con distanza minore.
+  //
+  // `preventDefault()` viene chiamato SOLO dopo l'impegno: finché il gesto è
+  // ambiguo, lo scroll del browser lavora indisturbato. Prima invece si armava
+  // ovunque (`scrollTop` era sempre 0 perché lo stage non era un contenitore
+  // scrollabile) e bastava trascinare in giù per essere buttati fuori.
+  //
+  // Ascoltatori nativi, non le prop onTouch* di React: quelle sono passive di
+  // default e `preventDefault()` non avrebbe effetto.
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    const drag = { active: false, dragging: false, startX: 0, startY: 0 };
+
+    const GRAB_ZONE = 80; // fascia alta che si comporta da maniglia
+    const ENGAGE_GRAB = 14; // px per impegnarsi partendo dalla maniglia
+    const ENGAGE_TOP = 56; // px per impegnarsi partendo dal contenuto in cima
+    const CONFIRM_DIST = 130; // px: chiude comunque
+    const FLICK_SPEED = 0.55; // px/ms
+    const FLICK_DIST = 70; // px minimi perché un flick veloce valga
+    const DAMPING = 0.6; // il trascinamento "pesa"
+
+    const drag = {
+      active: false,
+      engaged: false,
+      fromGrab: false,
+      startX: 0,
+      startY: 0,
+      lastY: 0,
+      lastT: 0,
+      speed: 0,
+    };
+
+    function reset() {
+      drag.active = false;
+      drag.engaged = false;
+    }
+
+    function settle() {
+      el.style.transition = "transform .28s var(--ease-out)";
+      el.style.transform = "translate3d(0, 0, 0)";
+      setTimeout(() => {
+        el.style.transition = "";
+      }, 300);
+    }
 
     function onStart(e) {
-      if (e.touches.length !== 1 || el.scrollTop > 4) return;
+      if (e.touches.length !== 1) return reset();
       const t = e.touches[0];
+      const fromGrab = t.clientY - el.getBoundingClientRect().top <= GRAB_ZONE;
+      // Fuori dalla maniglia si arma solo se non c'è scroll da consumare.
+      if (!fromGrab && el.scrollTop > 0) return reset();
       drag.active = true;
-      drag.dragging = false;
+      drag.engaged = false;
+      drag.fromGrab = fromGrab;
       drag.startX = t.clientX;
       drag.startY = t.clientY;
+      drag.lastY = t.clientY;
+      drag.lastT = e.timeStamp;
+      drag.speed = 0;
     }
+
     function onMove(e) {
       if (!drag.active) return;
       const t = e.touches[0];
       const dx = t.clientX - drag.startX;
       const dy = t.clientY - drag.startY;
-      if (!drag.dragging) {
-        if (Math.abs(dy) < 10 && Math.abs(dx) < 10) return;
-        if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) {
-          drag.active = false;
-          return;
-        }
-        drag.dragging = true;
+
+      if (!drag.engaged) {
+        // Verticale verso il basso? Altrimenti è scroll o gesto orizzontale:
+        // molla la presa e non tornare più su questo tocco.
+        if (dy <= 0 || Math.abs(dx) > Math.abs(dy) * 1.4) return reset();
+        const need = drag.fromGrab ? ENGAGE_GRAB : ENGAGE_TOP;
+        if (dy < need) return; // ancora ambiguo: lo scroll nativo resta libero
+        // Se nel frattempo il contenuto si è mosso, non era un pull: era scroll.
+        if (!drag.fromGrab && el.scrollTop > 0) return reset();
+        drag.engaged = true;
       }
+
+      const dt = e.timeStamp - drag.lastT;
+      if (dt > 0) {
+        drag.speed = (t.clientY - drag.lastY) / dt;
+        drag.lastY = t.clientY;
+        drag.lastT = e.timeStamp;
+      }
+
       e.preventDefault();
-      el.style.transform = `translate3d(0, ${dy}px, 0)`;
+      el.style.transform = `translate3d(0, ${dy * DAMPING}px, 0)`;
     }
+
     function onEnd(e) {
-      if (!drag.dragging) {
-        drag.active = false;
-        return;
-      }
+      if (!drag.engaged) return reset();
       const t = e.changedTouches[0];
       const dy = t.clientY - drag.startY;
-      if (dy > 110) {
+      const flick = drag.speed >= FLICK_SPEED && dy >= FLICK_DIST;
+      reset();
+      if (dy >= CONFIRM_DIST || flick) {
         closeEvent();
         return;
       }
-      el.style.transition = "transform .25s var(--ease-out)";
-      el.style.transform = "translate3d(0, 0, 0)";
-      setTimeout(() => {
-        el.style.transition = "";
-      }, 260);
-      drag.active = false;
-      drag.dragging = false;
+      settle();
     }
 
     el.addEventListener("touchstart", onStart, { passive: true });
@@ -852,8 +926,8 @@ export default function ScopriApp() {
   // Barra di ricerca — condivisa da stato idle e attivo
   // ----------------------------------------------------------------
   const searchBar = (
-    <div className="flex items-center gap-2 rounded-pill bg-scopri-surface px-4 h-12 max-w-xl transition-shadow focus-within:shadow-[0_0_0_2px_rgba(242,228,205,0.25)]">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="w-[18px] h-[18px] text-scopri-ink-muted shrink-0" aria-hidden="true">
+    <div className="flex items-center gap-2 rounded-pill bg-paper-sunk px-4 h-12 max-w-xl transition-shadow focus-within:shadow-[0_0_0_2px_rgba(36,28,21,0.22)]">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="w-[18px] h-[18px] text-ink-muted shrink-0" aria-hidden="true">
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3.5-3.5" />
       </svg>
@@ -862,9 +936,9 @@ export default function ScopriApp() {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && submitFree()}
-        placeholder="Racconta un'atmosfera, un momento, un disco…"
+        placeholder="Qualcosa di specifico…"
         aria-label="Cerca musica"
-        className="ft-searchfield flex-1 min-w-0 bg-transparent border-0 outline-none text-scopri-ink placeholder:text-scopri-ink-muted"
+        className="ft-searchfield flex-1 min-w-0 bg-transparent border-0 outline-none text-ink placeholder:text-ink-muted"
       />
       {voiceSupported && (
         <button
@@ -872,7 +946,7 @@ export default function ScopriApp() {
           onClick={toggleVoice}
           aria-label={listening ? "Interrompi dettatura" : "Dettatura vocale"}
           className={`tap shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition ${
-            listening ? "bg-accent text-accent-ink motion-safe:animate-pulse" : "text-scopri-ink-muted hover:text-scopri-ink"
+            listening ? "bg-accent text-accent-ink motion-safe:animate-pulse" : "text-ink-secondary hover:text-ink"
           }`}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="w-[18px] h-[18px]" aria-hidden="true">
@@ -898,7 +972,7 @@ export default function ScopriApp() {
     <button
       onClick={closeEvent}
       aria-label="Chiudi, torna alla Home"
-      className="tap fixed z-20 top-[max(14px,env(safe-area-inset-top))] left-4 w-9 h-9 rounded-full bg-scopri-surface/90 backdrop-blur-sm text-scopri-ink-muted hover:text-scopri-ink flex items-center justify-center"
+      className="tap fixed z-20 top-[max(14px,env(safe-area-inset-top))] left-4 w-9 h-9 rounded-full bg-paper-card/90 backdrop-blur-sm text-ink-muted hover:text-ink flex items-center justify-center"
     >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="w-[18px] h-[18px]" aria-hidden="true">
         <path d="M6 6l12 12M18 6 6 18" />
@@ -919,11 +993,11 @@ export default function ScopriApp() {
               <div ref={scrollAnchorRef} className="scroll-mt-4" />
 
               {activeLabel && (
-                <h1 className="text-screen-title text-scopri-ink mt-5">{activeLabel}</h1>
+                <h1 className="text-screen-title text-ink mt-5">{activeLabel}</h1>
               )}
 
               {(hasResults || loading || error === "__no_favorites__") && lastSearchRef.current && (
-                <div className="mt-4 inline-flex rounded-pill bg-scopri-surface p-1" style={{ gap: 4 }}>
+                <div className="mt-4 inline-flex rounded-pill bg-paper-sunk p-1" style={{ gap: 4 }}>
                   {[
                     ["web", "Nuove scoperte"],
                     ["favorites", "Dai tuoi salvati"],
@@ -937,7 +1011,7 @@ export default function ScopriApp() {
                       className={`tap rounded-pill px-3.5 py-1.5 text-[13px] font-semibold transition disabled:opacity-50 ${
                         source === val
                           ? "bg-accent text-accent-ink"
-                          : "text-scopri-ink-muted hover:text-scopri-ink"
+                          : "text-ink-secondary hover:text-ink"
                       }`}
                     >
                       {txt}
@@ -998,9 +1072,9 @@ export default function ScopriApp() {
             </div>
 
             {error === "__no_favorites__" ? (
-              <div className="mt-8 rounded bg-scopri-surface p-6 max-w-prose">
-                <p className="text-row-title text-scopri-ink mb-2">Non hai ancora salvati</p>
-                <p className="text-sm text-scopri-ink-muted mb-4">
+              <div className="mt-8 rounded bg-paper-card p-6 max-w-prose">
+                <p className="text-row-title text-ink mb-2">Non hai ancora salvati</p>
+                <p className="text-sm text-ink-muted mb-4">
                   Salva qualche disco durante la scoperta e potrai ripescarlo per atmosfera.
                 </p>
                 <button
@@ -1011,9 +1085,9 @@ export default function ScopriApp() {
                 </button>
               </div>
             ) : error ? (
-              <div className="mt-8 rounded bg-scopri-surface p-6 max-w-prose">
-                <p className="text-row-title text-scopri-ink mb-2">Non ha funzionato</p>
-                <p className="text-sm text-scopri-ink-muted mb-4">{error}</p>
+              <div className="mt-8 rounded bg-paper-card p-6 max-w-prose">
+                <p className="text-row-title text-ink mb-2">Non ha funzionato</p>
+                <p className="text-sm text-ink-muted mb-4">{error}</p>
                 <button
                   onClick={retry}
                   className="tap rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2"
@@ -1026,26 +1100,55 @@ export default function ScopriApp() {
             {loading && <VinylLoader playing />}
 
             {!loading && hasResults && (
-              <div key={`res-${viewNonce}`} className="ft-rise mt-8 flex flex-col gap-14">
+              <div
+                key={`res-${viewNonce}`}
+                className="ft-rise mt-8 grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-6"
+              >
                 {results.map((album, i) => (
-                  <ScopriResultCard key={`${album.artist}-${album.title}`} album={album} index={i} top={i === 0} />
+                  <ScopriResultCard key={`${album.artist}-${album.title}`} album={album} index={i} />
                 ))}
               </div>
             )}
           </>
         ) : (
           <>
-            <h1 className="pl-11 text-screen-title sm:text-screen-title-lg text-scopri-ink">Scopri</h1>
-            <p className="pl-11 text-[15px] leading-relaxed text-scopri-ink-muted max-w-prose mt-1.5 mb-6">
-              Racconta un'atmosfera, un momento, un disco appena finito — ne escono tre album
-              interi, verificati uno per uno.
+            <h1 className="pl-11 text-screen-title sm:text-screen-title-lg text-ink">
+              Scegli la tua atmosfera
+            </h1>
+            <p className="pl-11 text-[15px] leading-relaxed text-ink-muted max-w-prose mt-1.5 mb-6">
+              Dimmi cosa cerchi o come ti senti, ti proporrò tre album.
             </p>
 
             {searchBar}
 
+            {/* Le atmosfere sono la via principale: vengono prima. `onSelect`
+                fa partire la ricerca qui dentro invece di navigare — siamo già
+                su /scopri, navigare farebbe cadere e risalire lo stage per una
+                ricerca in-place. L'href resta per tastiera e "apri in nuova
+                scheda", e runSearch aggiorna comunque l'URL a ?atmo=. */}
+            <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {ATMOSPHERES.map((a) => (
+                <GenreTile
+                  key={a.key}
+                  href={`/scopri?atmo=${a.key}`}
+                  onSelect={() => pickAtmo(a.key)}
+                  label={a.label}
+                  sublabel={a.gloss}
+                  bgClass={a.bgClass}
+                />
+              ))}
+            </div>
+
+            {/* La puntina chiude la schermata: è la via di fuga per chi non
+                vuole scegliere, non l'offerta principale. */}
             <a
               href={moodHref(SURPRISE_PROMPT)}
-              className="tap group relative block mt-8 overflow-hidden rounded bg-genre-brick text-accent-ink"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                runSearch(SURPRISE_PROMPT, { label: "", intent: SURPRISE_PROMPT });
+              }}
+              className="tap group relative block mt-10 overflow-hidden rounded bg-genre-brick text-accent-ink"
             >
               <span
                 aria-hidden="true"
@@ -1066,18 +1169,6 @@ export default function ScopriApp() {
                 </span>
               </span>
             </a>
-
-            <div className="mt-10 grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {ATMOSPHERES.map((a) => (
-                <GenreTile
-                  key={a.key}
-                  href={`/scopri?atmo=${a.key}`}
-                  label={a.label}
-                  sublabel={a.gloss}
-                  bgClass={a.bgClass}
-                />
-              ))}
-            </div>
           </>
         )}
       </div>

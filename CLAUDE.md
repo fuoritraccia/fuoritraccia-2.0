@@ -80,8 +80,8 @@ netlify.toml / vercel.json  config di deploy, una per piattaforma
 dettaglio globale: cover, salva, ascolta, pannello IA + chat).
 
 **Solo nell'evento `/scopri`:** `VinylLoader.jsx` (attesa risultati: disco che ruota, puntina
-che scende/sale — non uno skeleton), `ScopriResultCard.jsx` (risultato impilato, copertina
-grande, fascetta obi).
+che scende/sale — non uno skeleton), `ScopriResultCard.jsx` (risultato: copertina grande,
+poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimensione).
 
 ## Stato attuale
 
@@ -112,10 +112,11 @@ grande, fascetta obi).
   barra di ricerca, "Fidati della puntina", le 8 atmosfere in griglia. Stato **attivo**
   (arrivo con `?mood=`/`?atmo=`/`?r=`/`?source=` già in URL — tap su un'atmosfera/genere in
   Home, "I monoliti", la barra di Home — oppure dopo una ricerca fatta qui): sottofiltri
-  fissi in alto, `VinylLoader` durante l'attesa, `ScopriResultCard` impilate a schermo
-  intero con fascetta obi. Tema scuro e caldo dedicato (`body.ft-scopri-body`, token
-  `scopri.*`) — **unica eccezione** a tema chiaro e "niente texture di fondo pagina" di
-  `DESIGN_PRINCIPLES.md`, dichiarata lì.
+  fissi in alto, `VinylLoader` durante l'attesa, e i tre `ScopriResultCard` in griglia —
+  **tutti della stessa dimensione**, tre in riga da `sm` in su, uno sotto l'altro su mobile.
+  Nessuna card "principale" più grande: sono tre proposte pari. Il fondo è la stessa carta
+  del resto del sito: a distinguere l'evento sono lo schermo pieno senza chrome e la
+  transizione con cui ci si entra, non un tema diverso.
 - **Strumento atmosfere / sorgente dei risultati** (dentro `ScopriApp.jsx`): ogni ricerca ha
   una `source` — `web` (default: Gemini genera album nuovi, verifica Discogs) o `favorites`
   (Gemini sceglie **solo dai preferiti salvati**, `verifyAlbums:false`, enforcement client che
@@ -184,22 +185,37 @@ Non cancellarli senza chiedere.
 - **Righe orizzontali**: `CardRow` + utility `.row-scroll` (flex + scroll-snap + scrollbar
   nascosta) — solo in `HomeApp.jsx`. Restano orizzontali anche su desktop — è la cifra
   "scaffale". I chip (sottofiltri IA, pill atmosfera) usano `ChipRow`/`Chip` in
-  `ScopriApp.jsx`, stesso pattern `.row-scroll` + `.row-fade`, ma in palette `scopri-*` (fondo
-  scuro). Chip selezionato = `bg-accent text-accent-ink` (mai il blu, non è in palette);
-  non selezionato = `bg-scopri-surface` + bordo 1px lì, `bg-paper-sunk` sulle superfici chiare.
-  Il gradiente di `.row-fade::after` è `top:0 / bottom:0` — deve coprire esattamente l'altezza
-  della riga, non di più.
+  `ScopriApp.jsx`, stesso pattern `.row-scroll` + `.row-fade`. Chip selezionato =
+  `bg-accent text-accent-ink` (mai il blu, non è in palette); non selezionato =
+  `bg-paper-sunk` + bordo 1px. Il gradiente di `.row-fade::after` è `top:0 / bottom:0` —
+  deve coprire esattamente l'altezza della riga, non di più.
 - **L'evento `/scopri`**: `BaseLayout` con `immersive` salta tutta la chrome (SideNav/Header/
   BottomNav/Footer) e monta un `<main transition:name="scopri-stage">` con la sua coppia di
   keyframes (`ft-scopri-rise`/`-fall`, in `global.css`) — non quelli generici di
   `main-content` (`ft-slide-in`/`-out`). Un solo gesto fisico, sempre lo stesso, a
   prescindere da dove porta l'altro lato della transizione: entra sempre da sotto, esce
   sempre verso sotto. `AlbumDetailOverlay`/`AuthBridge` restano montati anche qui (sono fuori
-  dal ramo `immersive`). Uscita (X sempre visibile, swipe verso il basso solo dalla cima
-  dello scroll, Esc) → `window.location.href = "/"`, **mai** un reset di stato locale: `/` e
-  `/scopri` sono pagine diverse adesso. Il tema scuro (`scopri.*`, `body.ft-scopri-body`) e la
-  grana più marcata (`body.ft-scopri-body::before { opacity:.16 }`) sono **l'unica eccezione**
-  del sito al tema chiaro unico — dichiarata anche in `DESIGN_PRINCIPLES.md`.
+  dal ramo `immersive`). Uscita (X sempre visibile, swipe verso il basso, Esc) →
+  `window.location.href = "/"`, **mai** un reset di stato locale: `/` e `/scopri` sono pagine
+  diverse adesso.
+- **`.scopri-stage` vuole `height`, non `min-height`.** È la riga più fragile di tutto
+  l'evento: con `min-height` l'elemento cresce fino all'altezza del contenuto, quindi non
+  scrolla mai (scrolla il body) e da lì nascono DUE bug che sembrano scollegati — lo
+  swipe-to-close si arma ovunque perché `scrollTop` resta 0 per sempre, e la transizione
+  diventa `translateY(100%)` di ~1800px invece di uno schermo, che a occhio sembra uno
+  scroll qualunque. Coperto da `npm run test:swipe`.
+- **La pagina sotto durante l'apertura di `/scopri`**: deve restare **ferma** (è la
+  custodia), non scivolare di lato con lo slide generico. `transition:animate` è statico per
+  pagina e non sa dove stai andando, quindi lo script di shell in `BaseLayout` marca `<html>`
+  con `data-ft-transition="scopri-open"|"scopri-close"` prima dello swap, e due regole in
+  `global.css` (`ft-scopri-under-out`/`-in`) scavalcano quelle di Astro. Vincono perché Astro
+  genera le sue dentro `@layer astro` e queste sono senza layer — **non metterle in un
+  layer**. Il marcatore va tolto su `astro:page-load`, o la navigazione dopo eredita il
+  trattamento sbagliato.
+- **Tile che vivono già nella pagina di destinazione**: le atmosfere nello stato idle di
+  `/scopri` usano `onSelect` di `GenreTile` (chiama `runSearch` e annulla la navigazione)
+  invece di navigare. Navigare vorrebbe dire far cadere e risalire lo stage per una ricerca
+  che è in-place. L'`href` resta comunque, per tasto destro e crawler.
 - **Campi di testo — 16px reali (anti-zoom iOS)**: Safari iOS zooma sui campi con font-size
   < 16px al focus. Regola base in `global.css` (`input/textarea/select { font-size:16px }`) +
   **niente utility `text-*` sub-16px sugli `<input>`** delle superfici ridisegnate (si tengono
@@ -328,6 +344,11 @@ copie delle funzioni leggono gli stessi `process.env`.
   un nome (`... discogs`) filtra per endpoint. **Da rilanciare ogni volta che si tocca una
   function.** Attenzione: i casi live di `gemini` e `album-lookup` sono confrontati per
   *forma* (chiavi e tipi), non alla lettera — il modello varia il testo anche a temperature 0.
+- `npm run test:swipe` — il gesto di chiusura di `/scopri`. Estrae il corpo **reale**
+  dell'effetto da `ScopriApp.jsx` (soglie comprese) e gli spara sequenze di tocco: scroll nel
+  mezzo dei risultati, pull corto in cima, pull lungo, flick veloce, swipe orizzontale, due
+  dita. La verifica che conta: uno scroll normale non deve mai chiudere **né** chiamare
+  `preventDefault()`. Controlla anche che `.scopri-stage` non torni a `min-height`.
 - Nessun'altra suite di test nel repo: il resto è verifica manuale via browser.
 - Migration Supabase: eseguire `supabase/migrations/000{1..4}_*.sql` **manualmente** nel SQL Editor, in ordine numerico. Nessun runner configurato.
 
@@ -349,7 +370,7 @@ risposte delle function verificate, resa e interazioni no). Serve `netlify dev`,
 - Schermate: Home, Scopri (idle e attivo), overlay dettaglio, Libreria (entrambi i tab), Profilo.
 - **Nuovo, non ancora visto a schermo**: tutto l'evento immersivo `/scopri` — transizione
   di apertura/chiusura (`ft-scopri-rise`/`-fall`, verso corretto da qualunque pagina, non
-  solo da Home), tema scuro/grana dedicati, `VinylLoader`, `ScopriResultCard` impilate,
+  solo da Home), `VinylLoader` (il braccio che scende e deriva), i tre risultati in griglia,
   X/swipe-down/Esc per chiudere, sottofiltri sticky in alto. Costruito e verificato solo
   in build/JS-DOM (`npm run test:overlay`), non a occhio in un browser reale.
 - `ScopriApp`: ricerca/history con `?r=`, `?mood=`, `?atmo=`, `?source=favorites`

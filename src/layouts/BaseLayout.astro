@@ -14,10 +14,12 @@ interface Props {
   /**
    * Modalità "evento" a schermo intero (solo /scopri): nessuna chrome di
    * navigazione (SideNav/Header/BottomNav/Footer), il contenuto occupa tutto
-   * lo schermo su un fondo dedicato, e il `<main>` usa un nome di transizione
-   * e un'animazione proprie (vedi `stageTransition` più giù) invece di quelle
-   * generiche di `main-content`. AlbumDetailOverlay e AuthBridge restano
-   * montati sempre: l'apertura di una scheda album non cambia con la modalità.
+   * lo schermo, e il `<main>` usa un nome di transizione e un'animazione
+   * proprie (vedi `stageTransition` più giù) invece di quelle generiche di
+   * `main-content`. Il fondo resta la carta del resto del sito: a distinguere
+   * l'evento sono lo schermo pieno e il modo in cui ci si entra, non un tema
+   * diverso. AlbumDetailOverlay e AuthBridge restano montati sempre:
+   * l'apertura di una scheda album non cambia con la modalità.
    */
   immersive?: boolean;
 }
@@ -68,7 +70,7 @@ const stageTransition = { forwards: stageAnim, backwards: stageAnim };
   <link rel="apple-touch-icon" href="/apple-touch-icon-180.png" />
   <meta name="apple-mobile-web-app-title" content="FUORITRACCIA" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content={immersive ? "#2a1b12" : "#efe4cf"} />
+  <meta name="theme-color" content="#efe4cf" />
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -79,7 +81,7 @@ const stageTransition = { forwards: stageAnim, backwards: stageAnim };
 
   <ViewTransitions />
 </head>
-<body class:list={["overflow-x-hidden", immersive && "ft-scopri-body"]}>
+<body class="overflow-x-hidden">
   {immersive ? (
     <main class="scopri-stage" transition:name="scopri-stage" transition:animate={stageTransition}>
       <slot />
@@ -180,12 +182,31 @@ const stageTransition = { forwards: stageAnim, backwards: stageAnim };
             else forward = b < 0;
           }
           ftSetSlide(forward);
+
+          // Apertura/chiusura dell'evento /scopri: marca <html> così le regole
+          // in global.css possono far restare FERMA la pagina sotto (la
+          // custodia) invece di farla scivolare di lato con lo slide generico.
+          // Vale entrando/uscendo da /scopri da QUALUNQUE pagina, non solo dalla
+          // Home: è lo stesso bersaglio, deve avere sempre lo stesso gesto.
+          var toScopri = event.to && event.to.pathname === "/scopri";
+          var fromScopri = event.from && event.from.pathname === "/scopri";
+          var root = document.documentElement;
+          if (toScopri && !fromScopri) root.setAttribute("data-ft-transition", "scopri-open");
+          else if (fromScopri && !toScopri) root.setAttribute("data-ft-transition", "scopri-close");
+          else root.removeAttribute("data-ft-transition");
         } catch (e) {}
       });
 
       // Chiudi l'overlay dettaglio a ogni cambio pagina
       document.addEventListener("astro:before-swap", function () {
         window.dispatchEvent(new CustomEvent("ft:close-album"));
+      });
+
+      // Il marcatore dell'evento /scopri vale per una transizione sola: se
+      // restasse attaccato, la navigazione dopo erediterebbe il trattamento
+      // "custodia" al posto del suo slide.
+      document.addEventListener("astro:page-load", function () {
+        document.documentElement.removeAttribute("data-ft-transition");
       });
     }
   </script>
