@@ -29,6 +29,45 @@ export function subscribeAuth(listener) {
   return () => listeners.delete(listener);
 }
 
+// --- Registro diagnostico (temporaneo) ---------------------------------
+// Serve a chiudere con un fatto il problema "ogni tanto risulto sloggato
+// senza aver fatto niente": annota ogni cambio di stato della sessione, con
+// l'origin (Netlify e Vercel sono due domini, e la sessione vive nel
+// localStorage di UNO solo) e la scadenza del token. Si rilegge dalla
+// console con `__ftAuthLog()`. Da togliere quando il punto è risolto.
+
+const LOG_KEY = "fuoritraccia_auth_log";
+const LOG_MAX = 30;
+
+function logAuth(event, session) {
+  try {
+    const raw = sessionStorage.getItem(LOG_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    list.push({
+      t: new Date().toISOString(),
+      event,
+      session: Boolean(session),
+      expires: session?.expires_at
+        ? new Date(session.expires_at * 1000).toISOString()
+        : null,
+      origin: window.location.origin,
+    });
+    sessionStorage.setItem(LOG_KEY, JSON.stringify(list.slice(-LOG_MAX)));
+  } catch {
+    /* storage bloccato: il registro è un di più, non un requisito */
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.__ftAuthLog = () => {
+    try {
+      return JSON.parse(sessionStorage.getItem(LOG_KEY) || "[]");
+    } catch {
+      return [];
+    }
+  };
+}
+
 let initialized = false;
 function init() {
   if (initialized || typeof window === "undefined") return;
@@ -40,6 +79,7 @@ function init() {
   }
 
   supabase.auth.getSession().then(({ data }) => {
+    logAuth("getSession", data.session);
     setState({
       session: data.session,
       user: data.session?.user ?? null,
@@ -47,7 +87,8 @@ function init() {
     });
   });
 
-  supabase.auth.onAuthStateChange((_event, session) => {
+  supabase.auth.onAuthStateChange((event, session) => {
+    logAuth(event, session);
     setState({
       session,
       user: session?.user ?? null,
@@ -103,18 +144,32 @@ export function consumePendingAction() {
 }
 
 /**
- * Esegue `run` se l'utente è già loggato (o se Supabase non è configurato:
- * nessuna barriera). Altrimenti memorizza l'intento e chiede il login
- * emettendo l'evento `ft:auth-required`, che AuthBridge intercetta per
- * aprire il modale.
+ * Esegue `run` SOLO se l'utente è loggato. Altrimenti memorizza l'intento e
+ * chiede il login emettendo l'evento `ft:auth-required`, che AuthBridge
+ * intercetta per aprire il modale.
+ *
+ * Nessuna scorciatoia anonima: prima, con Supabase non configurato, `run`
+ * partiva lo stesso e il salvataggio finiva in localStorage. Adesso i
+ * preferiti stanno sull'account e basta, quindi senza account non si salva —
+ * chi chiama deve mostrare il pulsante disabilitato quando `canSave()` è
+ * false, invece di aprire un modale di login che non porta da nessuna parte.
  *
  * @param {{ type: string, payload?: any, run?: () => void }} action
+ * @returns {boolean} true se `run` è stato eseguito
  */
 export function requireAuth({ type, payload, run }) {
-  if (!isSupabaseConfigured || state.user) {
+  if (!isSupabaseConfigured) return false;
+  if (state.loading) return false; // sessione ancora in recupero: non decidere adesso
+  if (state.user) {
     run?.();
-    return;
+    return true;
   }
   setPendingAction({ type, payload });
   window.dispatchEvent(new CustomEvent("ft:auth-required"));
+  return false;
+}
+
+/** true se su questa installazione il salvataggio è possibile del tutto. */
+export function canSave() {
+  return isSupabaseConfigured;
 }

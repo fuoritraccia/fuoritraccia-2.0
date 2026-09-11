@@ -3,7 +3,8 @@ import VinylLoader from "./VinylLoader";
 import ScopriResultCard from "./ScopriResultCard";
 import GenreTile from "./GenreTile";
 import { pickMonoliti } from "../../data/genres";
-import { getLibrary } from "../../lib/library";
+import { listFavorites } from "../../lib/library";
+import { getAuthState } from "../../lib/auth";
 import { ATMOSPHERES, SURPRISE_PROMPT, getAtmosphere, pickAtmospherePrompt } from "../../data/atmospheres";
 
 /**
@@ -374,14 +375,16 @@ export default function ScopriApp() {
 
     let library = null;
     if (fromFavorites) {
-      library = getLibrary();
+      // I preferiti stanno sull'account: da sloggati non c'è nessun pool da
+      // cui pescare, e lo diciamo invece di mostrare "non hai ancora salvati".
+      library = await listFavorites();
       if (library.length === 0) {
         if (intent != null) baseIntentRef.current = intent;
         setResults(null);
         setSubfilters([]);
         setActiveLabel(label || "");
         setLoading(false);
-        setError("__no_favorites__");
+        setError(getAuthState().user ? "__no_favorites__" : "__login_required__");
         return;
       }
     }
@@ -996,7 +999,11 @@ export default function ScopriApp() {
                 <h1 className="text-screen-title text-ink mt-5">{activeLabel}</h1>
               )}
 
-              {(hasResults || loading || error === "__no_favorites__") && lastSearchRef.current && (
+              {(hasResults ||
+                loading ||
+                error === "__no_favorites__" ||
+                error === "__login_required__") &&
+                lastSearchRef.current && (
                 <div className="mt-4 inline-flex rounded-pill bg-paper-sunk p-1" style={{ gap: 4 }}>
                   {[
                     ["web", "Nuove scoperte"],
@@ -1071,7 +1078,30 @@ export default function ScopriApp() {
               )}
             </div>
 
-            {error === "__no_favorites__" ? (
+            {error === "__login_required__" ? (
+              <div className="mt-8 rounded bg-paper-card p-6 max-w-prose">
+                <p className="text-row-title text-ink mb-2">I preferiti sono nell'account</p>
+                <p className="text-sm text-ink-muted mb-4">
+                  Accedi per far scegliere un disco tra quelli che hai salvato.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() =>
+                      window.dispatchEvent(new CustomEvent("ft:auth-required"))
+                    }
+                    className="tap rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2"
+                  >
+                    Accedi
+                  </button>
+                  <button
+                    onClick={() => switchSource("web")}
+                    className="tap rounded-pill bg-paper-sunk text-ink text-[13px] font-semibold px-4 py-2"
+                  >
+                    Nuove scoperte
+                  </button>
+                </div>
+              </div>
+            ) : error === "__no_favorites__" ? (
               <div className="mt-8 rounded bg-paper-card p-6 max-w-prose">
                 <p className="text-row-title text-ink mb-2">Non hai ancora salvati</p>
                 <p className="text-sm text-ink-muted mb-4">

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { saveAlbum, removeAlbum, isSaved } from "../../lib/library";
-import { requireAuth } from "../../lib/auth";
+import { addFavorite, removeFavorite, isSavedIn } from "../../lib/library";
+import { requireAuth, canSave } from "../../lib/auth";
+import { useAuth } from "../../hooks/useAuth";
+import { useFavorites } from "../../hooks/useFavorites";
 import AlbumCover from "./AlbumCover";
 import AlbumInfoPanel from "./AlbumInfoPanel";
 
@@ -24,9 +26,17 @@ function platformsFor(album) {
  */
 export default function AlbumDetailOverlay() {
   const [album, setAlbum] = useState(null);
-  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const pushedRef = useRef(false);
   const albumRef = useRef(null);
+
+  // "Salvato?" non è più uno stato locale: è una lettura dello store dei
+  // preferiti, che è agganciato all'auth. Così al logout il cuore si svuota
+  // insieme alla Libreria, senza doverlo sincronizzare a mano.
+  const { user, loading: authLoading } = useAuth();
+  const { items: favorites } = useFavorites();
+  const saved = album ? isSavedIn(favorites, album.artist, album.title) : false;
 
   // Smonta l'overlay e ripulisce lo stato. `window.__ftAlbumOpen` resta true
   // finché non arriviamo qui: così ScopriApp (che ascolta lo stesso popstate,
@@ -49,7 +59,7 @@ export default function AlbumDetailOverlay() {
     albumRef.current = next;
     window.__ftAlbumOpen = true;
     setAlbum(next);
-    setSaved(isSaved(next.artist, next.title));
+    setSaveError("");
     try {
       window.history.pushState({ ftOverlay: true }, "");
       pushedRef.current = true;
@@ -107,24 +117,13 @@ export default function AlbumDetailOverlay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Blocco dello scroll di fondo + sync stato "salvato" da altrove
+  // Blocco dello scroll di fondo
   useEffect(() => {
     if (!album) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    function onFav(e) {
-      const d = e.detail || {};
-      if (
-        d.artist?.toLowerCase() === album.artist?.toLowerCase() &&
-        d.title?.toLowerCase() === album.title?.toLowerCase()
-      ) {
-        setSaved(Boolean(d.saved));
-      }
-    }
-    window.addEventListener("ft:favorite-changed", onFav);
     return () => {
       document.body.style.overflow = prev;
-      window.removeEventListener("ft:favorite-changed", onFav);
     };
   }, [album]);
 
@@ -133,37 +132,56 @@ export default function AlbumDetailOverlay() {
   const meta = [album.genre, album.year].filter(Boolean).join(" · ");
   const platforms = platformsFor(album);
 
+  function payloadOf(a) {
+    return {
+      artist: a.artist,
+      title: a.title,
+      genre: a.genre || "",
+      year: a.year || "",
+      description: a.description || "",
+      coverUrl: a.coverUrl || "",
+    };
+  }
+
+  async function write(fn) {
+    setBusy(true);
+    setSaveError("");
+    try {
+      await fn();
+    } catch (err) {
+      setSaveError(err?.message || "Non è riuscito. Riprova.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Senza login non si salva più niente: `requireAuth` apre il modale e
+  // ricorda l'intento, che AuthBridge riesegue al ritorno dall'OAuth.
   function toggleSave() {
+    if (busy || !album) return;
     if (saved) {
-      removeAlbum(album.artist, album.title);
-      setSaved(false);
-      window.dispatchEvent(
-        new CustomEvent("ft:favorite-changed", {
-          detail: { artist: album.artist, title: album.title, saved: false },
-        })
-      );
+      write(() => removeFavorite(album.artist, album.title));
       return;
     }
     requireAuth({
       type: "save-favorite",
-      payload: {
-        artist: album.artist,
-        title: album.title,
-        genre: album.genre || "",
-        year: album.year || "",
-        description: album.description || "",
-      },
-      run: () => {
-        saveAlbum(album);
-        setSaved(true);
-        window.dispatchEvent(
-          new CustomEvent("ft:favorite-changed", {
-            detail: { artist: album.artist, title: album.title, saved: true },
-          })
-        );
-      },
+      payload: payloadOf(album),
+      run: () => write(() => addFavorite(album)),
     });
   }
+
+  const saveDisabled = busy || !canSave() || authLoading;
+  const saveLabel = busy
+    ? saved
+      ? "Tolgo…"
+      : "Salvo…"
+    : !canSave()
+    ? "Salvataggio non disponibile"
+    : !user
+    ? "Accedi per salvare"
+    : saved
+    ? "Salvato nei preferiti"
+    : "Salva nei preferiti";
 
   return (
     <div className="fixed inset-0 z-[60] flex sm:items-center sm:justify-center">
@@ -216,13 +234,17 @@ export default function AlbumDetailOverlay() {
               <div className="flex flex-wrap items-center gap-2.5 mt-5">
                 <button
                   onClick={toggleSave}
+                  disabled={saveDisabled}
+                  aria-busy={busy}
                   className={`tap rounded-pill px-5 py-2.5 text-sm font-semibold transition ${
-                    saved
+                    saveDisabled
+                      ? "bg-paper-sunk text-ink-muted cursor-not-allowed"
+                      : saved
                       ? "bg-paper-sunk text-ink hover:bg-paper-deep"
                       : "bg-accent text-accent-ink hover:bg-accent-hover"
                   }`}
                 >
-                  {saved ? "Salvato nei preferiti" : "Salva nei preferiti"}
+                  {saveLabel}
                 </button>
                 <button
                   onClick={() => {
@@ -234,6 +256,10 @@ export default function AlbumDetailOverlay() {
                   Album simili
                 </button>
               </div>
+
+              {saveError && (
+                <p className="text-[13px] text-accent-text mt-2.5">{saveError}</p>
+              )}
             </div>
           </div>
 

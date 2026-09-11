@@ -1,69 +1,247 @@
-const STORAGE_KEY = "fuoritraccia_library";
+import { supabase, isSupabaseConfigured } from "./supabase";
+import { getAuthState, subscribeAuth } from "./auth";
+
+/**
+ * Preferiti — legati all'ACCOUNT, non al browser.
+ *
+ * Prima questo modulo scriveva in localStorage: i salvati erano per-dispositivo,
+ * non seguivano l'account e restavano a schermo anche dopo il logout. Ora la
+ * sorgente unica è la tabella Supabase `favorites` (migration 0006). Senza
+ * login non si salva: non esiste più un percorso di riserva locale.
+ *
+ * Stesso schema di `auth.js`: stato a livello di MODULO + subscribe, così
+ * tutte le isole leggono la stessa lista e si aggiornano insieme. Lo store è
+ * agganciato a `subscribeAuth`: quando l'utente esce, `items` si svuota e
+ * ogni superficie che lo osserva si ripulisce da sola.
+ */
+
+export const TABLE = "favorites";
+
+// Chiave del vecchio salvataggio locale anonimo. Non la leggiamo e non la
+// scriviamo più: la rimuoviamo una volta sola, per non lasciare in giro dati
+// che l'interfaccia non mostra e che l'utente non può più gestire.
+const LEGACY_KEY = "fuoritraccia_library";
+
 export const LIBRARY_UNLOCK_THRESHOLD = 50;
 
 function slugify(text) {
-  return text
+  return String(text || "")
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
 }
 
+/** Identità di un album, lato client e lato DB (colonna `album_key`). */
 export function albumId(artist, title) {
   return `${slugify(artist)}--${slugify(title)}`;
 }
 
-export function getLibrary() {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed.albums) ? parsed.albums : [];
-  } catch {
-    return [];
-  }
+/** Riga del DB → forma "album" che card e overlay già si aspettano. */
+function rowToAlbum(row) {
+  return {
+    id: row.album_key,
+    rowId: row.id,
+    artist: row.artist,
+    title: row.title,
+    genre: row.genre || "",
+    year: row.year || "",
+    description: row.description || "",
+    coverUrl: row.cover_url || "",
+    savedAt: row.saved_at,
+  };
 }
 
-function persist(albums) {
-  window.localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify({ version: 1, albums })
+// --- Store condiviso ---------------------------------------------------
+
+let state = { items: [], loading: false, loaded: false, error: "" };
+const listeners = new Set();
+
+function setState(patch) {
+  state = { ...state, ...patch };
+  listeners.forEach((l) => l());
+}
+
+export function getFavoritesState() {
+  return state;
+}
+
+export function subscribeFavorites(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function emitChange(artist, title, saved) {
+  window.dispatchEvent(
+    new CustomEvent("ft:favorite-changed", { detail: { artist, title, saved } })
   );
 }
 
-export function isSaved(artist, title) {
-  const id = albumId(artist, title);
-  return getLibrary().some((a) => a.id === id);
+// --- Caricamento -------------------------------------------------------
+
+let currentUserId = null;
+let loadToken = 0;
+
+/**
+ * Ricarica la lista per l'utente corrente. Senza utente svuota SUBITO, in
+ * modo sincrono: è questo che fa sparire i preferiti dall'interfaccia
+ * nell'istante del logout, senza aspettare nessuna risposta di rete.
+ */
+async function reload() {
+  const token = ++loadToken;
+
+  if (!isSupabaseConfigured || !currentUserId) {
+    setState({ items: [], loading: false, loaded: true, error: "" });
+    return;
+  }
+
+  setState({ loading: true, error: "" });
+  try {
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select("*")
+      .order("saved_at", { ascending: false });
+    if (token !== loadToken) return; // superata da un caricamento più recente
+    if (error) throw error;
+    setState({
+      items: (data || []).map(rowToAlbum),
+      loading: false,
+      loaded: true,
+      error: "",
+    });
+  } catch (err) {
+    if (token !== loadToken) return;
+    setState({
+      items: [],
+      loading: false,
+      loaded: true,
+      error: err?.message || "Impossibile caricare i preferiti.",
+    });
+  }
 }
 
-export function saveAlbum(album) {
+let initialized = false;
+function init() {
+  if (initialized || typeof window === "undefined") return;
+  initialized = true;
+
+  try {
+    window.localStorage.removeItem(LEGACY_KEY);
+  } catch {
+    /* storage bloccato: pazienza */
+  }
+
+  currentUserId = getAuthState().user?.id ?? null;
+  if (currentUserId) reload();
+
+  subscribeAuth(() => {
+    const uid = getAuthState().user?.id ?? null;
+    if (uid === currentUserId) return; // stesso utente: niente da rifare
+    currentUserId = uid;
+    reload();
+  });
+}
+init();
+
+// --- Lettura -----------------------------------------------------------
+
+/** true se quell'album è tra i preferiti di `items` (lista dello store). */
+export function isSavedIn(items, artist, title) {
+  const id = albumId(artist, title);
+  return (items || []).some((a) => a.id === id);
+}
+
+/**
+ * Lista dei preferiti, caricandola se non è ancora arrivata. Usata da chi ha
+ * bisogno del dato una volta sola in un flusso async (ScopriApp), non dalle
+ * superfici che si limitano a osservare lo store.
+ */
+export async function listFavorites() {
+  if (!isSupabaseConfigured || !getAuthState().user) return [];
+  if (!state.loaded || state.error) await reload();
+  return state.items;
+}
+
+// --- Scrittura ---------------------------------------------------------
+
+function requireUser() {
+  if (!isSupabaseConfigured) {
+    throw new Error("Il salvataggio non è disponibile su questa installazione.");
+  }
+  const user = getAuthState().user;
+  if (!user) throw new Error("Devi accedere per salvare un album.");
+  return user;
+}
+
+/**
+ * Aggiunge un album ai preferiti dell'utente loggato.
+ * `ignoreDuplicates` rende l'insert un ON CONFLICT DO NOTHING: salvare due
+ * volte lo stesso disco non è un errore, e non serve il privilegio di update.
+ */
+export async function addFavorite(album) {
+  const user = requireUser();
   const id = albumId(album.artist, album.title);
-  const current = getLibrary();
-  if (current.some((a) => a.id === id)) return current;
-  const next = [
-    ...current,
-    {
-      id,
-      artist: album.artist,
-      title: album.title,
-      genre: album.genre || "",
-      year: album.year || "",
-      description: album.description || "",
-      savedAt: new Date().toISOString(),
-    },
-  ];
-  persist(next);
-  return next;
+
+  const { data, error } = await supabase
+    .from(TABLE)
+    .upsert(
+      {
+        user_id: user.id,
+        album_key: id,
+        artist: album.artist,
+        title: album.title,
+        genre: album.genre || null,
+        year: album.year ? String(album.year) : null,
+        description: album.description || null,
+        cover_url: album.coverUrl || null,
+      },
+      { onConflict: "user_id,album_key", ignoreDuplicates: true }
+    )
+    .select()
+    .maybeSingle();
+
+  if (error) throw error;
+
+  // data è null quando la riga c'era già: teniamo comunque lo store allineato.
+  const saved = data
+    ? rowToAlbum(data)
+    : {
+        id,
+        rowId: null,
+        artist: album.artist,
+        title: album.title,
+        genre: album.genre || "",
+        year: album.year ? String(album.year) : "",
+        description: album.description || "",
+        coverUrl: album.coverUrl || "",
+        savedAt: new Date().toISOString(),
+      };
+
+  if (!state.items.some((a) => a.id === id)) {
+    setState({ items: [saved, ...state.items] });
+  }
+  emitChange(album.artist, album.title, true);
+  return saved;
 }
 
-export function removeAlbum(artist, title) {
+/** Toglie un album dai preferiti dell'utente loggato. */
+export async function removeFavorite(artist, title) {
+  const user = requireUser();
   const id = albumId(artist, title);
-  const next = getLibrary().filter((a) => a.id !== id);
-  persist(next);
-  return next;
+
+  const { error } = await supabase
+    .from(TABLE)
+    .delete()
+    .eq("user_id", user.id)
+    .eq("album_key", id);
+  if (error) throw error;
+
+  setState({ items: state.items.filter((a) => a.id !== id) });
+  emitChange(artist, title, false);
 }
+
+// --- Utility pure ------------------------------------------------------
 
 export function libraryStats(albums) {
   const total = albums.length;

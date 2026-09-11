@@ -172,6 +172,17 @@ const CASES = [
     envOff: ["SUPABASE_SERVICE_ROLE_KEY"],
     req: { method: "GET", query: { artist: "Qwertyuiop Zxcvbnm", title: "Asdfghjkl Poiuytrewq" } },
   },
+  {
+    fn: "cover",
+    name: "GET live: senza LASTFM_API_KEY la fonte si spegne, le altre no",
+    // Non c'e' un caso live "che trova solo Last.fm": MusicBrainz risponde 503
+    // a caso e ritenta, quindi lo stesso album puo' uscire da fonti diverse
+    // nelle due invocazioni e il confronto diventerebbe ballerino. Qui si
+    // verifica il ramo deterministico: chiave assente -> fonte muta, e le due
+    // copie devono comportarsi identicamente.
+    envOff: ["SUPABASE_SERVICE_ROLE_KEY", "LASTFM_API_KEY"],
+    req: { method: "GET", query: { artist: "Qwertyuiop Zxcvbnm", title: "Asdfghjkl Poiuytrewq" } },
+  },
 
   // --- weather ---------------------------------------------------------
   { fn: "weather", name: "OPTIONS (preflight CORS)", offline: true, req: { method: "OPTIONS" } },

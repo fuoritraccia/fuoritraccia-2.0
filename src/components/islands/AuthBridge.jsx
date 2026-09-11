@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../hooks/useAuth";
 import { consumePendingAction } from "../../lib/auth";
-import { saveAlbum } from "../../lib/library";
+import { addFavorite } from "../../lib/library";
 import AuthModal from "./AuthModal";
 
 /**
@@ -41,13 +41,14 @@ export default function AuthBridge() {
     }
 
     if (pending.type === "save-favorite" && pending.payload) {
-      saveAlbum(pending.payload);
-      window.dispatchEvent(
-        new CustomEvent("ft:favorite-changed", {
-          detail: { artist: pending.payload.artist, title: pending.payload.title, saved: true },
-        })
-      );
-      showToast(`"${pending.payload.title}" aggiunto ai preferiti`);
+      // La scrittura ora è di rete (tabella `favorites`): il toast arriva a
+      // cose fatte, e se fallisce lo diciamo invece di far finta di sì.
+      // `ft:favorite-changed` lo emette addFavorite.
+      addFavorite(pending.payload)
+        .then(() => showToast(`"${pending.payload.title}" aggiunto ai preferiti`))
+        .catch((err) =>
+          showToast(err?.message || "Non sono riuscito a salvare l'album.")
+        );
     }
     lastUserId.current = user.id;
   }, [user]);

@@ -14,14 +14,27 @@ Sito di scoperta musicale: l'utente scrive una richiesta libera o sceglie una di
 
 - **Astro 4** (SSG, `astro build` → `dist/`) + **React 18** per le parti interattive, montate come isole (`client:load` / `client:idle`) dentro pagine `.astro`.
 - **Tailwind 3** (`@astrojs/tailwind`, `applyBaseStyles:false` — il reset/base arriva dalla direttiva `@tailwind base` dentro `src/styles/global.css`, non dall'integrazione).
-- **Funzioni serverless** — backend leggero: proxy verso Gemini/Discogs/iTunes/MusicBrainz/Open-Meteo, tengono le chiavi fuori dal client. Esistono **in due copie gemelle**, una per piattaforma (vedi "Doppio deploy" qui sotto): `netlify/functions/*.js` (CommonJS, `exports.handler`) e `api/*.js` (ESM, `export default handler(req, res)`).
-- **Supabase**: opzionale per login (Google OAuth) e Collezione; **il sito funziona identico senza** se `PUBLIC_SUPABASE_URL`/`PUBLIC_SUPABASE_ANON_KEY` non sono impostate (vedi `src/lib/supabase.js`, flag `isSupabaseConfigured`).
-- **Hosting**: Netlify (`netlify.toml`) **e** Vercel (`vercel.json`) in parallelo, stessa repo e stesso sito statico. Redirect delle rotte storiche duplicati anche loro: `public/_redirects` (formato solo-Netlify, su Vercel è un file statico inerte) e il blocco `redirects` di `vercel.json`.
+- **Funzioni serverless** — backend leggero: proxy verso Gemini/Discogs/iTunes/MusicBrainz/Open-Meteo, tengono le chiavi fuori dal client. Esistono **in due copie gemelle** (vedi "Deploy — Vercel" qui sotto): `api/*.js` (ESM, `export default handler(req, res)`) — **è questa che gira in produzione** — e `netlify/functions/*.js` (CommonJS, `exports.handler`), rimasta in stand-by dopo la dismissione di Netlify.
+- **Supabase**: login (Google OAuth), Collezione **e Preferiti**. Senza `PUBLIC_SUPABASE_URL`/`PUBLIC_SUPABASE_ANON_KEY` il sito si sfoglia tutto (Home, Scopri, ricerche, overlay) ma **non si salva niente**: niente login, niente Preferiti, niente Collezione (vedi `src/lib/supabase.js`, flag `isSupabaseConfigured`). Non è più "identico senza": prima i Preferiti cadevano su localStorage, adesso quel percorso non esiste più.
+- **Hosting**: **Vercel** (`vercel.json`), unica piattaforma che serve il sito — produzione su `fuoritracciastudio.vercel.app`. Netlify non ospita più niente: è rimasto solo come redirect verso quel dominio. Restano in repo `netlify.toml` e `netlify/functions/` (vedi sotto).
 
-### Doppio deploy — Netlify e Vercel
+### Deploy — Vercel (e l'eredità Netlify)
 
-Il sito è servito da entrambe le piattaforme, dallo stesso codice. **Solo le funzioni
-serverless sono duplicate**, perché le due firme sono incompatibili:
+**Il sito gira su Vercel e basta**, su `fuoritracciastudio.vercel.app`. Netlify è stato
+dismesso: quel che resta lì è un redirect verso il dominio Vercel, nessuna build e nessuna
+function in esecuzione.
+
+In repo però sopravvivono **due copie di ogni funzione serverless**, perché le due firme sono
+incompatibili. Solo `api/*.js` è vivo; `netlify/functions/*.js` non serve più traffico. È
+codice in stand-by, non morto: tenerlo allineato costa poco (`npm run test:parity`) ed è la
+via di uscita se un giorno si torna indietro o si affianca un'altra piattaforma. **Se si
+decide di eliminarlo, vanno via insieme `netlify.toml`, `public/_redirects`, lo script
+`test:parity` e `api/README.md`** — è una decisione aperta in Roadmap, non farla di
+iniziativa.
+
+Attenzione a una trappola: la copia Netlify è quella che si legge più volentieri perché è
+CommonJS e si carica in un test con un `require`. **La verità di produzione è `api/*.js`.**
+Un difetto corretto solo nella copia Netlify non arriva agli utenti.
 
 | | Netlify | Vercel |
 |---|---|---|
@@ -32,14 +45,18 @@ serverless sono duplicate**, perché le due firme sono incompatibili:
 | risposta | `return { statusCode, headers, body }` | `res.setHeader(...)` + `res.status().send()` |
 
 Le due copie **non sono condivise**: `netlify/functions/*.js` è CommonJS dentro un package
-`"type": "module"` (funziona solo perché lo bundla esbuild di Netlify), quindi un file ESM
-in `api/` non può importarlo. **Se tocchi la logica di una funzione, replicala nell'altra
-copia** e verifica con `npm run test:parity`. Dettagli in `api/README.md`.
+`"type": "module"`, quindi un file ESM in `api/` non può importarlo. **Se tocchi la logica di
+una funzione, replicala nell'altra copia** e verifica con `npm run test:parity`. Dettagli in
+`api/README.md`.
 
-Il **client non cambia**: continua a chiamare `/.netlify/functions/<nome>` ovunque. Su Vercel
-il rewrite `/.netlify/functions/:fn` → `/api/:fn` in `vercel.json` porta la richiesta sulla
-funzione giusta — nessun rilevamento di piattaforma nel bundle. Le variabili d'ambiente vanno
-impostate **su entrambe** le dashboard.
+Il **client chiama ancora `/.netlify/functions/<nome>`** ovunque, e non è un residuo da
+correggere: è solo un nome di percorso. Il rewrite `/.netlify/functions/:fn` → `/api/:fn` in
+`vercel.json` lo gira sulla funzione giusta. Cambiarlo vorrebbe dire toccare ogni isola per
+zero guadagno, quindi si lascia. Le variabili d'ambiente si impostano **su Vercel** (Settings
+→ Environment Variables): è l'unica dashboard che conta.
+
+`public/_redirects` (rotte storiche in formato Netlify) è ormai **un file statico inerte**:
+quei redirect li fa il blocco `redirects` di `vercel.json`, che è la copia che conta.
 
 **Come comunicano i tre livelli:**
 1. Un'isola React fa `fetch("/.netlify/functions/<nome>", {...})` (path relativo, mai chiamate dirette a servizi esterni dal browser). Su Vercel il rewrite lo gira su `/api/<nome>`: il codice client è identico sulle due piattaforme.
@@ -61,18 +78,21 @@ src/
                          AlbumDetailOverlay + AuthBridge globali in entrambi i casi.
   pages/*.astro          routing basato su file: index (=Home, HomeApp), scopri (=evento
                          immersivo, ScopriApp — qui vive tutta la ricerca), libreria,
-                         profilo, statiche. Vecchie rotte → redirect in public/_redirects
+                         profilo, statiche. Vecchie rotte → redirect nel blocco
+                         `redirects` di vercel.json
   data/*.js              dati statici puri: atmospheres, genres, featured pool, nav
   lib/*.js               wrapper con side-effect (Supabase, localStorage, fetch).
                          `coverCache.js` = cache client delle copertine, viva per
                          tutta la navigazione (vedi Convenzioni)
   hooks/useAuth.js        hook condiviso sullo stato auth
+  hooks/useFavorites.js   hook condiviso sui preferiti dell'account (tabella `favorites`)
   styles/global.css       token CSS, .card / .row-scroll / .app-shell / overlay, reduced-motion
-netlify/functions/*.js   backend, formato Netlify: gemini, cover, album-lookup, weather, discogs
-api/*.js                 le stesse cinque funzioni, formato Vercel (+ api/README.md)
+api/*.js                 backend VIVO (Vercel): gemini, cover, album-lookup, weather, discogs
+netlify/functions/*.js   le stesse cinque in formato Netlify — in stand-by, non servono traffico
+api/README.md            dettagli sulle due copie
 scripts/compare-functions.mjs  test di parità fra le due copie (`npm run test:parity`)
 supabase/migrations/*.sql  DDL — da eseguire manualmente nel SQL Editor Supabase, non c'è un runner
-netlify.toml / vercel.json  config di deploy, una per piattaforma
+vercel.json              config di deploy in uso · netlify.toml  eredità, Netlify ora solo redirect
 ```
 
 **Componenti card riusati ovunque:** `AlbumCover.jsx` (fetch copertina lato server, staggerato),
@@ -133,11 +153,14 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
   come gli altri. Nessun reset: per ripartire pulito si torna in `/scopri`. Cambiare `source`
   azzera i vincoli (concetto solo-web).
 - **Libreria** (`libreria.astro` → `LibraryTabs.jsx`): due tab, `?tab=preferiti|collezione`.
-  **Dati separati**: Preferiti = `LibraryApp.jsx` (localStorage), Collezione =
-  `CollectionApp.jsx` (Supabase). Le card aprono l'overlay di dettaglio. "Scegli per me"
+  **Dati separati, due tabelle Supabase**: Preferiti = `LibraryApp.jsx` (tabella
+  `favorites`), Collezione = `CollectionApp.jsx` (`collection_items`). Non vanno mischiate:
+  i Preferiti sono album da ricordare, la Collezione dischi fisici posseduti (formato,
+  condizione, prezzo, stampa Discogs). Le card aprono l'overlay di dettaglio. "Scegli per me"
   (Preferiti) è un link a `/scopri?source=favorites` — **nessuna soglia minima di salvati**.
   In cima alla tab Preferiti c'è `LibrarySearchAdd.jsx`: ricerca album (Discogs `master-search`)
-  e "Aggiungi" diretto (`requireAuth` + `saveAlbum`), senza passare da `/scopri`.
+  e "Aggiungi" diretto (`requireAuth` + `addFavorite`), senza passare da `/scopri`.
+  **Da sloggati la tab non mostra card**: invito ad accedere, mai contenuti residui.
 - **Profilo** (`profilo.astro` → `ProfilePanel.jsx`): blocco account (login/logout Google)
   + `SettingsPanel.jsx` (lingua, connessione Discogs `#discogs`, placeholder streaming).
 - **Overlay dettaglio album** (`AlbumDetailOverlay.jsx`, montato in BaseLayout): qualsiasi
@@ -147,17 +170,26 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
 
 ### Invariato dal redesign
 - **Riconoscimento intento**: `detectSimilarity()` / `looksLikeTitle()` in `ScopriApp.jsx`.
-- **Copertine**: sempre lato server da `cover.js` (cache Supabase → iTunes → MusicBrainz/CAA,
-  matching Dice ≥ 0.85). `AlbumCover.jsx` fa il fetch dopo il mount, staggerato `index*350`.
+- **Copertine**: sempre lato server da `cover.js`. Cache Supabase, poi **iTunes, MusicBrainz/CAA
+  e Last.fm chiamate in parallelo**; matching Dice ≥ 0.85 per tutte e tre. La priorità è **per
+  fonte, non per chi risponde prima**: iTunes → Cover Art Archive → Last.fm (iTunes ha le
+  immagini più pulite e di risoluzione più costante; Last.fm serve a coprire i buchi). Il caso
+  peggiore passa dalla somma delle tre attese al massimo fra le tre. `AlbumCover.jsx` fa il
+  fetch dopo il mount, staggerato `index*350`.
 - **Meteo contestuale**: `weather.js` + geolocalizzazione opt-in (mai all'avvio).
 - **Collezione**: CRUD Supabase (`collection_items`), ricerca Discogs (`CollectionAddFlow`),
   import Excel/CSV (`CollectionImport`, `xlsx`, batch 500), sync Discogs (`CollectionSync`).
   I 5 modali Collezione non sono ancora ridisegnati in alta fedeltà (usano lo shim di
   leggibilità in `global.css`).
 - **Auth**: Google OAuth. `requireAuth({type,payload,run})` → `AuthBridge.jsx` riesegue dopo
-  login. Gestisce solo `type:"save-favorite"`.
-- Cache copertine Supabase (`cover_cache`, migration `0004`): da verificare
-  `SUPABASE_SERVICE_ROLE_KEY` su Netlify.
+  login. Gestisce solo `type:"save-favorite"`. **Non esegue mai `run` senza utente**: non
+  c'è più il ramo che, con Supabase non configurato, lasciava passare il salvataggio in
+  anonimo. Chi chiama deve disabilitare il pulsante quando `canSave()` è false.
+- Cache copertine Supabase (`cover_cache`, migration `0004`): funzionante e verificata contro
+  il database reale. **Il campo `cache` nella risposta di `cover` dice che fine ha fatto**:
+  `hit` | `miss` | `off` (manca `SUPABASE_SERVICE_ROLE_KEY` o il modulo) | `errore-lettura` |
+  `errore-scrittura`. Si legge dal pannello Rete del browser, senza accedere a nessuna
+  dashboard.
 
 ### Codice morto (non importato — verificato con grep)
 - `src/components/islands/MoodMarquee.jsx`
@@ -174,6 +206,16 @@ Non cancellarli senza chiedere.
 - **Naming file**: `PascalCase.jsx` per isole React, `PascalCase.astro` per componenti/pagine Astro, `camelCase.js` per `lib/`/`data/`/`hooks/`.
 - **Isole vs lib**: `data/*.js` = solo dati/costanti, zero side-effect, zero fetch. `lib/*.js` = wrapper con side-effect (localStorage, Supabase, fetch). Le isole in `components/islands/` orchestrano UI + chiamano `lib/`.
 - **Funzioni Netlify**: CommonJS (`exports.handler = async (event) => {...}`), oggetto `CORS` con gli header ripetuto in ogni file (non condiviso), branch `OPTIONS` sempre per primo, `JSON.parse(event.body || "{}")` in try/catch, risposta sempre `{statusCode, headers, body: JSON.stringify(...)}`. **Codice duplicato tra funzioni apposta** (es. `normalize()`/Dice-similarity in sia `cover.js` sia `album-lookup.js`): Netlify tratta ogni file in `netlify/functions/` come una function a sé, un modulo condiviso richiederebbe una sottocartella `_`-prefixata (non ancora fatto).
+- **Dipendenze npm nelle funzioni Vercel: import STATICO.** `@vercel/nft` traccia le
+  dipendenze al build guardando gli import; un `await import("...")` dentro una funzione può
+  sfuggirgli e il modulo non finisce nel bundle. Su `api/cover.js` questo spegneva la cache
+  copertine in silenzio. Nelle funzioni Netlify il `require` in cima va bene (lo bundla
+  esbuild), in quelle Vercel serve l'`import` in testa al file.
+- **Errori Supabase: `error` va guardato.** supabase-js **non lancia** sugli errori PostgREST,
+  li restituisce in `{ data, error }`. Un try/catch attorno a una query intercetta solo i
+  guasti di rete: se non si ispeziona `error`, un permesso negato o uno schema mancante
+  passano invisibili. È stato il difetto che ha tenuto in piedi per settimane il falso
+  problema "la cache copertine non scrive".
 - **Funzioni Vercel** (`api/*.js`): ESM (`export default async function handler(req, res)`),
   stesso oggetto `CORS` ripetuto, stesso branch `OPTIONS` per primo, helper `json(res, ...)` e
   `readBody(req)` locali a ogni file. **Ogni file è la copia gemella di quello omonimo in
@@ -184,6 +226,14 @@ Non cancellarli senza chiedere.
   `window.dispatchEvent(new CustomEvent("ft:open-album", { detail:{ album } }))`.
   L'accordion in-place delle card è stato rimosso. `.card-accordion` in `global.css` resta
   **solo** per il "Chiedi a FUORITRACCIA" dentro `AlbumInfoPanel`.
+- **Preferiti = account, mai il browser.** Sorgente unica `src/lib/library.js`: store a
+  livello di modulo (stesso schema di `auth.js`) sopra la tabella `favorites`, letto dalle
+  isole con `useFavorites()`. Lo store è agganciato a `subscribeAuth`: al logout `items` si
+  svuota **in modo sincrono**, e ogni superficie che lo osserva (Libreria, Home, overlay) si
+  ripulisce da sola — non serve ascoltare il logout nei componenti. Niente localStorage:
+  la vecchia chiave `fuoritraccia_library` viene rimossa una volta all'avvio e mai più
+  scritta. Chi salva passa da `requireAuth` e gestisce l'errore: la scrittura è di rete,
+  può fallire, e il pulsante non deve mentire.
 - **Righe orizzontali**: `CardRow` + utility `.row-scroll` (flex + scroll-snap + scrollbar
   nascosta) — solo in `HomeApp.jsx`. Restano orizzontali anche su desktop — è la cifra
   "scaffale". I chip (sottofiltri IA, pill atmosfera) usano `ChipRow`/`Chip` in
@@ -249,7 +299,8 @@ Non cancellarli senza chiedere.
   preferiti). Combinabili. Chi linka una ricerca (Home, "Album simili", "Scegli per me" in
   Libreria) punta sempre a `/scopri?...`, mai a `/?...`. `runSearch({ source, atmoKey,
   filtersActive, avoid })` — `source:"favorites"` manda `verifyAlbums:false` alla function
-  `gemini` e fa enforcement client contro `getLibrary()`; `filtersActive` = i toggle
+  `gemini` e fa enforcement client contro `listFavorites()` (da sloggati non c'è pool:
+  errore `__login_required__`); `filtersActive` = i toggle
   cumulativi (vedi sopra), `avoid` = titoli da non riproporre.
 - **Navigazione**: sorgente unica `src/data/nav.js` (`NAV_LINKS` + `isNavActive`), reso da
   `NavItems.astro`. Lo stato attivo si calcola lato server per pagina — quindi BottomNav e
@@ -342,21 +393,22 @@ strutturale.
 
 ## Variabili d'ambiente (`.env`, mai committato)
 
-Le stesse chiavi vanno impostate **su entrambe** le dashboard di deploy (Netlify → Site
-configuration → Environment variables, Vercel → Settings → Environment Variables): le due
-copie delle funzioni leggono gli stessi `process.env`.
+Le chiavi vanno impostate **su Vercel** (Settings → Environment Variables): è l'unica
+piattaforma che esegue le funzioni. Su Netlify non serve più niente — lì è rimasto solo un
+redirect verso `fuoritracciastudio.vercel.app`.
 
 | Chiave | Serve a | Obbligatoria? |
 |---|---|---|
 | `GEMINI_API_KEY` | `gemini.js`, `album-lookup.js` | Sì, senza il sito non genera risultati |
 | `DISCOGS_TOKEN` | verifica album, ricerca Collezione | Sì per verifica/collezione, degrada senza |
-| `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY` | login, Collezione (il tab Preferiti è localStorage) | No — assenti = niente login, sito identico |
-| `SUPABASE_SERVICE_ROLE_KEY` | scrittura cache copertine (`cover_cache`) | No — assente = copertine funzionano ma non si cachano. **Da verificare se impostata su Netlify** (vedi Roadmap) |
+| `LASTFM_API_KEY` | terza fonte copertine in `cover.js` (`album.getinfo`) | No — assente = la fonte tace, iTunes e Cover Art Archive restano |
+| `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY` | login, Preferiti (`favorites`), Collezione | No per sfogliare il sito, **sì per salvare**: assenti = niente login e niente salvataggi |
+| `SUPABASE_SERVICE_ROLE_KEY` | scrittura cache copertine (`cover_cache`) | No — assente = copertine funzionano ma non si cachano. **Da verificare su Vercel**: se la risposta di `cover` dice `cache:"off"`, è questa che manca |
 
 ## Comandi
 
-- `npm run dev` — solo Astro, **le funzioni Netlify NON rispondono** (404 su `/.netlify/functions/*`, il sito degrada bene: copertine restano placeholder, ricerche falliscono con l'errore gestito).
-- `netlify dev` (richiede `netlify-cli`, vedi config `netlify-dev` in `.claude/launch.json` come riferimento) — stack completo incluse le funzioni, usa `.env` in locale. Se un'istanza precedente è stata terminata in modo brusco può restare un processo `node` orfano sulla porta 8888: la nuova istanza parte comunque ma su una porta casuale. Se succede, individuare il processo (`netstat -ano` sulla 8888) e chiuderlo prima di riavviare.
+- `npm run dev` — solo Astro, **le funzioni serverless NON rispondono** (404 su `/.netlify/functions/*`, il sito degrada bene: copertine restano placeholder, ricerche falliscono con l'errore gestito).
+- `netlify dev` (richiede `netlify-cli`, vedi config `netlify-dev` in `.claude/launch.json` come riferimento) — stack completo incluse le funzioni, usa `.env` in locale. **Attenzione: esegue `netlify/functions/*.js`, cioè la copia in stand-by, non quella che gira in produzione.** Per la logica condivisa va benissimo (le due copie sono gemelle, `test:parity` lo garantisce), ma un difetto che sta nell'involucro Vercel — com'è stato l'import dinamico di supabase-js in `api/cover.js` — qui non si vede. Valutare `vercel dev` per provare la copia vera: vedi Roadmap. Se un'istanza precedente è stata terminata in modo brusco può restare un processo `node` orfano sulla porta 8888: la nuova istanza parte comunque ma su una porta casuale. Se succede, individuare il processo (`netstat -ano` sulla 8888) e chiuderlo prima di riavviare.
 - `npm run build` — build statica in `dist/`. Stessa build su entrambe le piattaforme.
 - `npm run test:parity` — confronta le funzioni `netlify/functions/*` con le gemelle `api/*`:
   invoca le due versioni in-process con la stessa richiesta e verifica che status, header e
@@ -376,11 +428,15 @@ copie delle funzioni leggono gli stessi `process.env`.
   `BaseLayout` su un orologio finto. La verifica che conta: **si chiude sempre**, anche se
   non arriva nessun segnale.
 - Nessun'altra suite di test nel repo: il resto è verifica manuale via browser.
-- Migration Supabase: eseguire `supabase/migrations/000{1..4}_*.sql` **manualmente** nel SQL Editor, in ordine numerico. Nessun runner configurato.
+- `npm run check:favorites` — controllo a mano della tabella `favorites`: dice se la
+  migration `0006` è stata eseguita, quante righe ci sono e mostra le ultime salvate. Usa la
+  SERVICE ROLE key da `.env` (bypassa la RLS): strumento di sviluppo, non parte del sito.
+  Serve a verificare che un salvataggio fatto dal browser sia arrivato davvero nel database.
+- Migration Supabase: eseguire `supabase/migrations/000{1..6}_*.sql` **manualmente** nel SQL Editor, in ordine numerico. Nessun runner configurato.
 
 ## Regole permanenti — da rispettare sempre, anche senza che l'utente le ripeta
 
-1. **Non modificare senza permesso esplicito**: stato React (`useState`/`useReducer`), `useEffect`, handler di eventi, chiamate alle funzioni Netlify (`fetch` verso `/.netlify/functions/*`), parsing delle risposte JSON, `localStorage`, routing (pagine/redirect Astro), view transitions (`<ViewTransitions />`, `transition:persist`, script `astro:page-load`/`astro:before-swap`).
+1. **Non modificare senza permesso esplicito**: stato React (`useState`/`useReducer`), `useEffect`, handler di eventi, chiamate alle funzioni serverless (`fetch` verso `/.netlify/functions/*`, che su Vercel il rewrite gira su `/api/*`), parsing delle risposte JSON, `localStorage`, routing (pagine/redirect Astro), view transitions (`<ViewTransitions />`, `transition:persist`, script `astro:page-load`/`astro:before-swap`).
 2. **Nessuna nuova dipendenza npm** senza chiedere prima.
 3. **Prima di scrivere codice**: elencare i file che si toccheranno e cosa cambia in ciascuno, poi fermarsi ad aspettare conferma — non procedere in autonomia su modifiche non banali.
 4. **Mai `git commit`** (né altre azioni git che alterano storia o remoto) senza che l'utente lo chieda esplicitamente in quel momento.
@@ -409,19 +465,62 @@ risposte delle function verificate, resa e interazioni no). Serve `netlify dev`,
 - Zoom iOS sui campi: deve essere sparito ovunque.
 - Benvenuto prima visita / saluto col nome.
 
+### Decisioni aperte dopo la dismissione di Netlify
+- **Che fare della copia `netlify/functions/*`.** Non serve più traffico, ma è allineata e
+  costa poco (`test:parity`). Tenerla = via d'uscita se si cambia o si affianca piattaforma;
+  buttarla = un file solo da aggiornare per funzione, e via anche `netlify.toml`,
+  `public/_redirects`, `npm run test:parity`, `api/README.md`. **Da decidere, non di
+  iniziativa.**
+- **Sviluppo locale**: `netlify dev` esegue la copia in stand-by. Valutare `vercel dev`, che
+  esegue `api/*.js` — cioè il codice vero — e leggerebbe comunque `.env`.
+- **`site` in `astro.config.mjs` è `https://fuoritraccia.com`**, e da lì il sitemap genera le
+  URL canoniche. Se quel dominio non punta più al sito, il sitemap sta dichiarando indirizzi
+  sbagliati: va allineato a `fuoritracciastudio.vercel.app` (o al dominio custom, se c'è).
+  Verificare prima di toccarlo.
+- **Supabase → Authentication → URL Configuration**: Site URL e Redirect URLs devono puntare
+  al dominio Vercel. Con i domini vecchi, il ritorno dall'OAuth finisce nel posto sbagliato.
+
 ### Ancora da ridisegnare
 - I 5 modali Collezione (ora coperti solo dallo shim `global.css`) e le pagine statiche
   (chi-siamo, contatti, privacy, 404).
 - `AlbumChat.jsx` è codice morto: decidere se rimuoverlo.
 
 ### In corso adesso
+- **Preferiti su account — da verificare a schermo.** Migration `0006_favorites.sql` da
+  eseguire a mano nel SQL Editor; poi, con `netlify dev`: salvare da loggati e controllare
+  con `npm run check:favorites` che la riga arrivi in `favorites`; da sloggati il pulsante
+  deve invitare al login e non scrivere niente; al logout Libreria e riga "Salvati di
+  recente" in Home devono svuotarsi all'istante. Scritto e verificato solo in build + suite
+  esistenti, non ancora a occhio in un browser.
+- **Sloggamento periodico — diagnosi in corso.** In `src/lib/auth.js` c'è un registro
+  temporaneo (`sessionStorage`, chiave `fuoritraccia_auth_log`, si rilegge con
+  `__ftAuthLog()` dalla console) che annota ogni cambio di stato della sessione con evento,
+  scadenza del token e **origin**. Escluso: `signOut()` involontari, doppio client Supabase,
+  `transition:persist` (lo store di auth è a livello di modulo, sopravvive alle view
+  transition a prescindere). Sospetti in ordine: (1) **più origin** — la sessione vive nel
+  localStorage di un dominio solo, e finché si passava da Netlify a Vercel bastava questo a
+  spiegare tutto; ora che Netlify è solo un redirect verso `fuoritracciastudio.vercel.app`
+  l'origin è uno, quindi **se lo sloggamento continua questo sospetto è escluso** (attenzione
+  però ai preview URL di Vercel, che sono domini a sé); (2) i reload pieni
+  (`window.location.href = "/"` uscendo da `/scopri`) che cadono in mezzo alla rotazione del
+  refresh token; (3) "Redirect URLs" su Supabase: devono contenere il dominio Vercel. Il campo
+  `origin` nel registro dice subito quale dei tre è. **Togliere il registro quando il punto è
+  chiuso.**
 - Impostazioni → Profilo: piattaforma di streaming preferita (placeholder già in UI), filtrare
   l'array `platforms` in `AlbumDetailOverlay.jsx` quando scelta.
-- Verificare che la cache copertine su Supabase scriva davvero (tabella cover_cache, controllare SUPABASE_SERVICE_ROLE_KEY su Netlify)
+- **Copertine in produzione — da verificare.** La cache scrive (provata contro il DB reale) e
+  Last.fm è in catena, ma in produzione (Vercel) resta da controllare due cose, entrambe leggibili
+  dal pannello Rete: che una risposta di `cover` dica `cache:"hit"` alla seconda visita (se
+  dice `off`, manca `SUPABASE_SERVICE_ROLE_KEY` su quella piattaforma) e che compaia
+  `source:"lastfm"` su qualche album (se mai, manca `LASTFM_API_KEY`).
 
 ### Prestazioni
 - Diagnosi già fatta: il collo di bottiglia è chiamata al modello Gemini (~65%) + verifica Discogs (~34%), in sequenza, prima che una card sia visibile. Le copertine sono già progressive e non bloccano.
-- Interventi a basso rischio non ancora fatti: parallelizzare i controlli Cover Art Archive in fromMusicBrainz; spostare/ridurre lo stagger delle richieste copertina lato server
+- Fatto: le tre fonti copertine partono in parallelo, e dentro `fromMusicBrainz` i controlli
+  Cover Art Archive sui primi 3 candidati sono anch'essi in parallelo (erano fino a 3
+  round-trip in fila).
+- Interventi a basso rischio non ancora fatti: spostare/ridurre lo stagger delle richieste
+  copertina lato client (`index * 350ms` in `AlbumCover.jsx`)
 - Da decidere (non tecnico, di prodotto): se rendere la verifica Discogs non bloccante, rompendo la garanzia attuale "mai un album non verificato"
 - Streaming della risposta Gemini: valutare, non urgente
 
@@ -442,6 +541,9 @@ risposte delle function verificate, resa e interazioni no). Serve `netlify dev`,
 - Inserimento del nuovo logo quando pronto.
 
 ### Problemi aperti
+- `LibraryTeaser.jsx` (codice morto) importa ancora `getLibrary`/`libraryStats`, che non
+  esistono più nella nuova `lib/library.js`: non è bundlato, quindi non rompe la build, ma
+  se un giorno lo si rimonta va riscritto su `useFavorites()`. Vale anche per `AlbumChat.jsx`.
 - Risultati ripetitivi cliccando le stesse tile: per le **atmosfere** c'è il pool di 3-4
   varianti di prompt (`data/atmospheres.js`). Manca ancora: varianti per i **generi**, e una
   lista di esclusione degli album già mostrati nella sessione.
@@ -454,7 +556,13 @@ risposte delle function verificate, resa e interazioni no). Serve `netlify dev`,
   sotto). Recuperabile disattivando un vincolo; si potrebbe ammorbidire l'`avoid`.
 - Chip "+ altro": lo scale trick (`transform: scale(.8125)`) va verificato visivamente su
   mobile reale — se stona, fallback = accettare 16px e riga un filo più alta in modifica.
-- Da tenere d'occhio: copertine sbagliate o inventate.
+- Da tenere d'occhio: copertine sbagliate o inventate. Last.fm è la fonte più permissiva
+  delle tre (è un catalogo scritto dagli utenti): passa dallo stesso `matchOk` a soglia 0.85
+  ed è ultima per priorità, ma se salta fuori una copertina sbagliata è da lì che conviene
+  cominciare a guardare.
+- I 36 "senza copertina" in cache sono stati cancellati quando è entrato Last.fm, per dare
+  alla nuova fonte la possibilità di ritentare subito invece di aspettare la TTL di 30
+  giorni. Se in futuro si aggiunge un'altra fonte, va rifatto lo stesso gesto.
 
 ## Importante
 

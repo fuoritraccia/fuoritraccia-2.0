@@ -4,7 +4,7 @@ import CardRow from "./CardRow";
 import GenreTile, { toneForIndex } from "./GenreTile";
 import { GENRES } from "../../data/genres";
 import { getContext, pickFeatured } from "../../data/featured";
-import { getLibrary } from "../../lib/library";
+import { useFavorites } from "../../hooks/useFavorites";
 import { ATMOSPHERES } from "../../data/atmospheres";
 import { useAuth } from "../../hooks/useAuth";
 
@@ -94,7 +94,7 @@ export default function HomeApp() {
   const [featured, setFeatured] = useState([]); // "Consigliati per te" — stabile per 24h
   const [weather, setWeather] = useState(null); // { tag, condition, temp, isDay } — solo se disponibile
   const [geoState, setGeoState] = useState("unknown"); // unknown | prompt | granted | denied | unsupported
-  const [recent, setRecent] = useState([]); // ultimi salvati (localStorage)
+  const { items: recent } = useFavorites(); // ultimi salvati (account)
   const [firstVisit, setFirstVisit] = useState(false); // mai vista la Home su questo dispositivo
   const [useBackGreeting, setUseBackGreeting] = useState(false); // "Bentornato" invece del saluto orario
 
@@ -131,16 +131,6 @@ export default function HomeApp() {
       /* noop */
     }
   }, [firstVisit]);
-
-  // Ultimi salvati per la Home + aggiornamento quando cambiano i preferiti
-  useEffect(() => {
-    setRecent(getLibrary());
-    function onFav() {
-      setRecent(getLibrary());
-    }
-    window.addEventListener("ft:favorite-changed", onFav);
-    return () => window.removeEventListener("ft:favorite-changed", onFav);
-  }, []);
 
   // Al mount: usa la selezione del giorno se c'è, altrimenti generane una nuova
   // e fissala. Il meteo che arriva dopo NON rimescola (stabilità giornaliera).

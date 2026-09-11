@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { searchAlbums } from "../../lib/discogs";
-import { saveAlbum, getLibrary, albumId } from "../../lib/library";
+import { addFavorite, albumId } from "../../lib/library";
 import { requireAuth } from "../../lib/auth";
+import { useFavorites } from "../../hooks/useFavorites";
 
 /**
  * Ricerca diretta di album (livello "master" Discogs) da aggiungere ai Preferiti
@@ -13,21 +14,14 @@ export default function LibrarySearchAdd() {
   const [results, setResults] = useState(null); // null = nessuna ricerca ancora
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
-  const [savedTick, setSavedTick] = useState(0); // bump dopo un salvataggio → ricalcola "Salvato"
+  const [addError, setAddError] = useState("");
+  const [pendingId, setPendingId] = useState(""); // album in corso di salvataggio
   const reqRef = useRef(0);
 
-  const savedIds = useMemo(
-    () => new Set(getLibrary().map((a) => a.id)),
-    [savedTick]
-  );
-
-  useEffect(() => {
-    function onFav() {
-      setSavedTick((t) => t + 1);
-    }
-    window.addEventListener("ft:favorite-changed", onFav);
-    return () => window.removeEventListener("ft:favorite-changed", onFav);
-  }, []);
+  // "Salvato" viene dallo store dei preferiti: si aggiorna da solo dopo un
+  // salvataggio fatto qui, dall'overlay, o dopo un logout.
+  const { items: favorites } = useFavorites();
+  const savedIds = useMemo(() => new Set(favorites.map((a) => a.id)), [favorites]);
 
   async function run(term) {
     const t = term.trim();
@@ -68,18 +62,24 @@ export default function LibrarySearchAdd() {
       genre: album.genre || "",
       year: album.year || "",
       description: "",
+      coverUrl: album.thumb || "",
     };
+    const id = albumId(payload.artist, payload.title);
+    // Sloggato: requireAuth apre il login e ricorda l'intento, che AuthBridge
+    // riesegue al ritorno. Nessun salvataggio locale di riserva.
     requireAuth({
       type: "save-favorite",
       payload,
-      run: () => {
-        saveAlbum(payload);
-        setSavedTick((t) => t + 1);
-        window.dispatchEvent(
-          new CustomEvent("ft:favorite-changed", {
-            detail: { artist: payload.artist, title: payload.title, saved: true },
-          })
-        );
+      run: async () => {
+        setPendingId(id);
+        setAddError("");
+        try {
+          await addFavorite(payload);
+        } catch (err) {
+          setAddError(err?.message || "Non sono riuscito a salvare l'album.");
+        } finally {
+          setPendingId("");
+        }
       },
     });
   }
@@ -139,6 +139,8 @@ export default function LibrarySearchAdd() {
 
           {!searching && error && <p className="text-sm text-accent-text px-1">{error}</p>}
 
+          {addError && <p className="text-sm text-accent-text px-1 mb-2">{addError}</p>}
+
           {!searching && !error && results && results.length === 0 && (
             <p className="text-sm text-ink-muted px-1">
               Nessun album trovato per “{q.trim()}”. Prova con titolo e artista.
@@ -148,7 +150,9 @@ export default function LibrarySearchAdd() {
           {!searching && results && results.length > 0 && (
             <ul className="flex flex-col gap-2">
               {results.map((a) => {
-                const already = savedIds.has(albumId(a.artist, a.title));
+                const key = albumId(a.artist, a.title);
+                const already = savedIds.has(key);
+                const saving = pendingId === key;
                 const meta = [a.year, a.genre].filter(Boolean).join(" · ");
                 return (
                   <li
@@ -170,14 +174,15 @@ export default function LibrarySearchAdd() {
                     <button
                       type="button"
                       onClick={() => add(a)}
-                      disabled={already}
+                      disabled={already || saving}
+                      aria-busy={saving}
                       className={`tap shrink-0 rounded-pill text-[13px] font-semibold px-4 py-2 transition ${
-                        already
+                        already || saving
                           ? "bg-paper-sunk text-ink-muted"
                           : "bg-accent text-accent-ink hover:bg-accent-hover"
                       }`}
                     >
-                      {already ? "Salvato" : "Aggiungi"}
+                      {already ? "Salvato" : saving ? "Salvo…" : "Aggiungi"}
                     </button>
                   </li>
                 );

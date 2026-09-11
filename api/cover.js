@@ -7,20 +7,17 @@
 // Risolutore copertine album. Il modello IA NON genera mai URL di immagini:
 // produce solo artista + titolo, e la copertina si risolve qui, server-side.
 //
-// Flusso: cache Supabase -> iTunes Search API -> MusicBrainz + Cover Art Archive.
-// Il matching e' severo: se nessun candidato supera la soglia di similarita',
-// si restituisce null (una copertina sbagliata e' peggio di nessuna copertina).
+// Flusso: cache Supabase -> poi iTunes, Cover Art Archive e Last.fm chiamate
+// IN PARALLELO. La priorita' resta per fonte, non per chi risponde prima:
+// iTunes -> Cover Art Archive -> Last.fm. Il matching e' severo: se nessun
+// candidato supera la soglia di similarita' si restituisce null (una
+// copertina sbagliata e' peggio di nessuna copertina).
 
-let createClient;
-async function loadSupabase() {
-  if (createClient) return createClient;
-  try {
-    ({ createClient } = await import("@supabase/supabase-js"));
-  } catch {
-    /* cache resta disattivata */
-  }
-  return createClient;
-}
+// Import STATICO, non dinamico: @vercel/nft traccia le dipendenze al build, e
+// un `await import()` puo' sfuggirgli. Se il modulo non finisce nel bundle,
+// `createClient` resta undefined e la cache si spegne in silenzio — era il
+// sospetto principale sul perche' le copertine non si cachassero su Vercel.
+import { createClient } from "@supabase/supabase-js";
 
 // --- soglie di similarita' (Dice sui bigrammi, 0..1) ---
 const ARTIST_MIN = 0.85;
@@ -190,6 +187,8 @@ async function coverArtExists(mbid) {
 async function fromMusicBrainz(artist, title) {
   // MusicBrainz chiede <= 1 richiesta/secondo e uno User-Agent identificativo.
   // Qui c'e' 1 chiamata per invocazione: jitter per non sincronizzare i burst.
+  // Resta anche ora che le fonti partono in parallelo — pesa solo su questo
+  // ramo, ed e' l'unica cosa che ci separa da un blocco lato MusicBrainz.
   await sleep(300 + Math.floor(Math.random() * 400));
 
   const q = `artist:"${mbQuoted(artist)}" AND releasegroup:"${mbQuoted(title)}"`;
@@ -222,21 +221,94 @@ async function fromMusicBrainz(artist, title) {
   }
   ranked.sort((a, b) => b.score - a.score);
 
-  for (const g of ranked.slice(0, 3)) {
-    const found = await coverArtExists(g.id);
+  // I candidati migliori si controllano INSIEME: erano fino a 3 round-trip in
+  // fila. La classifica per punteggio resta quella che decide — `esiti` ha lo
+  // stesso ordine di `top`, quindi si prende il primo che esiste davvero.
+  const top = ranked.slice(0, 3);
+  if (!top.length) return null;
+  const esiti = await Promise.all(top.map((g) => coverArtExists(g.id)));
+  for (const found of esiti) {
     if (found) return found;
   }
   return null;
 }
 
+// --- fonte 3: Last.fm album.getinfo (chiave statica) --------------------
+// Tre particolarita' da gestire:
+//  - l'album inesistente torna 404 con {error:6} nel corpo;
+//  - gli album senza copertina tornano stringhe vuote (in passato una stella
+//    segnaposto, che filtriamo lo stesso: e' un URL unico e riconoscibile);
+//  - le URL dell'API sono ferme a 300x300, ma il CDN ridimensiona su
+//    richiesta, quindi si porta il segmento a 600x600 come per iTunes.
+const LASTFM_PLACEHOLDER = /2a96cbd8b46e442fc41c2b86b821562f/;
+
+async function fromLastfm(artist, title) {
+  const key = process.env.LASTFM_API_KEY;
+  if (!key) return null;
+
+  const url =
+    "https://ws.audioscrobbler.com/2.0/?method=album.getinfo" +
+    `&api_key=${encodeURIComponent(key)}` +
+    `&artist=${encodeURIComponent(artist)}` +
+    `&album=${encodeURIComponent(title)}` +
+    "&autocorrect=1&format=json";
+
+  let data;
+  try {
+    const res = await fetchWithTimeout(url, { headers: { Accept: "application/json" } });
+    if (!res.ok) return null;
+    data = await res.json();
+  } catch {
+    return null;
+  }
+
+  const al = data && data.album;
+  if (!al || data.error) return null;
+
+  // `autocorrect=1` lascia correggere il nome a Last.fm, ma il verdetto resta
+  // il nostro: stessa soglia severa delle altre fonti.
+  const m = matchOk(al.artist, al.name, artist, title);
+  if (!m.ok) return null;
+
+  const bySize = {};
+  for (const img of Array.isArray(al.image) ? al.image : []) {
+    if (img && img["#text"]) bySize[img.size || "originale"] = img["#text"];
+  }
+  const art =
+    bySize.mega || bySize.extralarge || bySize.originale || bySize.large || "";
+  if (!art || LASTFM_PLACEHOLDER.test(art)) return null;
+
+  // .../i/u/300x300/<hash>.jpg -> .../i/u/600x600/<hash>.jpg
+  return art.replace(/\/i\/u\/[^/]+\//, "/i/u/600x600/");
+}
+
 // --- cache Supabase (opzionale) ----------------------------------------
+let avvisoCacheSpenta = false;
+
 function makeSupabase() {
   const url = process.env.PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key || !createClient) return null;
+  if (!url || !key || !createClient) {
+    // Senza questo avviso la cache spariva in silenzio: nessun log, nessun
+    // segnale nella risposta, e ogni copertina veniva ricercata da capo a
+    // ogni visita senza che niente lo dicesse.
+    if (!avvisoCacheSpenta) {
+      avvisoCacheSpenta = true;
+      console.warn(
+        "cover_cache: disattivata —",
+        !url ? "manca PUBLIC_SUPABASE_URL" : "",
+        !key ? "manca SUPABASE_SERVICE_ROLE_KEY" : "",
+        !createClient ? "modulo @supabase/supabase-js non caricato" : ""
+      );
+    }
+    return null;
+  }
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
+/**
+ * @returns {{stato:"hit"|"miss"|"errore", cover_url?:string|null, source?:string}}
+ */
 async function readCache(sb, aNorm, bNorm) {
   const { data, error } = await sb
     .from("cover_cache")
@@ -244,22 +316,31 @@ async function readCache(sb, aNorm, bNorm) {
     .eq("artista_norm", aNorm)
     .eq("album_norm", bNorm)
     .maybeSingle();
-  if (error || !data) return null;
+
+  // supabase-js NON lancia sugli errori PostgREST: li restituisce in `error`.
+  // Non guardarlo era il difetto vero: un permesso negato o uno schema non
+  // trovato passavano invisibili e la cache sembrava solo "sempre vuota".
+  if (error) {
+    console.warn("cover_cache: lettura fallita —", error.message, error.code || "");
+    return { stato: "errore" };
+  }
+  if (!data) return { stato: "miss" };
 
   if (data.cover_url) {
-    return { cover_url: data.cover_url, source: data.fonte || "cache" };
+    return { stato: "hit", cover_url: data.cover_url, source: data.fonte || "cache" };
   }
   // negativo: valido solo se piu' recente della TTL
   const ageMs = Date.now() - new Date(data.aggiornato_il).getTime();
   if (ageMs < NEGATIVE_TTL_DAYS * 24 * 60 * 60 * 1000) {
-    return { cover_url: null, source: data.fonte || "none" };
+    return { stato: "hit", cover_url: null, source: data.fonte || "none" };
   }
-  return null; // negativo scaduto: si riprova
+  return { stato: "miss" }; // negativo scaduto: si riprova
 }
 
+/** @returns {Promise<boolean>} true se la riga e' stata scritta davvero. */
 async function writeCache(sb, aNorm, bNorm, coverUrl, source) {
   try {
-    await sb.from("cover_cache").upsert(
+    const { error } = await sb.from("cover_cache").upsert(
       {
         artista_norm: aNorm,
         album_norm: bNorm,
@@ -269,8 +350,14 @@ async function writeCache(sb, aNorm, bNorm, coverUrl, source) {
       },
       { onConflict: "artista_norm,album_norm" }
     );
+    if (error) {
+      console.warn("cover_cache: scrittura fallita —", error.message, error.code || "");
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.warn("cover_cache write fallita:", e && e.message);
+    console.warn("cover_cache: scrittura fallita (rete) —", e && e.message);
+    return false;
   }
 }
 
@@ -291,53 +378,77 @@ export default async function handler(req, res) {
 
   const aNorm = normalize(artist);
   const bNorm = normalize(title);
-  if (!aNorm || !bNorm) return json(res, 200, { cover_url: null, source: "none", cached: false });
+  if (!aNorm || !bNorm) {
+    return json(res, 200, { cover_url: null, source: "none", cached: false, cache: "off" });
+  }
 
-  await loadSupabase();
   const sb = makeSupabase();
+
+  // `cache` racconta nella risposta che fine ha fatto la cache, cosi' si
+  // diagnostica dal pannello Rete del browser senza accesso a nessuna
+  // dashboard: off | hit | miss | errore-lettura | errore-scrittura.
+  let cache = sb ? "miss" : "off";
 
   // 1) cache
   if (sb) {
     try {
-      const hit = await readCache(sb, aNorm, bNorm);
-      if (hit) {
+      const esito = await readCache(sb, aNorm, bNorm);
+      if (esito.stato === "errore") {
+        cache = "errore-lettura";
+      } else if (esito.stato === "hit") {
         return json(
           res,
           200,
-          { ...hit, cached: true },
-          { "Cache-Control": hit.cover_url ? "public, max-age=604800" : "public, max-age=86400" }
+          { cover_url: esito.cover_url, source: esito.source, cached: true, cache: "hit" },
+          {
+            "Cache-Control": esito.cover_url
+              ? "public, max-age=604800"
+              : "public, max-age=86400",
+          }
         );
       }
     } catch (e) {
-      console.warn("cover_cache read fallita:", e && e.message);
+      console.warn("cover_cache: lettura fallita (rete) —", e && e.message);
+      cache = "errore-lettura";
     }
   }
 
-  // 2) iTunes, 3) MusicBrainz + Cover Art Archive
+  // 2) le tre fonti partono INSIEME. La priorita' resta per fonte, non per
+  // chi risponde prima: iTunes ha le immagini piu' pulite e di risoluzione
+  // piu' costante, Cover Art Archive e' la seconda scelta, Last.fm copre i
+  // buchi che le prime due non trovano. Il caso peggiore passa dalla somma
+  // delle tre attese al massimo fra le tre; il caso migliore (iTunes, di gran
+  // lunga il piu' frequente) resta identico, perche' si esce senza aspettare
+  // le altre. `safe` serve a questo: le promesse abbandonate sono gia'
+  // intercettate e non diventano rejection non gestite.
+  const safe = (p) => p.catch(() => null);
+  const tentativi = [
+    { nome: "itunes", p: safe(fromItunes(artist, title)) },
+    { nome: "musicbrainz", p: safe(fromMusicBrainz(artist, title)) },
+    { nome: "lastfm", p: safe(fromLastfm(artist, title)) },
+  ];
+
   let coverUrl = null;
   let source = "none";
-  try {
-    coverUrl = await fromItunes(artist, title);
-    if (coverUrl) source = "itunes";
-  } catch {
-    /* ignora, prova il fallback */
-  }
-  if (!coverUrl) {
-    try {
-      coverUrl = await fromMusicBrainz(artist, title);
-      if (coverUrl) source = "musicbrainz";
-    } catch {
-      /* ignora */
+  for (const t of tentativi) {
+    const url = await t.p;
+    if (url) {
+      coverUrl = url;
+      source = t.nome;
+      break;
     }
   }
 
-  // 4) salva l'esito (anche negativo)
-  if (sb) await writeCache(sb, aNorm, bNorm, coverUrl, source);
+  // 3) salva l'esito (anche negativo)
+  if (sb) {
+    const scritta = await writeCache(sb, aNorm, bNorm, coverUrl, source);
+    if (!scritta && cache === "miss") cache = "errore-scrittura";
+  }
 
   return json(
     res,
     200,
-    { cover_url: coverUrl, source, cached: false },
+    { cover_url: coverUrl, source, cached: false, cache },
     { "Cache-Control": coverUrl ? "public, max-age=604800" : "public, max-age=86400" }
   );
 }
