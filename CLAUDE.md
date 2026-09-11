@@ -194,13 +194,20 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
 
 ### Codice morto (non importato — verificato con grep)
 - `src/components/islands/MoodMarquee.jsx`
-- `src/components/islands/LibraryTeaser.jsx`
 - `src/components/islands/AlbumChat.jsx` (era usato da `LibraryApp`; ora "Scegli per me"
-  è un link a `/?source=favorites`). `AlbumChatThread.jsx` è ancora vivo, usato dall'overlay.
-- `src/lib/library.js` → `libraryStats` / `LIBRARY_UNLOCK_THRESHOLD`: usati solo da
-  `LibraryTeaser.jsx` (morto). Inerti ma lasciati.
+  è un link a `/scopri?source=favorites`). `AlbumChatThread.jsx` è ancora vivo, usato
+  dall'overlay.
 
 Non cancellarli senza chiedere.
+
+**`LibraryTeaser.jsx` è stato cancellato** (2026-09-12), con `libraryStats` e
+`LIBRARY_UNLOCK_THRESHOLD` in `lib/library.js`, che esistevano solo per lui. Era l'ultimo
+pezzo di interfaccia pre-redesign rimasto: tema scuro, `rounded-xl`, link a `/salvati`, la
+soglia dei 50 salvati abbandonata. **Lezione da tenere**: il codice morto non è gratis. Quel
+file importava `getLibrary`, sparito quando i preferiti sono passati sull'account, e
+`astro build` non se n'è accorto perché nessuno lo importava — ma lo scanner di dipendenze di
+Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio di
+`vercel dev`. Un file morto con un import rotto rompe l'ambiente di sviluppo, non la build.
 
 ## Convenzioni
 
@@ -581,9 +588,9 @@ Da fare:
 - Inserimento del nuovo logo quando pronto.
 
 ### Problemi aperti
-- `LibraryTeaser.jsx` (codice morto) importa ancora `getLibrary`/`libraryStats`, che non
-  esistono più nella nuova `lib/library.js`: non è bundlato, quindi non rompe la build, ma
-  se un giorno lo si rimonta va riscritto su `useFavorites()`. Vale anche per `AlbumChat.jsx`.
+- `AlbumChat.jsx` (codice morto) potrebbe avere lo stesso problema di import che aveva
+  `LibraryTeaser.jsx`: finché `vercel dev` parte, non ce l'ha. Se un giorno il dev server si
+  rifiuta di avviarsi citando un export mancante, guardare lì.
 - Risultati ripetitivi cliccando le stesse tile: per le **atmosfere** c'è il pool di 3-4
   varianti di prompt (`data/atmospheres.js`). Manca ancora: varianti per i **generi**, e una
   lista di esclusione degli album già mostrati nella sessione.

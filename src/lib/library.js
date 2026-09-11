@@ -22,8 +22,6 @@ export const TABLE = "favorites";
 // che l'interfaccia non mostra e che l'utente non può più gestire.
 const LEGACY_KEY = "fuoritraccia_library";
 
-export const LIBRARY_UNLOCK_THRESHOLD = 50;
-
 function slugify(text) {
   return String(text || "")
     .toLowerCase()
@@ -242,12 +240,6 @@ export async function removeFavorite(artist, title) {
 }
 
 // --- Utility pure ------------------------------------------------------
-
-export function libraryStats(albums) {
-  const total = albums.length;
-  const unlocked = total >= LIBRARY_UNLOCK_THRESHOLD;
-  return { total, unlocked, remaining: Math.max(0, LIBRARY_UNLOCK_THRESHOLD - total) };
-}
 
 export function distinctValues(albums, key) {
   return [...new Set(albums.map((a) => a[key]).filter(Boolean))].sort();
