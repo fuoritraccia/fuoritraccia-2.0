@@ -7,24 +7,46 @@ try {
 }
 
 // Funzione di verifica reale dell'album tramite Discogs Search API
-async function verifyWithDiscogs(artist, title, token) {
-  if (!token) return true; // Se il token non è impostato, salta la verifica senza bloccare
+// Una singola interrogazione a Discogs. Tre esiti distinti, e la distinzione
+// conta: "assente" si puo' ritentare, "errore" no — un rate limit non deve
+// far sparire un disco che esiste.
+async function cercaSuDiscogs(q, token, tipo) {
   try {
-    const query = encodeURIComponent(`${artist} ${title}`);
-    const url = `https://api.discogs.com/database/search?q=${query}&type=master&token=${token}`;
-
-    const res = await fetch(url, {
-      headers: { "User-Agent": "FuoriTracciaApp/1.0" }
-    });
-
-    if (!res.ok) return true; // In caso di errore o rate limit API, mantieni il disco
-
+    const url = `https://api.discogs.com/database/search?q=${encodeURIComponent(q)}&type=${tipo}&token=${token}`;
+    const res = await fetch(url, { headers: { "User-Agent": "FuoriTracciaApp/1.0" } });
+    if (!res.ok) return "errore"; // rate limit o guasto: non bloccare
     const data = await res.json();
-    return data.results && data.results.length > 0;
+    return data.results && data.results.length > 0 ? "trovato" : "assente";
   } catch (err) {
     console.error("Errore verifica Discogs:", err);
-    return true;
+    return "errore";
   }
+}
+
+async function verifyWithDiscogs(artist, title, token) {
+  if (!token) return true; // Se il token non è impostato, salta la verifica senza bloccare
+
+  // Si prova per gradi. Prima i master (una voce per album, la piu' pulita),
+  // poi le release: molti dischi — l'indie italiano in particolare — su
+  // Discogs esistono SOLO come release. "Gazzelle - Superbattito" da' 0
+  // risultati fra i master e 2 fra le release: cercando solo i master lo
+  // buttavamo via, ed e' un disco vero.
+  // E per ogni tipo si prova anche il titolo senza le code fra parentesi: il
+  // modello sbaglia spesso li' — proponeva "Banzai (Lato A)" mentre il disco
+  // vero e' "(Lato Blu)", e su Discogs l'album esiste come "Banzai" e basta.
+  const titolo = String(title || "").trim();
+  const pulito = titolo.replace(/\s*[([][^)\]]*[)\]]\s*/g, " ").trim();
+  const varianti = pulito && pulito !== titolo ? [titolo, pulito] : [titolo];
+
+  for (const tipo of ["master", "release"]) {
+    for (const t of varianti) {
+      const esito = await cercaSuDiscogs(`${artist} ${t}`, token, tipo);
+      // "errore" = rate limit o guasto: non e' una prova di inesistenza,
+      // quindi si tiene il disco invece di farlo sparire.
+      if (esito === "errore" || esito === "trovato") return true;
+    }
+  }
+  return false;
 }
 
 // Catena dei modelli di fallback, aggiornata ad agosto 2026: rimossi i modelli
@@ -120,9 +142,20 @@ ZERO CREATIVITÀ SUI DATI SOGGETTIVI/STORICI:
     // nelle release notes più recenti (ancora funzionante per compatibilità,
     // ma non più il meccanismo raccomandato). Se in futuro smette di essere
     // accettato, questo è il punto da rivedere.
+    // Il DEFAULT resta 0.0 di proposito. Non e' pigrizia: `AlbumInfoPanel` e
+    // `AlbumChatThread` chiamano questa stessa function SENZA passare una
+    // temperature, quindi vivono sul default — e li' serve determinismo, sono
+    // compiti fattuali su un album reale. Alzare il default li cambierebbe
+    // senza che nessuno l'abbia chiesto.
+    // Il TETTO invece sale da 0.5 a 1.0: serve a /scopri, che la passa
+    // esplicita. Con 0.0 e una sola domanda "dammi 3 album" il modello
+    // convergeva sempre sugli stessi dischi ovvi per una data richiesta.
     const requestedTemp = body.payload?.generationConfig?.temperature;
     const config = {
-      temperature: typeof requestedTemp === "number" ? Math.min(requestedTemp, 0.5) : 0.0,
+      temperature:
+        typeof requestedTemp === "number"
+          ? Math.min(Math.max(requestedTemp, 0), 1)
+          : 0.0,
     };
     if (body.payload?.generationConfig?.responseMimeType) {
       config.responseMimeType = body.payload.generationConfig.responseMimeType;

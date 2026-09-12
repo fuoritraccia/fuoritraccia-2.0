@@ -68,9 +68,11 @@ async function classify(ai, query) {
   const prompt = `L'utente di un sito di scoperta musicale ha scritto questa richiesta: «${query}».
 Stabilisci se sta nominando un ALBUM musicale specifico (magari con l'artista), oppure se sta descrivendo un'atmosfera / un mood / un contesto d'ascolto.
 Rispondi ESCLUSIVAMENTE con un JSON valido:
-{"is_album": true|false, "artist": "nome artista o null", "title": "titolo album o null", "description": "una frase evocativa e concreta sull'album (max ~20 parole), oppure null"}
+{"is_album": true|false, "is_artist": true|false, "artist": "nome artista o null", "title": "titolo album o null", "description": "una frase evocativa e concreta sull'album (max ~20 parole), oppure null"}
 Regole:
 - is_album=true solo se è chiaramente un disco identificabile.
+- is_artist=true quando l'utente chiede la produzione di un ARTISTA senza nominare un disco preciso: "album di X", "dischi di X", "discografia di X", "cosa ha fatto X", "il meglio di X", oppure anche solo il nome di un artista da solo. In quel caso artist=nome dell'artista, title=null.
+- Se nomina artista E disco insieme, vince is_album. Se non nomina nessuno dei due, sono entrambi false.
 - Titolo e artista possono comparire in QUALSIASI ordine, con o senza connettivi ("di", "by", "-", "–") o senza alcun connettivo: valuta entrambe le interpretazioni prima di concludere che non è un album. Esempi tutti equivalenti: "Armani Doc IDDU", "IDDU Armani Doc", "IDDU di Armani Doc", "IDDU - Armani Doc" => is_album=true, artist="Armani Doc", title="IDDU".
 - Frasi come "qualcosa di rilassante", "musica per studiare", "un pomeriggio di pioggia" => is_album=false.
 - Richieste di somiglianza ("qualcosa di simile a X", "come X", "sullo stile di X", "tipo X") => is_album=false: l'utente vuole dischi affini, non quel disco.
@@ -159,7 +161,18 @@ export default async function handler(req, res) {
     const ai = new GenAI({ apiKey });
     const c = await classify(ai, query);
 
-    if (!c || !c.is_album || !c.title) {
+    if (!c) return json(res, 200, { mode: "mood", album: null });
+
+    // Richiesta per ARTISTA: "album di Calcutta", "dischi di De André", o anche
+    // solo "Calcutta". Prima non esisteva e finiva tra i mood, quindi veniva
+    // trattata come uno stato d'animo e usciva qualunque cosa. Qui non si
+    // verifica niente su Discogs: non c'e' un disco da verificare, c'e' un nome
+    // da passare alla ricerca vera, che poi verifica album per album.
+    if (!c.is_album && c.is_artist && c.artist) {
+      return json(res, 200, { mode: "artist", artist: String(c.artist).trim(), album: null });
+    }
+
+    if (!c.is_album || !c.title) {
       return json(res, 200, { mode: "mood", album: null });
     }
 

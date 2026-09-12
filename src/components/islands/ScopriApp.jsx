@@ -88,7 +88,7 @@ function sameAlbum(album, ref) {
 
 const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel formato:
 {"albums":[{"artist":"...","title":"...","genre":"...","year":"....","description":"una frase evocativa"}],"subfilters":[{"label":"...","kind":"genre"}]}
-- "albums": esattamente 3 album reali e verificabili, mai singoli, mai brani sciolti.
+- "albums": CINQUE album reali e verificabili, mai singoli, mai brani sciolti, in ordine di pertinenza decrescente. I primi tre sono la proposta vera; gli ultimi due sono riserve altrettanto valide, da usare se qualcuno dei primi non fosse disponibile.
 - "subfilters": 5-8 leve per cambiare i PROSSIMI 3 risultati rispetto a quelli qui sopra. Ogni voce è un oggetto {"label":"...","kind":"..."}:
   * kind "genre" = un sotto-genere o una scena più circoscritta (es. "post-bop", "shoegaze britannico")
   * kind "era"   = un'epoca precisa (es. "anni '70", "primi 2000")
@@ -96,6 +96,75 @@ const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel for
   Includi 3-5 voci genre/era e 2-3 voci axis. Etichette brevi (1-3 parole), minuscole, diverse tra loro,
   niente aggettivi generici, niente nomi di artisti o album, niente cose già vere di tutti e 3 gli album qui sopra.
   Dammi solo leve davvero pertinenti: meglio 5 calzanti che 8 forzate.`;
+
+/**
+ * FASE 1 — le direzioni musicali.
+ *
+ * Il problema che risolve: con una sola domanda "dammi 3 album per questo
+ * mood" il modello converge sempre sul centroide piu' ovvio. Per "giornata al
+ * mare" usciva l'estate radiofonica e mai il reggae, che pure ci sta benissimo.
+ * Non era il prompt a essere povero: era la domanda a permettergli di restare
+ * dov'era comodo.
+ *
+ * Come funziona: una chiamata piccola chiede sei direzioni coerenti con la
+ * richiesta, se ne pescano TRE a caso e la chiamata vera chiede un album per
+ * ciascuna. La diversita' smette di essere una speranza affidata al prompt e
+ * diventa un vincolo scritto nella domanda.
+ *
+ * Il costo: le sei direzioni di ogni atmosfera restano in cache, quindi dal
+ * secondo tap in poi la chiamata in piu' sparisce. E la casualita' sta in
+ * QUALI tre si pescano, per cui la stessa atmosfera toccata due volte da'
+ * risultati diversi senza spendere nulla.
+ *
+ * L'interfaccia non cambia: l'utente tocca un'atmosfera e riceve tre dischi,
+ * come sempre.
+ */
+const DIRECTIONS_COUNT = 6;
+
+const DIRECTIONS_SYSTEM = `Data una richiesta dell'utente, elenca ${DIRECTIONS_COUNT} generi o sotto-generi musicali DIVERSI TRA LORO che potrebbero risponderle bene.
+Includi anche opzioni meno ovvie ma comunque coerenti (per dire: reggae, dub, afrobeat, bossa nova, jazz, folk, musiche popolari di altri paesi): NON limitarti ai generi che il linguaggio comune associa per primi alla richiesta.
+Copri famiglie sonore lontane tra loro: se una e' elettronica, un'altra sia acustica; se una e' anglosassone, un'altra non lo sia; varia anche le epoche.
+Usa nomi che un ascoltatore normale riconosce (reggae, bossa nova, cantautorato italiano, soul, folk...): niente micro-generi da specialisti.
+Etichette brevi (1-3 parole), minuscole. Niente nomi di artisti, niente titoli di album.
+Rispondi solo con JSON: {"direzioni":["...","..."]}`;
+
+// Cache a livello di MODULO, come coverCache: sopravvive ai cambi pagina
+// perche' le view transition rimontano le isole ma non ricaricano il contesto JS.
+const direzioniCache = new Map();
+
+function chiaveRicerca(atmoKey, promptText) {
+  return atmoKey ? `atmo:${atmoKey}` : `q:${String(promptText).trim().toLowerCase()}`;
+}
+
+/** Ripulisce la lista del modello: etichette brevi, uniche, non vuote. */
+function pulisciDirezioni(list) {
+  const viste = new Set();
+  const out = [];
+  for (const d of Array.isArray(list) ? list : []) {
+    const t = String(d || "").trim().toLowerCase().replace(/^["'•\-\s]+|["'\s]+$/g, "");
+    if (!t || t.length > 36 || viste.has(t)) continue;
+    viste.add(t);
+    out.push(t);
+  }
+  return out.slice(0, DIRECTIONS_COUNT);
+}
+
+/** Tre a caso: e' qui che sta la varieta' fra due tap sulla stessa atmosfera. */
+function pescaTre(tutte) {
+  const copia = [...tutte];
+  for (let i = copia.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copia[i], copia[j]] = [copia[j], copia[i]];
+  }
+  return copia.slice(0, 3);
+}
+
+/**
+ * Dischi gia' mostrati in questa sessione, per richiesta. Senza, la stessa
+ * atmosfera ridava spesso gli stessi titoli canonici anche cambiando
+ * direzione. Si azzera ricaricando: e' memoria di sessione, non una preferenza.
+ */
+const vistiInSessione = new Map();
 
 const MONOLITI_PROMPT_BASE =
   "i dischi più imprescindibili e fondamentali, i pilastri di ogni grande genere musicale";
@@ -125,8 +194,8 @@ function favoritesPrompt(moodText, library, filters = []) {
   return (
     `Questi sono gli album che l'utente ha salvato nei preferiti:\n${list}\n\n` +
     `L'utente ora cerca: "${moodText}".${filterClause(filters)}\n` +
-    `Scegli ESATTAMENTE 3 album da QUESTA LISTA (solo da questa, non aggiungerne altri) ` +
-    `che rispondono meglio a quella richiesta. Se meno di 3 sono adatti, restituisci solo quelli.\n` +
+    `Scegli fino a 5 album da QUESTA LISTA (solo da questa, non aggiungerne altri) ` +
+    `che rispondono meglio a quella richiesta, in ordine di pertinenza: i primi tre sono la proposta, gli altri due riserve. Se meno di 3 sono adatti, restituisci solo quelli.\n` +
     RESPONSE_SCHEMA_HINT
   );
 }
@@ -336,6 +405,29 @@ export default function ScopriApp() {
     else window.history.pushState(entry, "", url);
   }
 
+  /** FASE 1: solo etichette. Nessun album, quindi niente verifica Discogs. */
+  async function fetchDirections(promptText) {
+    const res = await fetch("/.netlify/functions/gemini", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: GEMINI_MODEL,
+        verifyAlbums: false,
+        payload: {
+          systemInstruction: { parts: [{ text: DIRECTIONS_SYSTEM }] },
+          contents: [{ parts: [{ text: `Richiesta dell'utente: "${promptText}".` }] }],
+          // Alta di proposito: qui serve ventaglio, non la risposta "giusta".
+          generationConfig: { responseMimeType: "application/json", temperature: 0.95 },
+        },
+      }),
+    });
+    const data = await res.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!raw) throw new Error("Risposta vuota");
+    const parsed = JSON.parse(raw.replace(/```json/gi, "").replace(/```/g, "").trim());
+    return pulisciDirezioni(parsed.direzioni);
+  }
+
   async function runSearch(
     promptText,
     {
@@ -348,6 +440,8 @@ export default function ScopriApp() {
       atmoKey = "",
       filtersActive = [],
       avoid = [],
+      noRetry = false,
+      artistOnly = "",
     } = {}
   ) {
     if (!promptText || !promptText.trim()) return;
@@ -389,13 +483,59 @@ export default function ScopriApp() {
       }
     }
 
+    // FASE 1. Solo per le nuove scoperte "libere": se l'utente ha gia' espresso
+    // vincoli suoi (sottofiltri, "+ altro") o sta cercando album simili a un
+    // disco preciso, la direzione ce l'ha gia' e aggiungerne altre tre
+    // significherebbe soffocare la richiesta.
+    let direzioni = [];
+    const chiaveV = chiaveRicerca(atmoKey, promptText);
+    // Le direzioni servono quando la richiesta e' VAGA: un'atmosfera, o un
+    // mood scritto a mano. Se l'utente ha nominato un artista, un titolo o un
+    // genere preciso ("album di Calcutta", "post punk inglese anni 80"), la
+    // direzione l'ha gia' data lui: aggiungerne tre a caso non arricchisce, fa
+    // uscire dischi che non c'entrano niente. `looksLikeTitle` e' la stessa
+    // euristica che decide se interrogare `album-lookup`, quindi non ne
+    // introduciamo una seconda da tenere allineata.
+    const richiestaVaga = !artistOnly && (Boolean(atmoKey) || !looksLikeTitle(promptText));
+    if (!fromFavorites && !filtersActive.length && !pin && !exclude && richiestaVaga) {
+      let tutte = direzioniCache.get(chiaveV);
+      if (!tutte) {
+        try {
+          tutte = await fetchDirections(promptText);
+          if (reqId !== reqIdRef.current) return;
+          if (tutte.length >= 3) direzioniCache.set(chiaveV, tutte);
+        } catch {
+          tutte = [];
+        }
+      }
+      if (reqId !== reqIdRef.current) return;
+      // Se la fase 1 tace non si blocca niente: si fa la ricerca di sempre.
+      if (tutte && tutte.length >= 3) direzioni = pescaTre(tutte);
+    }
+
+    const direzioniLine = direzioni.length
+      ? ` I primi tre album devono coprire una direzione musicale ciascuno, in questo ordine: ${direzioni
+          .map((d) => `"${d}"`)
+          .join(", ")}. Ogni album deve appartenere davvero alla sua direzione e restare coerente con la richiesta di partenza; le due riserve finali possono venire da una qualsiasi delle tre.`
+      : "";
+
+    // Ai titoli da evitare si aggiungono quelli gia' mostrati in sessione per
+    // questa stessa richiesta.
+    if (!fromFavorites) {
+      const gia = vistiInSessione.get(chiaveV);
+      if (gia && gia.length) {
+        const insieme = new Set(avoid.map((t) => String(t).toLowerCase()));
+        avoid = avoid.concat(gia.filter((t) => !insieme.has(String(t).toLowerCase())));
+      }
+    }
+
     const avoidLine = avoid.length
       ? ` Evita di riproporre: ${avoid.map((t) => `"${t}"`).join(", ")}.`
       : "";
     const prompt = fromFavorites
       ? favoritesPrompt(promptText, library, filtersActive)
       : `Un utente cerca musica descrivendo così il suo mood/richiesta: "${promptText}".` +
-        `${filterClause(filtersActive)}${avoidLine}\n${RESPONSE_SCHEMA_HINT}`;
+        `${direzioniLine}${filterClause(filtersActive)}${avoidLine}\n${RESPONSE_SCHEMA_HINT}`;
 
     const ctrl = new AbortController();
     const killer = setTimeout(() => ctrl.abort(), 28000);
@@ -409,7 +549,14 @@ export default function ScopriApp() {
           verifyAlbums: !fromFavorites, // i salvati sono già album reali: niente verifica Discogs
           payload: {
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: "application/json" },
+            generationConfig: {
+              responseMimeType: "application/json",
+              // Esplicita: il default della function resta 0.0 per gli altri
+              // usi (pannello IA, chat), che sono compiti fattuali. Qui serve
+              // varieta'. I salvati restano deterministici: il pool e' gia'
+              // ristretto a quello che l'utente possiede.
+              ...(fromFavorites ? {} : { temperature: 0.85 }),
+            },
           },
         }),
       });
@@ -437,9 +584,43 @@ export default function ScopriApp() {
       } else {
         // Enforcement dell'intento (client, non affidato al prompt).
         albums = suggested.slice();
+        // Discogs verifica che il disco ESISTA, non che sia di quell'artista:
+        // cercando "artista titolo" un accostamento sbagliato puo' passare lo
+        // stesso. Qui si controlla il nome, come si fa per l'intento negli
+        // altri rami — l'enforcement non si affida al prompt.
+        if (artistOnly) {
+          const voluto = normStr(artistOnly);
+          albums = albums.filter((a) => {
+            const av = normStr(a.artist);
+            return av === voluto || av.includes(voluto) || voluto.includes(av);
+          });
+        }
         if (exclude) albums = albums.filter((a) => !sameAlbum(a, exclude));
         if (pin) albums = [pin, ...albums.filter((a) => !sameAlbum(a, pin))];
         albums = albums.slice(0, 3);
+      }
+
+      // A mani vuote quasi mai e' il genere a essere povero: sono i vincoli
+      // accumulati. La memoria di sessione brucia in fretta i titoli ovvi di
+      // una direzione stretta, e il modello non trova piu' niente che li eviti
+      // tutti. Misurato: "rilassante" + cantautorato italiano da' Tenco,
+      // De André, Bersani senza problemi — il vicolo cieco era l'esclusione.
+      if (albums.length === 0 && !fromFavorites && avoid.length && !noRetry) {
+        vistiInSessione.delete(chiaveV);
+        runSearch(promptText, {
+          label,
+          history: histMode,
+          intent,
+          pin,
+          exclude,
+          source: src,
+          atmoKey,
+          filtersActive,
+          artistOnly,
+          avoid: [],
+          noRetry: true,
+        });
+        return;
       }
 
       if (albums.length === 0) {
@@ -450,6 +631,13 @@ export default function ScopriApp() {
         );
         setLoading(false);
         return;
+      }
+
+      if (!fromFavorites) {
+        const prima = vistiInSessione.get(chiaveV) || [];
+        // Tetto a 12: oltre, il prompt si allunga e il modello inizia a
+        // rifiutare tutto invece di cercare piu' lontano.
+        vistiInSessione.set(chiaveV, [...prima, ...albums.map((a) => a.title)].slice(-12));
       }
 
       commitView({
@@ -553,6 +741,17 @@ export default function ScopriApp() {
         lookup = null;
       }
       if (reqId !== reqIdRef.current) return;
+
+      // Richiesta per ARTISTA. Prima non esisteva: "album di Calcutta" veniva
+      // classificata come mood e finiva nella ricerca per atmosfera, che
+      // restituiva dischi senza alcun rapporto con l'artista chiesto.
+      if (lookup && lookup.mode === "artist" && lookup.artist) {
+        runSearch(
+          `i tre album più rappresentativi di ${lookup.artist}: dischi interi realmente pubblicati da ${lookup.artist}, non di altri artisti, non raccolte di vari autori`,
+          { label: q, intent: q, artistOnly: lookup.artist }
+        );
+        return;
+      }
 
       if (lookup && lookup.mode === "exact" && lookup.album && lookup.album.title) {
         const a = lookup.album;
