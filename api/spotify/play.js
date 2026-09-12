@@ -9,12 +9,20 @@
 // Risolvere qui costa una chiamata in piu' (~200ms) e nessuno scope nuovo: la
 // ricerca vuole solo un token valido.
 //
-// Il token NON viene mai rinnovato qui: se e' scaduto si risponde 409 e basta.
-// Il refresh e' un pezzo a se', ancora da scrivere.
+// Il token scaduto (o in scadenza entro un minuto) viene RINNOVATO in modo
+// trasparente con ./_refreshToken.js. Il 409 `token_expired` resta, ma ora
+// significa una cosa sola e precisa: il refresh e' stato rifiutato, cioe'
+// l'utente ha revocato l'accesso da Spotify o ha cambiato password. Li' un
+// nuovo collegamento serve davvero.
 //
 // Nessun gemello in netlify/functions/: vedi CLAUDE.md, "Deploy — Vercel".
 
 import { createClient } from "@supabase/supabase-js";
+import { refreshAccessToken } from "./_refreshToken.js";
+
+// Margine di sicurezza: un token che scade fra 3 secondi e' gia' scaduto per
+// chi deve ancora fare due chiamate di rete.
+const MARGINE_SCADENZA_MS = 60 * 1000;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -125,14 +133,28 @@ export default async function handler(req, res) {
     return json(res, 500, { error: "play_failed" });
   }
   if (!account) return json(res, 404, { error: "not_connected" });
-  if (new Date(account.expires_at) < new Date()) {
-    return json(res, 409, { error: "token_expired" });
+
+  // --- rinnovo trasparente ---
+  let accessToken = account.access_token;
+  const scadeTraMs = new Date(account.expires_at).getTime() - Date.now();
+  if (!Number.isFinite(scadeTraMs) || scadeTraMs < MARGINE_SCADENZA_MS) {
+    try {
+      accessToken = await refreshAccessToken(supabase, auth.user.id);
+    } catch (e) {
+      // Si distingue fra "non si recupera" e "riprova": mandare qualcuno a
+      // ricollegare l'account perche' Spotify ha avuto un 503 sarebbe un
+      // consiglio sbagliato.
+      if (e.code === "not_connected") return json(res, 404, { error: "not_connected" });
+      if (e.code === "not_configured") return json(res, 503, { error: "not_configured" });
+      if (e.code === "refresh_rejected") return json(res, 409, { error: "token_expired" });
+      return json(res, 500, { error: "play_failed" });
+    }
   }
 
   // --- risoluzione, se serve ---
   let uri = uriRichiesto;
   if (!uri) {
-    const esito = await cercaAlbum(account.access_token, artist, title);
+    const esito = await cercaAlbum(accessToken, artist, title);
     // 401 dalla ricerca: il token e' morto prima della sua scadenza dichiarata
     // (revocato dall'utente, password cambiata). Per chi guarda lo schermo e'
     // la stessa cosa di un token scaduto, e il messaggio esiste gia'.
@@ -147,7 +169,7 @@ export default async function handler(req, res) {
     playRes = await fetch("https://api.spotify.com/v1/me/player/play", {
       method: "PUT",
       headers: {
-        Authorization: `Bearer ${account.access_token}`,
+        Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ context_uri: uri }),
