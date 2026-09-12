@@ -96,11 +96,14 @@ api/spotify/*.js         OAuth + riproduzione Spotify — solo Vercel, nessun ge
                          esclude dal routing di Vercel (vedi Convenzioni)
 api/README.md            dettagli sulle due copie
 scripts/compare-functions.mjs  test di parità fra le due copie (`npm run test:parity`)
+scripts/check-favorites.mjs    stato della tabella `favorites` (`npm run check:favorites`)
+scripts/backfill-favorite-covers.mjs  riempie le `cover_url` mancanti (`npm run backfill:covers`)
 supabase/migrations/*.sql  DDL — da eseguire manualmente nel SQL Editor Supabase, non c'è un runner
 vercel.json              config di deploy in uso · netlify.toml  eredità, Netlify ora solo redirect
 ```
 
-**Componenti card riusati ovunque:** `AlbumCover.jsx` (fetch copertina lato server, staggerato),
+**Componenti card riusati ovunque:** `AlbumCover.jsx` (copertina: spazio riservato, skeleton,
+dissolvenza; le prime non aspettano, le altre scaglionate — vedi Convenzioni),
 `MediaCard.jsx` (card cover-forward → apre l'overlay via evento `ft:open-album`, usata da
 `HomeApp`/Libreria), `CardRow.jsx` (riga orizzontale con snap, solo `HomeApp`), `GenreTile.jsx`
 (tile cromatica → link, sempre verso `/scopri?...`), `AlbumDetailOverlay.jsx` (schermata
@@ -180,8 +183,9 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
   e Last.fm chiamate in parallelo**; matching Dice ≥ 0.85 per tutte e tre. La priorità è **per
   fonte, non per chi risponde prima**: iTunes → Cover Art Archive → Last.fm (iTunes ha le
   immagini più pulite e di risoluzione più costante; Last.fm serve a coprire i buchi). Il caso
-  peggiore passa dalla somma delle tre attese al massimo fra le tre. `AlbumCover.jsx` fa il
-  fetch dopo il mount, staggerato `index*350`.
+  peggiore passa dalla somma delle tre attese al massimo fra le tre. Per il lato client —
+  priorità, `srcset`, copertine salvate nei preferiti — vedi Convenzioni: quella parte non è
+  più "invariata dal redesign".
 - **Meteo contestuale**: `weather.js` + geolocalizzazione opt-in (mai all'avvio).
 - **Collezione**: CRUD Supabase (`collection_items`), ricerca Discogs (`CollectionAddFlow`),
   import Excel/CSV (`CollectionImport`, `xlsx`, batch 500), sync Discogs (`CollectionSync`).
@@ -340,9 +344,36 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   `NavItems.astro`. Lo stato attivo si calcola lato server per pagina — quindi BottomNav e
   SideNav **non** usano `transition:persist` (altrimenti `aria-current` non si aggiorna).
 - **Copertine**: mai chiedere URL immagine al modello. `AlbumCover.jsx` fa il fetch a
-  `cover.js` **dopo il mount**, scaglionato di `index * 350ms`. Tre stati distinti:
-  ricerca in corso → skeleton; trovata → immagine in dissolvenza al `load` (`.ft-img-in`);
-  inesistente → placeholder tinto col titolo (`bg-cover-lines`).
+  `cover.js` **dopo il mount**. Tre stati distinti: ricerca in corso → skeleton; trovata →
+  immagine in dissolvenza al `load` (`.ft-img-in`); inesistente → placeholder tinto col
+  titolo (`bg-cover-lines`). Lo spazio è riservato da `aspect-square`, quindi non c'è mai
+  salto di layout.
+- **Le prime copertine non aspettano** (prop `priority`, default `index < 3`): partono
+  subito, `loading="eager"` e `fetchpriority="high"`. Le altre restano pigre e scaglionate
+  di `index * 350ms`. Il ritardo era autoinflitto: scaglionare anche quelle *visibili*
+  voleva dire far partire la quarta card dopo più di un secondo. Nota: lo scaglionamento non
+  proteggeva nemmeno granché, perché l'indice riparte da zero in ogni riga.
+  `fetchpriority` **minuscolo**: react-dom 18.3.1 non conosce `fetchPriority` e lo
+  tratterebbe come prop sconosciuto.
+- **`srcset`: solo iTunes, e c'è un motivo misurato.** Chiedere a una fonte una misura che
+  nessuno le ha mai chiesto può costare carissimo, perché la CDN la genera al volo. Prima
+  richiesta / seconda: iTunes 600/400/300 = 80/18/17ms (nessuna penalità); Last.fm 600 =
+  79ms *già calda*, ma 400 = **2168ms** poi 27ms, e 300 = **1095ms** poi 29ms. Il 600 di
+  Last.fm è caldo perché è l'unica misura che il sito abbia mai chiesto. Un `srcset` che ne
+  introduce altre fa aspettare due secondi la PRIMA visualizzazione — il contrario dello
+  scopo. Idem Cover Art Archive: `cover.js` fa una HEAD su `front-500` durante la
+  risoluzione, quindi quella è calda e `front-250` no.
+  **Se un giorno si vogliono riaggiungere le altre fonti: misurare a CACHE FREDDA**, su un
+  album mai toccato. Una HEAD di prova scalda l'URL che stai per misurare e il test si mente
+  da solo — è già successo, ed è costata una regressione in produzione locale.
+- **Copertine dei preferiti: istantanee, perché salvate.** La colonna `cover_url` di
+  `favorites` viene riempita da `addFavorite`, che pesca l'URL dalla cache client
+  (`coverCache.js`) quando l'album non ce l'ha — e non ce l'ha mai, se viene da Gemini: lo
+  schema è artista/titolo/genere/anno/descrizione. Chi mostra quei dischi **deve passare
+  `coverUrl` a `MediaCard`** (`LibraryApp`, `HomeApp`, `CollectionApp` lo fanno): con quel
+  prop `AlbumCover` usa l'immagine e **non chiama il server**. Erano due falle che si
+  sommavano — si salvava `null` e comunque non lo si sarebbe usato — ed è il motivo per cui
+  la Collezione appariva subito e i Preferiti no.
 - **Skeleton**: `.skeleton` (carta) / `.skeleton-on-blue` (pannello IA) danno solo fondo
   + sweep `ft-shimmer`. **Il raggio va nel markup**, non nella classe: uno skeleton deve
   avere la forma dell'elemento che sostituisce (`rounded` per le cover, `rounded-pill`
@@ -478,6 +509,10 @@ redirect verso `fuoritracciastudio.vercel.app`.
   `BaseLayout` su un orologio finto. La verifica che conta: **si chiude sempre**, anche se
   non arriva nessun segnale.
 - Nessun'altra suite di test nel repo: il resto è verifica manuale via browser.
+- `npm run backfill:covers` — riempie `cover_url` nei preferiti che ce l'hanno vuoto
+  (capita se si salva un disco prima che la sua copertina si sia risolta). Invoca la funzione
+  `cover` vera in-process: stessa cache, stesse fonti, stesso matching, nessuna logica
+  duplicata. Parte a vuoto; scrive solo con `--scrivi`.
 - `npm run check:favorites` — controllo a mano della tabella `favorites`: dice se la
   migration `0006` è stata eseguita, quante righe ci sono e mostra le ultime salvate. Usa la
   SERVICE ROLE key da `.env` (bypassa la RLS): strumento di sviluppo, non parte del sito.
@@ -616,8 +651,10 @@ Resta da fare:
 - Fatto: le tre fonti copertine partono in parallelo, e dentro `fromMusicBrainz` i controlli
   Cover Art Archive sui primi 3 candidati sono anch'essi in parallelo (erano fino a 3
   round-trip in fila).
-- Interventi a basso rischio non ancora fatti: spostare/ridurre lo stagger delle richieste
-  copertina lato client (`index * 350ms` in `AlbumCover.jsx`)
+- Fatto anche lato client: le prime copertine di ogni superficie non sono più scaglionate
+  (prop `priority`), `srcset` su iTunes, e i preferiti servono la copertina salvata senza
+  passare dal server. Misurato in Libreria: copertine iTunes sotto i 100ms, zero chiamate a
+  `/api/cover`.
 - Da decidere (non tecnico, di prodotto): se rendere la verifica Discogs non bloccante, rompendo la garanzia attuale "mai un album non verificato"
 - Streaming della risposta Gemini: valutare, non urgente
 
@@ -638,6 +675,18 @@ Resta da fare:
 - Inserimento del nuovo logo quando pronto.
 
 ### Problemi aperti
+- **Le copertine da Cover Art Archive sono lente e non c'è molto da fare lato nostro.**
+  Reindirizzano ad `archive.org` (`dn721700.ca.archive.org`, `ia903208.us.archive.org`):
+  misurati 1061ms e 1803ms contro i 18-88ms di iTunes. Sono server d'archivio, non una CDN,
+  e sono incostanti. Riguardano circa il 12% delle copertine in cache. Due strade, nessuna
+  urgente: invertire la priorità in `cover.js` mettendo Last.fm davanti a CAA (ma il primo
+  caricamento di una misura Last.fm mai chiesta è anch'esso lento, vedi la convenzione sul
+  `srcset`), oppure copiare le copertine su Supabase Storage e servirle da lì — risolve alla
+  radice per tutte le fonti, ma è un lavoro vero.
+- **Resta un caso stretto sui preferiti**: salvare un disco *prima* che la sua copertina si
+  sia risolta lascia `cover_url` a NULL, e quel disco resta lento in Libreria. Si recupera
+  con `npm run backfill:covers`. Per chiuderlo del tutto servirebbe scrivere la copertina a
+  posteriori, quando si risolve per un album già salvato.
 - **La "piattaforma di streaming preferita" non esiste come dato.** In `SettingsPanel` i
   cinque bottoni sono `disabled` e il testo dice "Presto"; `src/lib/settings.js` persiste
   **solo** `lang` e *scarta attivamente* ogni altra chiave (`saveSettings` ricostruisce
