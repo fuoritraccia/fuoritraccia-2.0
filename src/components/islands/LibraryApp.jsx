@@ -165,6 +165,7 @@ export default function LibraryApp() {
             album={album}
             subtitle={album.artist}
             coverIndex={i}
+            coverUrl={album.coverUrl || ""}
             onRemove={handleRemove}
             removeLabel={`Togli ${album.title} dai preferiti`}
           />

@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "./supabase";
 import { getAuthState, subscribeAuth } from "./auth";
+import { readCover } from "./coverCache";
 
 /**
  * Preferiti — legati all'ACCOUNT, non al browser.
@@ -181,6 +182,19 @@ export async function addFavorite(album) {
   const user = requireUser();
   const id = albumId(album.artist, album.title);
 
+  // La copertina che l'utente sta guardando in questo momento e' gia' stata
+  // risolta da AlbumCover e sta nella cache client. Un album generato da
+  // Gemini NON la porta con se' (lo schema e' artista/titolo/genere/anno/
+  // descrizione), quindi senza questo passaggio `cover_url` restava sempre
+  // NULL e la Libreria rimetteva in coda una richiesta per ogni disco, a ogni
+  // apertura. Salvandola qui, la Libreria non chiama piu' il server: vedi
+  // il ramo `if (coverUrl)` in AlbumCover.
+  let cover = album.coverUrl || "";
+  if (!cover) {
+    const inCache = readCover(album.artist, album.title);
+    if (inCache && inCache.url) cover = inCache.url;
+  }
+
   const { data, error } = await supabase
     .from(TABLE)
     .upsert(
@@ -192,7 +206,7 @@ export async function addFavorite(album) {
         genre: album.genre || null,
         year: album.year ? String(album.year) : null,
         description: album.description || null,
-        cover_url: album.coverUrl || null,
+        cover_url: cover || null,
       },
       { onConflict: "user_id,album_key", ignoreDuplicates: true }
     )
@@ -212,7 +226,7 @@ export async function addFavorite(album) {
         genre: album.genre || "",
         year: album.year ? String(album.year) : "",
         description: album.description || "",
-        coverUrl: album.coverUrl || "",
+        coverUrl: cover,
         savedAt: new Date().toISOString(),
       };
 

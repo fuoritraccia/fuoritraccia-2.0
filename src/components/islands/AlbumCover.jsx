@@ -4,6 +4,54 @@ import { readCover, writeCover } from "../../lib/coverCache";
 const TINTS = ["bg-cover-rust", "bg-cover-pine", "bg-cover-plum"];
 
 /**
+ * Le tre fonti servono la stessa copertina a misure diverse cambiando un
+ * pezzo dell'URL. Misurato sulle immagini vere in cache:
+ *   iTunes   600px 68 KB · 400px 36 KB · 300px 23 KB
+ *   Last.fm  600px 110 KB · 400px 49 KB · 300px 28 KB
+ *   CAA      500px 56 KB · 250px 21 KB   (offre solo 250/500/1200)
+ *
+ * Serve un `srcset`, non un ridimensionamento secco: su uno schermo 2x una
+ * card da 250 CSS px vuole 500 pixel veri, quindi 600 non e' sprecato sul
+ * desktop — lo e' sul telefono. Con piu' candidati sceglie il browser.
+ *
+ * Niente di tutto questo tocca `cover.js` o la cache: si riscrive un URL
+ * gia' risolto. Se una fonte cambia forma dell'URL il pattern non combacia,
+ * `srcset` resta indefinito e si usa `src` come oggi — degrada, non si rompe.
+ */
+const FONTI_RIDIMENSIONABILI = [
+  {
+    test: /mzstatic\.com/,
+    misure: [300, 400, 600],
+    sostituisci: (u, m) => u.replace(/\/\d+x\d+([a-z]*)\.(jpe?g|png)/i, `/${m}x${m}$1.$2`),
+  },
+  {
+    test: /lastfm-img/,
+    misure: [300, 400, 600],
+    sostituisci: (u, m) => u.replace(/\/i\/u\/[^/]+\//, `/i/u/${m}x${m}/`),
+  },
+  {
+    test: /coverartarchive\.org/,
+    misure: [250, 500],
+    sostituisci: (u, m) => u.replace(/front-\d+/, `front-${m}`),
+  },
+];
+
+function coverSrcSet(url) {
+  if (!url) return undefined;
+  const fonte = FONTI_RIDIMENSIONABILI.find((f) => f.test.test(url));
+  if (!fonte) return undefined;
+  // Se la misura piu' piccola non cambia l'URL, il pattern non ha agganciato
+  // niente: meglio nessun srcset che un srcset di quattro URL identiche.
+  if (fonte.sostituisci(url, fonte.misure[0]) === url) return undefined;
+  return fonte.misure.map((m) => `${fonte.sostituisci(url, m)} ${m}w`).join(", ");
+}
+
+// Larghezza reale a cui la copertina viene disegnata, per far scegliere al
+// browser la misura giusta. Approssima le superfici esistenti: due colonne su
+// telefono, tre su tablet, riga/griglia su desktop.
+const COVER_SIZES = "(min-width: 1024px) 260px, (min-width: 640px) 30vw, 45vw";
+
+/**
  * Una copertina si è "assestata": trovata, o accertata inesistente. La
  * schermata di benvenuto conta questi eventi per capire quando la Home ha
  * davvero qualcosa da mostrare, invece di aspettare un tempo fisso.
@@ -31,7 +79,17 @@ function segnalaAssestata() {
  * della Collezione, dove l'immagine arriva dalla release Discogs esatta che si
  * possiede. Se c'è, si usa quella e la funzione `cover` non viene chiamata.
  */
-export default function AlbumCover({ artist, title, index = 0, rounded = true, className = "", coverUrl = "" }) {
+export default function AlbumCover({
+  artist,
+  title,
+  index = 0,
+  rounded = true,
+  className = "",
+  coverUrl = "",
+  // Le prime copertine di ogni superficie sono quelle che l'utente sta
+  // guardando: partono subito e con priorita' alta. Le altre restano pigre.
+  priority = index < 3,
+}) {
   // Stato iniziale già dalla cache: al rimontaggio la copertina è lì subito,
   // senza un fotogramma di skeleton. Inizializzatore pigro — non deve rigirare
   // a ogni render.
@@ -78,7 +136,12 @@ export default function AlbumCover({ artist, title, index = 0, rounded = true, c
 
     let alive = true;
     const ctrl = new AbortController();
-    // scaglionamento: evita 3 richieste simultanee (e i burst verso MusicBrainz)
+    // Scaglionamento SOLO per le copertine fuori schermo: evita di sparare
+    // tutte le richieste insieme senza che nessuno stia aspettando quelle
+    // immagini. Le prime no — ritardare di 350ms per indice una copertina che
+    // e' gia' sotto gli occhi voleva dire far aspettare piu' di un secondo la
+    // quarta card. Era questo, non il lazy loading, a far sembrare lente le
+    // copertine.
     const delay = setTimeout(() => {
       const url = `/.netlify/functions/cover?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`;
       fetch(url, { signal: ctrl.signal })
@@ -100,14 +163,14 @@ export default function AlbumCover({ artist, title, index = 0, rounded = true, c
             segnalaAssestata();
           }
         });
-    }, index * 350);
+    }, priority ? 0 : index * 350);
 
     return () => {
       alive = false;
       clearTimeout(delay);
       ctrl.abort();
     };
-  }, [artist, title, index, coverUrl]);
+  }, [artist, title, index, coverUrl, priority]);
 
   const noCover = done && !src;
   const waiting = !done || (src && !imgLoaded);
@@ -124,8 +187,11 @@ export default function AlbumCover({ artist, title, index = 0, rounded = true, c
       {src && (
         <img
           src={src}
+          srcSet={coverSrcSet(src)}
+          sizes={coverSrcSet(src) ? COVER_SIZES : undefined}
           alt={`Copertina di ${title} — ${artist}`}
-          loading="lazy"
+          loading={priority ? "eager" : "lazy"}
+          fetchpriority={priority ? "high" : undefined}
           decoding="async"
           onLoad={() => setImgLoaded(true)}
           onError={() => {

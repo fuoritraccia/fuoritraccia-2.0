@@ -11,7 +11,8 @@
     "test:swipe": "node scripts/test-scopri-swipe.mjs",
     "test:splash": "node scripts/test-splash.mjs",
     "test:home": "node scripts/test-home-persist.mjs",
-    "check:favorites": "node scripts/check-favorites.mjs"
+    "check:favorites": "node scripts/check-favorites.mjs",
+    "backfill:covers": "node scripts/backfill-favorite-covers.mjs"
   },
   "dependencies": {
     "@astrojs/react": "^3.6.0",

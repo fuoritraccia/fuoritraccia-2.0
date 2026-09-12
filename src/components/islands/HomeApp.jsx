@@ -400,6 +400,7 @@ export default function HomeApp() {
                 album={a}
                 subtitle={a.artist}
                 coverIndex={i}
+                coverUrl={a.coverUrl || ""}
                 width="w-40 sm:w-44"
               />
             ))}
