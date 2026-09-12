@@ -3,6 +3,7 @@ import { addFavorite, removeFavorite, isSavedIn } from "../../lib/library";
 import { requireAuth, canSave } from "../../lib/auth";
 import { getSpotifyConnection, playAlbum } from "../../lib/spotify";
 import { getSettings } from "../../lib/settings";
+import { STREAMING } from "../../data/streaming";
 import { useAuth } from "../../hooks/useAuth";
 import { useFavorites } from "../../hooks/useFavorites";
 import AlbumCover from "./AlbumCover";
@@ -36,14 +37,23 @@ function spotifyPreferito() {
   }
 }
 
+/**
+ * I link "Apri su" — portano FUORI dal sito, a differenza del tasto
+ * "Riproduci su Spotify" qui sotto, che fa partire l'audio senza uscire.
+ * Con una piattaforma preferita se ne mostra UNA SOLA:
+ * chi ha gia' deciso dove ascolta non ha bisogno di vedere le altre cinque,
+ * e la scheda resta pulita. Senza preferenza si mostrano tutte.
+ *
+ * Il `.length ? : ` non e' scaramanzia: se un giorno una piattaforma sparisse
+ * da `data/streaming.js` restando salvata nelle preferenze di qualcuno, senza
+ * quel fallback la sezione sarebbe vuota invece che completa.
+ */
 function platformsFor(album) {
   const q = encodeURIComponent(`${album.artist} ${album.title}`);
-  return [
-    { label: "Spotify", url: `https://open.spotify.com/search/${q}` },
-    { label: "Apple Music", url: `https://music.apple.com/search?term=${q}` },
-    { label: "Amazon Music", url: `https://music.amazon.com/search/${q}` },
-    { label: "YouTube", url: `https://www.youtube.com/results?search_query=${q}` },
-  ];
+  const scelta = getSettings().streaming;
+  const filtrate = scelta ? STREAMING.filter((p) => p.label === scelta) : STREAMING;
+  const elenco = filtrate.length ? filtrate : STREAMING;
+  return elenco.map((p) => ({ label: p.label, url: p.url(q) }));
 }
 
 /**
@@ -337,6 +347,32 @@ export default function AlbumDetailOverlay() {
             </div>
           </div>
 
+          <div className="mt-8">
+            <p className="text-[13px] font-semibold text-ink mb-2.5">Apri su</p>
+            {/* Riga a scorrimento, stesso pattern di ChipRow in ScopriApp: i
+                margini negativi la fanno arrivare fino al bordo del pannello e
+                il padding interno li compensa, così si capisce che continua
+                oltre invece di sembrare troncata. `-mx-5 sm:-mx-8` ricalca il
+                padding del contenitore (`px-5 sm:px-8`): se quello cambia,
+                vanno cambiati insieme. Il fade di `.row-fade` sfuma su
+                `--ft-paper`, che è il fondo di questo pannello. */}
+            <div className="row-fade -mx-5 sm:-mx-8">
+              <div className="row-scroll px-5 sm:px-8 pb-1" style={{ gap: 8 }}>
+                {platforms.map((p) => (
+                  <a
+                    key={p.label}
+                    href={p.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="tap rounded-pill bg-paper-sunk px-4 py-2 text-[13px] font-medium text-ink transition hover:bg-paper-deep"
+                  >
+                    {p.label}
+                  </a>
+                ))}
+              </div>
+            </div>
+          </div>
+
           {mostraPlay && (
             <div className="mt-8">
               <button
@@ -364,23 +400,6 @@ export default function AlbumDetailOverlay() {
               {playMsg.message}
             </p>
           )}
-
-          <div className="mt-8">
-            <p className="text-[13px] font-semibold text-ink mb-2.5">Ascolta su</p>
-            <div className="flex flex-wrap gap-2">
-              {platforms.map((p) => (
-                <a
-                  key={p.label}
-                  href={p.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="tap rounded-pill bg-paper-sunk px-4 py-2 text-[13px] font-medium text-ink transition hover:bg-paper-deep"
-                >
-                  {p.label}
-                </a>
-              ))}
-            </div>
-          </div>
 
           <div className="mt-8 rounded bg-blue text-blue-ink px-5 sm:px-6 py-5">
             <AlbumInfoPanel album={album} open />

@@ -86,10 +86,14 @@ src/
                          tutta la navigazione (vedi Convenzioni)
   hooks/useAuth.js        hook condiviso sullo stato auth
   hooks/useFavorites.js   hook condiviso sui preferiti dell'account (tabella `favorites`)
+                         `lib/spotify.js` = stato del collegamento (cache per utente)
+                         + `playAlbum()`
   styles/global.css       token CSS, .card / .row-scroll / .app-shell / overlay, reduced-motion
 api/*.js                 backend VIVO (Vercel): gemini, cover, album-lookup, weather, discogs
 netlify/functions/*.js   le stesse cinque in formato Netlify — in stand-by, non servono traffico
-api/spotify/*.js         login + callback OAuth Spotify — solo Vercel, nessun gemello
+api/spotify/*.js         OAuth + riproduzione Spotify — solo Vercel, nessun gemello.
+                         `_refreshToken.js` NON e' un endpoint: il prefisso `_` lo
+                         esclude dal routing di Vercel (vedi Convenzioni)
 api/README.md            dettagli sulle due copie
 scripts/compare-functions.mjs  test di parità fra le due copie (`npm run test:parity`)
 supabase/migrations/*.sql  DDL — da eseguire manualmente nel SQL Editor Supabase, non c'è un runner
@@ -165,7 +169,8 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
 - **Profilo** (`profilo.astro` → `ProfilePanel.jsx`): blocco account (login/logout Google)
   + `SettingsPanel.jsx` (lingua, connessione Discogs `#discogs`, placeholder streaming).
 - **Overlay dettaglio album** (`AlbumDetailOverlay.jsx`, montato in BaseLayout): qualsiasi
-  card lo apre con `ft:open-album`. Contiene cover, salva, link "Ascolta su", pannello IA
+  card lo apre con `ft:open-album`. Contiene cover, salva, link "Apri su" (escono dal sito)
+  e "Riproduci su Spotify" (audio senza uscire), pannello IA
   (`AlbumInfoPanel`) + chat. Apre con `history.pushState({ftOverlay:true})` così il tasto
   indietro lo chiude senza toccare la history di `ScopriApp` (che ora ignora `ftOverlay`).
 
@@ -227,6 +232,12 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   meta-refresh verso `?spotify_error=missing_params` col dominio di `astro.config` incollato
   dentro. Farlo funzionare richiederebbe `output: 'hybrid'` + adapter Vercel, cioè un cambio
   di architettura. Le funzioni in `api/` girano a ogni richiesta e non richiedono niente.
+- **Helper condivisi dentro `api/`: prefisso `_`.** Su Vercel **ogni** file in `api/` diventa
+  una route — un modulo di utilità ci finirebbe esposto al mondo. I file che iniziano con
+  underscore sono esclusi dal routing: è così che vive `api/spotify/_refreshToken.js`, che
+  maneggia il refresh token. Verificato sul campo, non dato per scontato: il file esiste ma
+  `/api/spotify/_refreshToken` risponde 404. (Lo stesso trucco varrebbe per una sottocartella
+  `_`-prefixata lato Netlify, mai fatta perché lì le funzioni restano duplicate apposta.)
 - **`process.env`, non `import.meta.env`, dentro le funzioni.** `import.meta.env` la
   sostituisce Vite al build: non legge le variabili a runtime e, per un segreto, è la forma
   che rischia di finire in un bundle. Vale in particolare per `SPOTIFY_CLIENT_SECRET`.
@@ -425,14 +436,29 @@ redirect verso `fuoritracciastudio.vercel.app`.
 | `GEMINI_API_KEY` | `gemini.js`, `album-lookup.js` | Sì, senza il sito non genera risultati |
 | `DISCOGS_TOKEN` | verifica album, ricerca Collezione | Sì per verifica/collezione, degrada senza |
 | `LASTFM_API_KEY` | terza fonte copertine in `cover.js` (`album.getinfo`) | No — assente = la fonte tace, iTunes e Cover Art Archive restano |
-| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` / `SPOTIFY_REDIRECT_URI` | collegamento account Spotify (`api/spotify/*`) | No — assenti = le funzioni rispondono 503 / `?spotify_error=not_configured`. **`SPOTIFY_REDIRECT_URI` deve coincidere alla lettera con quella registrata nella dashboard Spotify**, o lo scambio del code fallisce con `invalid_grant` |
+| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` / `SPOTIFY_REDIRECT_URI` | collegamento e riproduzione Spotify (`api/spotify/*`) | Impostate su Vercel (2026-09-12). Assenti = 503 / `?spotify_error=not_configured`. **`SPOTIFY_REDIRECT_URI` deve coincidere alla lettera con quella registrata nella dashboard Spotify**, o lo scambio del code fallisce con `invalid_grant`. In locale punta a `http://127.0.0.1:4321/...` (Spotify non accetta `localhost`, vuole l'IP di loopback), su Vercel al dominio di produzione: sono due valori diversi |
 | `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY` | login, Preferiti (`favorites`), Collezione | No per sfogliare il sito, **sì per salvare**: assenti = niente login e niente salvataggi |
 | `SUPABASE_SERVICE_ROLE_KEY` | scrittura cache copertine (`cover_cache`) | No — assente = copertine funzionano ma non si cachano. **Da verificare su Vercel**: se la risposta di `cover` dice `cache:"off"`, è questa che manca |
 
 ## Comandi
 
 - `npm run dev` — solo Astro, **le funzioni serverless NON rispondono** (404 su `/.netlify/functions/*`, il sito degrada bene: copertine restano placeholder, ricerche falliscono con l'errore gestito).
-- `netlify dev` (richiede `netlify-cli`, vedi config `netlify-dev` in `.claude/launch.json` come riferimento) — stack completo incluse le funzioni, usa `.env` in locale. **Attenzione: esegue `netlify/functions/*.js`, cioè la copia in stand-by, non quella che gira in produzione.** Per la logica condivisa va benissimo (le due copie sono gemelle, `test:parity` lo garantisce), ma un difetto che sta nell'involucro Vercel — com'è stato l'import dinamico di supabase-js in `api/cover.js` — qui non si vede. Valutare `vercel dev` per provare la copia vera: vedi Roadmap. Se un'istanza precedente è stata terminata in modo brusco può restare un processo `node` orfano sulla porta 8888: la nuova istanza parte comunque ma su una porta casuale. Se succede, individuare il processo (`netstat -ano` sulla 8888) e chiuderlo prima di riavviare.
+- **`vercel dev --listen 4321` — è questo il comando per lo sviluppo locale.** Esegue
+  `api/*.js`, cioè il codice che gira davvero in produzione, e legge `.env` così com'è
+  (verificato: niente `vercel env pull`). La porta 4321 non è un capriccio — deve combaciare
+  con `SPOTIFY_REDIRECT_URI` in `.env` e con la redirect URI registrata nella dashboard
+  Spotify. Richiede `npm i -g vercel`, `vercel login` e `vercel link --project fuoritraccia-2-0`
+  (il progetto si chiama così; `fuoritracciastudio` è solo il dominio).
+  **Attenzione alla memoria**: `vercel dev` avvia un processo node per ogni invocazione di
+  funzione, e aprire `/scopri` ne fa partire parecchie insieme per le copertine. Se le
+  funzioni iniziano a rispondere **502** con `failed with exit code 3221225794` nel log
+  (`0xC0000142`, Windows non riesce più ad avviare processi), non è un bug del codice: è RAM
+  finita. Si chiude l'albero (`taskkill /PID <pid> /T /F`) e si riavvia.
+- `netlify dev` — **esegue `netlify/functions/*.js`, la copia in stand-by**: non ha le
+  funzioni Spotify, che vivono solo in `api/`. Utile solo per le cinque storiche, e nemmeno
+  troppo: un difetto che sta nell'involucro Vercel (com'è stato l'import dinamico di
+  supabase-js in `api/cover.js`) qui non si vede. Se un'istanza precedente è stata terminata
+  in modo brusco può restare un processo `node` orfano sulla porta 8888.
 - `npm run build` — build statica in `dist/`. Stessa build su entrambe le piattaforme.
 - `npm run test:parity` — confronta le funzioni `netlify/functions/*` con le gemelle `api/*`:
   invoca le due versioni in-process con la stessa richiesta e verifica che status, header e
@@ -470,9 +496,14 @@ redirect verso `fuoritracciastudio.vercel.app`.
 ## Roadmap — cose da fare, in ordine di priorità indicativo
 
 ### Verifica a schermo — arretrato
-Tutto il lavoro dal redesign in poi è stato scritto **senza controllo visivo** (build e
-risposte delle function verificate, resa e interazioni no). Serve `netlify dev`, su mobile
-**e** desktop:
+Gran parte del lavoro dal redesign in poi è stata scritta **senza controllo visivo** (build e
+risposte delle function verificate, resa e interazioni no). Si usa `vercel dev --listen 4321`
+(vedi Comandi), su mobile **e** desktop.
+
+*Sfoltito il 2026-09-12: Home, `/scopri`, Libreria e Profilo sono stati aperti in un browser
+vero, e il flusso Spotify (collegamento → riproduzione → rinnovo del token) è stato provato
+end-to-end. Resta l'elenco qui sotto, che riguarda dettagli di resa e interazione non ancora
+guardati uno per uno — e **tutto quanto su mobile**, dove non si è ancora visto niente.*
 - Schermate: Home, Scopri (idle e attivo), overlay dettaglio, Libreria (entrambi i tab), Profilo.
 - **Nuovo, non ancora visto a schermo**: tutto l'evento immersivo `/scopri` — transizione
   di apertura/chiusura (`ft-scopri-rise`/`-fall`, verso corretto da qualunque pagina, non
@@ -489,28 +520,53 @@ risposte delle function verificate, resa e interazioni no). Serve `netlify dev`,
 - Zoom iOS sui campi: deve essere sparito ovunque.
 - Benvenuto prima visita / saluto col nome.
 
-### Spotify — fatto e da fare
-Fatto: `api/spotify/login.js` (verifica il bearer Supabase, registra lo `state`, restituisce
-l'URL di autorizzazione) e `api/spotify/callback.js` (consuma lo state, scambia il code,
-salva in `spotify_accounts`), più la migration `0007`. I rami d'errore sono provati in
-locale; il giro completo no, servono le credenziali Spotify su Vercel.
+### Spotify — fatto, e cosa resta
+**Funziona end-to-end**, provato sull'account reale in locale con `vercel dev` (2026-09-12):
+collegamento, riproduzione, e rinnovo del token senza che l'utente se ne accorga.
+
+- `api/spotify/login.js` — verifica il bearer Supabase, registra uno `state` usa-e-getta
+  (TTL 10 min), risponde `{ url }`. Non fa redirect: la chiamata arriva da un'isola.
+- `api/spotify/callback.js` — consuma lo state, scambia il code, upsert su `spotify_accounts`.
+  `Location` **relativo**, così nessun dominio resta incollato nel codice.
+- `api/spotify/play.js` — avvia un album sul dispositivo attivo. Accetta `{ uri }` ma di
+  fatto riceve `{ artist, title }`, perché **un URI Spotify in questo progetto non esiste**:
+  un album è `{artist, title, genre, year, description}` dalla generazione al salvataggio, e
+  i link "Apri su" dell'overlay sono *ricerche*, non album. La funzione risolve con la
+  ricerca Spotify e **verifica che il risultato corrisponda** — un album sbagliato che parte
+  a volume è peggio di una copertina sbagliata.
+- `api/spotify/_refreshToken.js` — non è un endpoint (prefisso `_`, vedi Convenzioni).
+  Rinnova il token quando manca meno di un minuto alla scadenza.
+- `src/lib/spotify.js` — stato del collegamento, con cache di modulo per utente (l'overlay si
+  apre e si chiude di continuo), più `playAlbum()`. **La `select` elenca le colonne**: su
+  `spotify_accounts` i grant sono per colonna, un `select *` fallisce con permission denied.
+- UI: pulsante in `ProfilePanel.jsx` (+ lettura di `?spotify_connected` / `?spotify_error`) e
+  "Riproduci su Spotify" in `AlbumDetailOverlay.jsx`.
+
+**Due cose apprese guardando Spotify rispondere davvero**, non dalla documentazione:
+- al rinnovo **non rimanda un `refresh_token`**, e quello vecchio resta valido: la colonna si
+  omette, non si scrive `null`. È `NOT NULL`, quindi l'update fallirebbe — ma anche fosse
+  nullable, azzerarla scollegherebbe l'utente al primo rinnovo riuscito.
+- `token_expired` ha un significato solo, ora: refresh rifiutato (accesso revocato o password
+  cambiata). I guasti passeggeri (rete, 5xx) sono `play_failed`, "riprova" — mandare qualcuno
+  a ricollegare l'account per un 503 di Spotify sarebbe un consiglio sbagliato.
+
 La `0007` versiona **tre** tabelle create a mano su Supabase: `spotify_oauth_state`,
 `spotify_accounts` e `device_pairings` (quest'ultima non ancora usata da nessun codice).
 **Erano rimaste senza `grant` per `service_role`** — 42501 su tutte e tre — quindi la
-migration non è solo documentazione: finché non gira, il callback risponde sempre
-`?spotify_error=state_lookup_failed`. Su `spotify_accounts` il grant ad `authenticated` è
-**per colonna**: `access_token` e `refresh_token` non arrivano al browser, anche se la policy
-esistente (`for all` sulla propria riga) da sola lo permetterebbe.
-Da fare:
-- UI in `ProfilePanel.jsx`: il pulsante "Collega Spotify" (chiama `login` col token della
-  sessione in `Authorization`, poi `window.location = url`) e la lettura di
-  `?spotify_connected=1` / `?spotify_error=...` al ritorno. Il placeholder streaming è già lì.
-- Funzione di refresh del token: `expires_in` è un'ora. Nota: al refresh Spotify non rimanda
-  sempre un `refresh_token`, e quello vecchio resta valido — il callback già non lo
-  sovrascrive con null, chi scrive il refresh faccia lo stesso.
-- Funzione per scollegare l'account (delete su `spotify_accounts`): la RLS non dà al client
-  il permesso di cancellare, di proposito.
-- `AlbumDetailOverlay.jsx`: filtrare l'array `platforms` sulla piattaforma preferita.
+migration non era solo documentazione: senza, il callback rispondeva sempre
+`?spotify_error=state_lookup_failed`.
+
+Resta da fare:
+- **Scollegare l'account**: serve una funzione serverless, perché la RLS non dà al client il
+  permesso di cancellare da `spotify_accounts`, di proposito.
+- **"Connesso come ..." in `ProfilePanel`**: oggi il pulsante dice "Collega Spotify" anche a
+  chi lo ha già collegato. Il dato c'è (`getSpotifyConnection()` in `lib/spotify.js`), manca
+  solo l'interfaccia.
+- **401 durante la riproduzione**: se Spotify invalida il token fra il nostro controllo e
+  l'uso, non ritentiamo con un refresh — mappiamo su `token_expired`. Finestra stretta,
+  recuperabile.
+- `AlbumDetailOverlay.jsx`: filtrare l'array `platforms` sulla piattaforma preferita, quando
+  la preferenza esisterà davvero (vedi "Problemi aperti").
 
 ### Decisioni aperte dopo la dismissione di Netlify
 - **Che fare della copia `netlify/functions/*`.** Non serve più traffico, ma è allineata e
@@ -518,8 +574,6 @@ Da fare:
   buttarla = un file solo da aggiornare per funzione, e via anche `netlify.toml`,
   `public/_redirects`, `npm run test:parity`, `api/README.md`. **Da decidere, non di
   iniziativa.**
-- **Sviluppo locale**: `netlify dev` esegue la copia in stand-by. Valutare `vercel dev`, che
-  esegue `api/*.js` — cioè il codice vero — e leggerebbe comunque `.env`.
 - **`site` in `astro.config.mjs` è `https://fuoritraccia.com`**, e da lì il sitemap genera le
   URL canoniche. Se quel dominio non punta più al sito, il sitemap sta dichiarando indirizzi
   sbagliati: va allineato a `fuoritracciastudio.vercel.app` (o al dominio custom, se c'è).
@@ -533,15 +587,13 @@ Da fare:
 - `AlbumChat.jsx` è codice morto: decidere se rimuoverlo.
 
 ### In corso adesso
-- **Preferiti su account — da verificare a schermo.** Migration `0006_favorites.sql` da
-  eseguire a mano nel SQL Editor; poi, con `netlify dev`: salvare da loggati e controllare
-  con `npm run check:favorites` che la riga arrivi in `favorites`; da sloggati il pulsante
-  deve invitare al login e non scrivere niente; al logout Libreria e riga "Salvati di
-  recente" in Home devono svuotarsi all'istante. Scritto e verificato solo in build + suite
-  esistenti, non ancora a occhio in un browser.
-- **Sloggamento periodico — diagnosi in corso.** In `src/lib/auth.js` c'è un registro
-  temporaneo (`sessionStorage`, chiave `fuoritraccia_auth_log`, si rilegge con
-  `__ftAuthLog()` dalla console) che annota ogni cambio di stato della sessione con evento,
+- **Sloggamento periodico — diagnosi ancora aperta, registro da tenere.** Non è stato
+  risolto: semplicemente non si è più ripresentato, e "non è successo di nuovo" non è una
+  diagnosi. Il registro in `src/lib/auth.js` **resta finché non capita almeno una volta con
+  il registro attivo**, o finché non si decide che il problema era il doppio dominio e basta.
+  Toglierlo adesso vorrebbe dire ricominciare da zero alla prossima segnalazione.
+  Com'è fatto: `sessionStorage`, chiave `fuoritraccia_auth_log`, si rilegge con
+  `__ftAuthLog()` dalla console; annota ogni cambio di stato della sessione con evento,
   scadenza del token e **origin**. Escluso: `signOut()` involontari, doppio client Supabase,
   `transition:persist` (lo store di auth è a livello di modulo, sopravvive alle view
   transition a prescindere). Sospetti in ordine: (1) **più origin** — la sessione vive nel
@@ -553,8 +605,6 @@ Da fare:
   refresh token; (3) "Redirect URLs" su Supabase: devono contenere il dominio Vercel. Il campo
   `origin` nel registro dice subito quale dei tre è. **Togliere il registro quando il punto è
   chiuso.**
-- Impostazioni → Profilo: piattaforma di streaming preferita (placeholder già in UI), filtrare
-  l'array `platforms` in `AlbumDetailOverlay.jsx` quando scelta.
 - **Copertine in produzione — da verificare.** La cache scrive (provata contro il DB reale) e
   Last.fm è in catena, ma in produzione (Vercel) resta da controllare due cose, entrambe leggibili
   dal pannello Rete: che una risposta di `cover` dica `cache:"hit"` alla seconda visita (se
@@ -588,6 +638,15 @@ Da fare:
 - Inserimento del nuovo logo quando pronto.
 
 ### Problemi aperti
+- **La "piattaforma di streaming preferita" non esiste come dato.** In `SettingsPanel` i
+  cinque bottoni sono `disabled` e il testo dice "Presto"; `src/lib/settings.js` persiste
+  **solo** `lang` e *scarta attivamente* ogni altra chiave (`saveSettings` ricostruisce
+  l'oggetto da zero); `user_profiles` non ha colonne streaming. Quindi ogni condizione del
+  tipo "se la preferenza è X" ricade sempre sul ramo "non impostata".
+  `AlbumDetailOverlay.spotifyPreferito()` legge comunque da `getSettings().streaming` invece
+  di inventare uno stato parallelo: il giorno in cui la preferenza diventerà reale, quel
+  codice funzionerà senza modifiche — **ma `settings.js` dovrà smettere di scartare la
+  chiave**, o continuerà a leggere `undefined` per sempre.
 - `AlbumChat.jsx` (codice morto) potrebbe avere lo stesso problema di import che aveva
   `LibraryTeaser.jsx`: finché `vercel dev` parte, non ce l'ha. Se un giorno il dev server si
   rifiuta di avviarsi citando un export mancante, guardare lì.
