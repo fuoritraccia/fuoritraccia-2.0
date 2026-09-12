@@ -8,7 +8,7 @@ Guida di ripresa lavoro per Claude Code (o chiunque altro) su questo progetto, s
 
 ## Cos'è
 
-Sito di scoperta musicale: l'utente scrive una richiesta libera o sceglie una di 6 atmosfere fisse, riceve 3 album (mai singoli) generati da Gemini e verificati su Discogs. Estetica: tema unico chiaro e caldo (carta vintage anni 70), densità bassa, copertina protagonista di ogni card. Nessuna modalità scura.
+Sito di scoperta musicale: l'utente scrive una richiesta libera o sceglie una delle 8 atmosfere fisse, riceve 3 album (mai singoli) generati da Gemini e verificati su Discogs. Dietro, per le richieste vaghe, ci sono due fasi: prima le direzioni musicali, poi i dischi (vedi Convenzioni). Estetica: tema unico chiaro e caldo (carta vintage anni 70), densità bassa, copertina protagonista di ogni card. Nessuna modalità scura.
 
 ## Stack e architettura
 
@@ -178,7 +178,15 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
   indietro lo chiude senza toccare la history di `ScopriApp` (che ora ignora `ftOverlay`).
 
 ### Invariato dal redesign
-- **Riconoscimento intento**: `detectSimilarity()` / `looksLikeTitle()` in `ScopriApp.jsx`.
+- **Riconoscimento intento**: `detectSimilarity()` / `looksLikeTitle()` in `ScopriApp.jsx`,
+  poi `album-lookup` che classifica in **tre** modalità: `exact` (un disco preciso, verificato
+  su Discogs), **`artist`** (la produzione di un artista: "album di X", "dischi di X",
+  "discografia di X", "il meglio di X", o anche il solo nome) e `mood` (tutto il resto).
+  La modalità `artist` è arrivata tardi, e la sua assenza era un buco serio: "album di
+  Calcutta" cadeva fra i mood e veniva trattato come uno stato d'animo, restituendo dischi
+  senza alcun rapporto con l'artista chiesto. Il client filtra anche sul nome
+  (`artistOnly` in `runSearch`), perché **Discogs verifica che il disco ESISTA, non che sia
+  di quell'artista**: cercando "artista titolo" un accostamento sbagliato può passare.
 - **Copertine**: sempre lato server da `cover.js`. Cache Supabase, poi **iTunes, MusicBrainz/CAA
   e Last.fm chiamate in parallelo**; matching Dice ≥ 0.85 per tutte e tre. La priorità è **per
   fonte, non per chi risponde prima**: iTunes → Cover Art Archive → Last.fm (iTunes ha le
@@ -222,6 +230,18 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
 
 - **Naming file**: `PascalCase.jsx` per isole React, `PascalCase.astro` per componenti/pagine Astro, `camelCase.js` per `lib/`/`data/`/`hooks/`.
 - **Isole vs lib**: `data/*.js` = solo dati/costanti, zero side-effect, zero fetch. `lib/*.js` = wrapper con side-effect (localStorage, Supabase, fetch). Le isole in `components/islands/` orchestrano UI + chiamano `lib/`.
+- **La verifica Discogs prova per gradi, e non è pedanteria.** `verifyWithDiscogs` in
+  `gemini.js` tenta **master e poi release**, e per ciascuno anche il titolo **senza le code
+  fra parentesi**. Ogni grado nasce da un disco vero che veniva buttato:
+  *Gazzelle — Superbattito* dà 0 risultati fra i master e 2 fra le release (l'indie italiano
+  su Discogs spesso esiste solo come release); *Frah Quintale — "Banzai (Lato A)"* dà 0,
+  perché il disco vero è *(Lato Blu)* e su Discogs l'album è semplicemente *Banzai*.
+  Cercando solo i master e solo la stringa intera si tornava con **un risultato su tre**.
+  Misurato su 8 dischi veri e 4 inventati: nessun falso scarto, nessun falso passaggio —
+  chi tocca questa funzione rifaccia quella misura, perché allentarla troppo rompe la
+  garanzia "mai un album non verificato".
+  Un errore di rete o un rate limit **non** è una prova di inesistenza: in quel caso il disco
+  si tiene. Costo: fino a 4 interrogazioni per album inesistente, e si paga solo lì.
 - **Funzioni Netlify**: CommonJS (`exports.handler = async (event) => {...}`), oggetto `CORS` con gli header ripetuto in ogni file (non condiviso), branch `OPTIONS` sempre per primo, `JSON.parse(event.body || "{}")` in try/catch, risposta sempre `{statusCode, headers, body: JSON.stringify(...)}`. **Codice duplicato tra funzioni apposta** (es. `normalize()`/Dice-similarity in sia `cover.js` sia `album-lookup.js`): Netlify tratta ogni file in `netlify/functions/` come una function a sé, un modulo condiviso richiederebbe una sottocartella `_`-prefixata (non ancora fatto).
 - **Dipendenze npm nelle funzioni Vercel: import STATICO.** `@vercel/nft` traccia le
   dipendenze al build guardando gli import; un `await import("...")` dentro una funzione può
@@ -331,6 +351,32 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   `.ft-chip-input` / `.ft-chip-input-wrap`: 16px reali + `transform: scale(.8125)` + wrapper
   compensato. Mai `user-scalable=no` nel viewport. Focus dei campi: `rgba(36,28,21,.35)`, mai
   l'arancio (`.ft-searchfield` sposta il focus sul contenitore a pillola via `focus-within`).
+- **Le due fasi di `/scopri`, e quando NON si applicano.** Con temperature 0.0 e una sola
+  domanda "dammi 3 album", il modello si ferma sempre sul centroide più ovvio: per "giornata
+  al mare" usciva l'estate radiofonica e mai il reggae. Ora una chiamata piccola chiede sei
+  **direzioni musicali** (`DIRECTIONS_SYSTEM`), se ne pescano **tre a caso** e la chiamata
+  vera chiede un album per ciascuna. La diversità diventa un vincolo scritto nella domanda
+  invece di una speranza affidata al prompt.
+  Le direzioni di ogni atmosfera stanno in `direzioniCache` (livello di modulo, come
+  `coverCache`): dal secondo tap in poi la chiamata in più sparisce, e la varietà resta
+  perché la casualità sta in **quali tre** si pescano.
+  **Si attivano solo se la richiesta è VAGA** — un'atmosfera, o un mood scritto a mano. Se
+  l'utente nomina un artista, un titolo o un genere preciso ("album di Calcutta", "post punk
+  inglese anni 80"), la direzione l'ha già data lui e aggiungerne tre a caso fa uscire dischi
+  che non c'entrano niente: è successo, ed era una regressione vera. La guardia usa
+  `looksLikeTitle`, la stessa euristica che decide se interrogare `album-lookup` — non se ne
+  introduce una seconda da tenere allineata. Fuori gioco anche con `filtersActive`, `pin`,
+  `exclude` e `source:"favorites"`.
+- **Si chiedono CINQUE album, se ne mostrano tre.** Gli ultimi due sono riserve. Quando la
+  verifica Discogs scartava qualcosa si finiva con 1 o 2 card invece di 3, ed era il difetto
+  più visibile del sito. Non serve una seconda chiamata: le riserve viaggiano nella stessa
+  risposta e la verifica era già parallela. Il `.slice(0, 3)` del client viene dopo i filtri,
+  quindi prende automaticamente i primi tre sopravvissuti. Stesso trattamento ai preferiti,
+  dove a scartare è l'enforcement contro la libreria.
+- **`vistiInSessione`**: titoli già mostrati per una richiesta, uniti ad `avoid` nel prompt.
+  Senza, la stessa ricerca ripeteva i dischi canonici. Se una ricerca torna **vuota** e c'erano
+  esclusioni attive, si **ritenta una volta sola azzerandole** prima di dire "nessun
+  risultato": quasi mai è il genere a essere povero, sono i vincoli accumulati.
 - **Ricerca — parametri e sorgente** (`ScopriApp.jsx`, su `/scopri`): `?mood=<testo>` (generi,
   testo libero, "Album simili"), `?r=<slug>` / `?r=monoliti`, `?atmo=<key>` (atmosfera →
   variante random da `data/atmospheres.js`), `?source=favorites` (Gemini sceglie dai
@@ -465,6 +511,7 @@ redirect verso `fuoritracciastudio.vercel.app`.
 | Chiave | Serve a | Obbligatoria? |
 |---|---|---|
 | `GEMINI_API_KEY` | `gemini.js`, `album-lookup.js` | Sì, senza il sito non genera risultati |
+| `GEMINI_MODEL` | forza un modello in cima alla catena di fallback | No — senza, si usa `gemini-3.6-flash`. Il client però chiede esplicitamente `gemini-3.5-flash-lite` (`GEMINI_MODEL` in `ScopriApp.jsx`/`AlbumInfoPanel.jsx`) |
 | `DISCOGS_TOKEN` | verifica album, ricerca Collezione | Sì per verifica/collezione, degrada senza |
 | `LASTFM_API_KEY` | terza fonte copertine in `cover.js` (`album.getinfo`) | No — assente = la fonte tace, iTunes e Cover Art Archive restano |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` / `SPOTIFY_REDIRECT_URI` | collegamento e riproduzione Spotify (`api/spotify/*`) | Impostate su Vercel (2026-09-12). Assenti = 503 / `?spotify_error=not_configured`. **`SPOTIFY_REDIRECT_URI` deve coincidere alla lettera con quella registrata nella dashboard Spotify**, o lo scambio del code fallisce con `invalid_grant`. In locale punta a `http://127.0.0.1:4321/...` (Spotify non accetta `localhost`, vuole l'IP di loopback), su Vercel al dominio di produzione: sono due valori diversi |
@@ -675,6 +722,13 @@ Resta da fare:
 - Inserimento del nuovo logo quando pronto.
 
 ### Problemi aperti
+- **Il modello non è il collo di bottiglia — misurato, non supposto.** Quando `/scopri` dà
+  risultati deludenti la tentazione è cambiare modello o chiave. Provato: `gemini-3.5-flash-lite`
+  conosce la discografia di Calcutta, De André e Battisti con gli anni giusti;
+  `gemini-3.6-flash` dà la **stessa identica risposta** in 7,4s invece di 1,6 — quattro volte
+  e mezzo più lento a parità di risultato. Le lacune che sembravano "il modello è scarso"
+  erano: nessun percorso per le richieste per artista, una verifica Discogs troppo rigida, e
+  tre risultati chiesti senza riserve. Prima di toccare il modello, misurare quale dei tre è.
 - **Le copertine da Cover Art Archive sono lente e non c'è molto da fare lato nostro.**
   Reindirizzano ad `archive.org` (`dn721700.ca.archive.org`, `ia903208.us.archive.org`):
   misurati 1061ms e 1803ms contro i 18-88ms di iTunes. Sono server d'archivio, non una CDN,
@@ -699,16 +753,12 @@ Resta da fare:
 - `AlbumChat.jsx` (codice morto) potrebbe avere lo stesso problema di import che aveva
   `LibraryTeaser.jsx`: finché `vercel dev` parte, non ce l'ha. Se un giorno il dev server si
   rifiuta di avviarsi citando un export mancante, guardare lì.
-- Risultati ripetitivi cliccando le stesse tile: per le **atmosfere** c'è il pool di 3-4
-  varianti di prompt (`data/atmospheres.js`). Manca ancora: varianti per i **generi**, e una
-  lista di esclusione degli album già mostrati nella sessione.
+- Risultati ripetitivi: in gran parte risolto (pool di varianti per atmosfera, tre direzioni
+  pescate a caso, `vistiInSessione`). Manca ancora: varianti di prompt per i **generi**.
 - "Album simili" dall'overlay perde l'esclusione fine che aveva `findSimilar` in `ScopriApp`
   (ora è un `?mood=` generico) — accettabile, migliorabile.
 - Sottofiltri IA in modalità `?source=favorites`: nascosti (sostituiti dalle pill atmosfera)
   perché su un pool piccolo darebbero spesso zero risultati — migliorabile.
-- Toggle di più sottofiltri + `avoid` dei risultati precedenti insieme: se i vincoli sono
-  molti/stretti la ricerca può tornare 0 album (i vecchi restano a schermo con un errore
-  sotto). Recuperabile disattivando un vincolo; si potrebbe ammorbidire l'`avoid`.
 - Chip "+ altro": lo scale trick (`transform: scale(.8125)`) va verificato visivamente su
   mobile reale — se stona, fallback = accettare 16px e riga un filo più alta in modifica.
 - Da tenere d'occhio: copertine sbagliate o inventate. Last.fm è la fonte più permissiva
