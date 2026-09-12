@@ -4,35 +4,33 @@ import { readCover, writeCover } from "../../lib/coverCache";
 const TINTS = ["bg-cover-rust", "bg-cover-pine", "bg-cover-plum"];
 
 /**
- * Le tre fonti servono la stessa copertina a misure diverse cambiando un
- * pezzo dell'URL. Misurato sulle immagini vere in cache:
- *   iTunes   600px 68 KB · 400px 36 KB · 300px 23 KB
- *   Last.fm  600px 110 KB · 400px 49 KB · 300px 28 KB
- *   CAA      500px 56 KB · 250px 21 KB   (offre solo 250/500/1200)
+ * SOLO iTunes viene servito a piu' misure. Non e' una semplificazione: e' il
+ * risultato di una misura, e la scelta opposta era una regressione.
  *
- * Serve un `srcset`, non un ridimensionamento secco: su uno schermo 2x una
- * card da 250 CSS px vuole 500 pixel veri, quindi 600 non e' sprecato sul
- * desktop — lo e' sul telefono. Con piu' candidati sceglie il browser.
+ * Chiedere a una fonte una misura che nessuno le ha mai chiesto puo' costare
+ * carissimo, perche' la CDN la genera al volo. Misurato sulle immagini vere,
+ * prima richiesta / seconda:
+ *   iTunes (mzstatic)   600: 80ms  400: 18ms  300: 17ms   — nessuna penalita'
+ *   Last.fm (Fastly)    600: 79ms (gia' calda)
+ *                       400: 2168ms poi 27ms
+ *                       300: 1095ms poi 29ms   <-- due secondi alla prima
  *
- * Niente di tutto questo tocca `cover.js` o la cache: si riscrive un URL
- * gia' risolto. Se una fonte cambia forma dell'URL il pattern non combacia,
- * `srcset` resta indefinito e si usa `src` come oggi — degrada, non si rompe.
+ * Il 600 di Last.fm e' caldo perche' e' l'unica misura che il sito abbia mai
+ * chiesto; 300 e 400 no. Un srcset che le introduce fa aspettare due secondi
+ * la PRIMA visualizzazione di ogni copertina — esattamente il contrario dello
+ * scopo. Stesso ragionamento per Cover Art Archive: `cover.js` in fase di
+ * risoluzione fa una HEAD su `front-500`, quindi quella e' calda e `front-250`
+ * no (e CAA reindirizza comunque ad archive.org, 1-2 secondi di suo).
+ *
+ * Morale per chi un giorno volesse riaggiungerle: misurare a CACHE FREDDA,
+ * con un album mai toccato prima. Una HEAD di prova scalda l'URL che stai per
+ * misurare, e il test si mente da solo — e' successo.
  */
 const FONTI_RIDIMENSIONABILI = [
   {
     test: /mzstatic\.com/,
     misure: [300, 400, 600],
     sostituisci: (u, m) => u.replace(/\/\d+x\d+([a-z]*)\.(jpe?g|png)/i, `/${m}x${m}$1.$2`),
-  },
-  {
-    test: /lastfm-img/,
-    misure: [300, 400, 600],
-    sostituisci: (u, m) => u.replace(/\/i\/u\/[^/]+\//, `/i/u/${m}x${m}/`),
-  },
-  {
-    test: /coverartarchive\.org/,
-    misure: [250, 500],
-    sostituisci: (u, m) => u.replace(/front-\d+/, `front-${m}`),
   },
 ];
 
