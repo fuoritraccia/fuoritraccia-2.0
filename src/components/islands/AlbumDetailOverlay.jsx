@@ -1,10 +1,40 @@
 import { useEffect, useRef, useState } from "react";
 import { addFavorite, removeFavorite, isSavedIn } from "../../lib/library";
 import { requireAuth, canSave } from "../../lib/auth";
+import { getSpotifyConnection, playAlbum } from "../../lib/spotify";
+import { getSettings } from "../../lib/settings";
 import { useAuth } from "../../hooks/useAuth";
 import { useFavorites } from "../../hooks/useFavorites";
 import AlbumCover from "./AlbumCover";
 import AlbumInfoPanel from "./AlbumInfoPanel";
+
+// Messaggi per i codici che api/spotify/play.js puo' restituire. Stesso
+// criterio di ProfilePanel: all'utente una frase, il codice resta nei log.
+const PLAY_ERRORI = {
+  not_connected: "Collega Spotify dal Profilo per usare questa funzione",
+  no_active_device: "Apri Spotify su un dispositivo per avviare la riproduzione",
+  token_expired: "Il collegamento Spotify è scaduto, ricollegalo dal Profilo",
+  premium_required: "Serve Spotify Premium per controllare la riproduzione",
+  album_not_found: "Non trovo questo disco su Spotify",
+  unauthorized: "Devi accedere per usare questa funzione",
+};
+
+/**
+ * Il bottone "Riproduci su Spotify" compare solo se la piattaforma preferita
+ * e' Spotify o non e' stata scelta. Oggi e' sempre il secondo caso: la scelta
+ * in SettingsPanel e' un placeholder (bottoni `disabled`) e `settings.js`
+ * persiste soltanto `lang`, scartando ogni altra chiave. Si legge comunque da
+ * li' invece di inventare uno stato parallelo, cosi' il giorno in cui la
+ * preferenza diventera' reale questo codice funzionera' senza modifiche.
+ */
+function spotifyPreferito() {
+  try {
+    const scelta = getSettings().streaming;
+    return !scelta || scelta === "Spotify";
+  } catch {
+    return true;
+  }
+}
 
 function platformsFor(album) {
   const q = encodeURIComponent(`${album.artist} ${album.title}`);
@@ -36,6 +66,9 @@ export default function AlbumDetailOverlay() {
   // insieme alla Libreria, senza doverlo sincronizzare a mano.
   const { user, loading: authLoading } = useAuth();
   const { items: favorites } = useFavorites();
+  const [spotifyOn, setSpotifyOn] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [playMsg, setPlayMsg] = useState(null); // { type, message }
   const saved = album ? isSavedIn(favorites, album.artist, album.title) : false;
 
   // Smonta l'overlay e ripulisce lo stato. `window.__ftAlbumOpen` resta true
@@ -117,6 +150,27 @@ export default function AlbumDetailOverlay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Collegamento Spotify: si rilegge all'apertura, ma la cache in lib/spotify
+  // evita di interrogare il database a ogni volta che si apre una card.
+  useEffect(() => {
+    if (!album || !user) {
+      setSpotifyOn(false);
+      return;
+    }
+    let vivo = true;
+    setPlayMsg(null);
+    getSpotifyConnection()
+      .then((c) => {
+        if (vivo) setSpotifyOn(Boolean(c.connected));
+      })
+      .catch(() => {
+        if (vivo) setSpotifyOn(false);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [album, user?.id]);
+
   // Blocco dello scroll di fondo
   useEffect(() => {
     if (!album) return;
@@ -169,6 +223,26 @@ export default function AlbumDetailOverlay() {
       run: () => write(() => addFavorite(album)),
     });
   }
+
+  async function riproduci() {
+    if (playing) return;
+    setPlaying(true);
+    setPlayMsg(null);
+    try {
+      await playAlbum({ artist: album.artist, title: album.title });
+      setPlayMsg({ type: "success", message: `In riproduzione: ${album.title}` });
+    } catch (err) {
+      setPlayMsg({
+        type: "error",
+        message: PLAY_ERRORI[err?.code] || "Riproduzione non riuscita, riprova",
+      });
+      if (err?.code === "not_connected" || err?.code === "token_expired") setSpotifyOn(false);
+    } finally {
+      setPlaying(false);
+    }
+  }
+
+  const mostraPlay = spotifyOn && !authLoading && spotifyPreferito();
 
   const saveDisabled = busy || !canSave() || authLoading;
   const saveLabel = busy
@@ -262,6 +336,34 @@ export default function AlbumDetailOverlay() {
               )}
             </div>
           </div>
+
+          {mostraPlay && (
+            <div className="mt-8">
+              <button
+                onClick={riproduci}
+                disabled={playing}
+                aria-busy={playing}
+                className={`tap rounded-pill text-sm font-semibold px-5 py-2.5 ${
+                  playing
+                    ? "bg-paper-sunk text-ink-muted cursor-not-allowed"
+                    : "bg-accent text-accent-ink hover:bg-accent-hover"
+                }`}
+              >
+                {playing ? "Avvio…" : "Riproduci su Spotify"}
+              </button>
+            </div>
+          )}
+
+          {playMsg && (
+            <p
+              aria-live="polite"
+              className={`text-[13px] mt-2.5 ${
+                playMsg.type === "success" ? "text-ink font-medium" : "text-accent-text"
+              }`}
+            >
+              {playMsg.message}
+            </p>
+          )}
 
           <div className="mt-8">
             <p className="text-[13px] font-semibold text-ink mb-2.5">Ascolta su</p>
