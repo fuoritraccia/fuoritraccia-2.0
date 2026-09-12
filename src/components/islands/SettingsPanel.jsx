@@ -1,12 +1,10 @@
 import { useState, useEffect } from "react";
-import { getSettings, saveSettings, LANGUAGES } from "../../lib/settings";
+import { getSettings, saveSettings, LANGUAGES, STREAMING_PLATFORMS } from "../../lib/settings";
 import { useAuth } from "../../hooks/useAuth";
 import { getProfile, linkDiscogs, unlinkDiscogs } from "../../lib/profile";
 
-const STREAMING = ["Spotify", "Apple Music", "YouTube Music", "Tidal", "Bandcamp"];
-
 export default function SettingsPanel() {
-  const [settings, setSettings] = useState({ lang: "it" });
+  const [settings, setSettings] = useState({ lang: "it", streaming: null });
   const { user } = useAuth();
 
   const [profile, setProfile] = useState(null);
@@ -82,22 +80,32 @@ export default function SettingsPanel() {
         </div>
       </section>
 
-      {/* Piattaforma di streaming preferita (placeholder) */}
+      {/* Piattaforma di streaming preferita */}
       <section>
         <h2 className="text-row-title text-ink mb-1">Piattaforma di streaming preferita</h2>
         <p className="text-[13px] text-ink-muted mb-3 max-w-prose">
-          Presto: scegli la tua piattaforma e i link "Ascolta su" mostreranno prima quella.
+          Per ora vale per la riproduzione diretta: il tasto "Riproduci su Spotify" nella
+          scheda di un disco compare solo se qui c'è Spotify o se non hai scelto niente.
+          Tocca di nuovo la piattaforma selezionata per togliere la preferenza.
         </p>
         <div className="flex flex-wrap gap-2">
-          {STREAMING.map((s) => (
-            <button
-              key={s}
-              disabled
-              className="rounded-pill bg-paper-card text-[13px] text-ink-muted px-3.5 py-1.5 cursor-not-allowed opacity-60"
-            >
-              {s}
-            </button>
-          ))}
+          {STREAMING_PLATFORMS.map((s) => {
+            const active = settings.streaming === s;
+            return (
+              <button
+                key={s}
+                aria-pressed={active}
+                onClick={() => update({ streaming: active ? null : s })}
+                className={`tap rounded-pill text-[13px] px-3.5 py-1.5 transition ${
+                  active
+                    ? "bg-accent text-accent-ink font-semibold"
+                    : "bg-paper-card text-ink hover:bg-paper-sunk"
+                }`}
+              >
+                {s}
+              </button>
+            );
+          })}
         </div>
       </section>
 
