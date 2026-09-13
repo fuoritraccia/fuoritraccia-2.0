@@ -80,7 +80,8 @@ src/
                          immersivo, ScopriApp — qui vive tutta la ricerca), libreria,
                          profilo, statiche. Vecchie rotte → redirect nel blocco
                          `redirects` di vercel.json
-  data/*.js              dati statici puri: atmospheres, genres, featured pool, nav
+  data/*.js              dati statici puri: atmospheres, genres, featured pool, nav,
+                         features (interruttori di visibilità, vedi Convenzioni)
   lib/*.js               wrapper con side-effect (Supabase, localStorage, fetch).
                          `coverCache.js` = cache client delle copertine, viva per
                          tutta la navigazione (vedi Convenzioni)
@@ -150,9 +151,15 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
 - **Strumento atmosfere / sorgente dei risultati** (dentro `ScopriApp.jsx`): ogni ricerca ha
   una `source` — `web` (default: Gemini genera album nuovi, verifica Discogs) o `favorites`
   (Gemini sceglie **solo dai preferiti salvati**, `verifyAlbums:false`, enforcement client che
-  interseca coi salvati reali). Toggle "Nuove scoperte / Dai tuoi salvati" sopra i risultati.
-  In modalità `favorites` i sottofiltri IA lasciano il posto alle **pill delle 8 atmosfere**
-  (affinamento tra i salvati). Param URL: `?atmo=<key>` e/o `?source=favorites`.
+  interseca coi salvati reali). In modalità `favorites` i sottofiltri IA lasciano il posto
+  alle **pill delle 8 atmosfere** (affinamento tra i salvati). Param URL: `?atmo=<key>` e/o
+  `?source=favorites`.
+  **Il toggle "Nuove scoperte / Dai tuoi salvati" sopra i risultati è nascosto**
+  (`MOSTRA_TOGGLE_SORGENTE` in `src/data/features.js`, spento il 2026-09-13 su richiesta:
+  la modalità non è in uso adesso). Non è stato rimosso niente: `source:"favorites"` resta
+  un percorso completo, raggiungibile da Libreria → "Scegli per me". Restano visibili anche
+  le vie d'uscita verso le nuove scoperte dentro gli stati "non hai salvati" / "accedi" —
+  chi arriva da Libreria deve poter uscire.
 - **Sottofiltri (modalità web) = toggle cumulativi**: tap per attivare, tap per disattivare;
   più vincoli attivi si combinano nel prompt IA (`filterClause()` → "rispetta INSIEME…").
   Stato in `activeFilters` (string[]), riproposto in `history.state`. Le proposte di Gemini
@@ -173,7 +180,7 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
   + `SettingsPanel.jsx` (lingua, connessione Discogs `#discogs`, placeholder streaming).
 - **Overlay dettaglio album** (`AlbumDetailOverlay.jsx`, montato in BaseLayout): qualsiasi
   card lo apre con `ft:open-album`. Contiene cover, salva, link "Apri su" (escono dal sito)
-  e "Riproduci su Spotify" (audio senza uscire), pannello IA
+  e — **oggi nascosto** — "Riproduci su Spotify" (audio senza uscire), pannello IA
   (`AlbumInfoPanel`) + chat. Apre con `history.pushState({ftOverlay:true})` così il tasto
   indietro lo chiude senza toccare la history di `ScopriApp` (che ora ignora `ftOverlay`).
 
@@ -228,6 +235,15 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
 
 ## Convenzioni
 
+- **Nascondere una funzione = un flag, non cancellare il codice.**
+  `src/data/features.js` tiene gli interruttori di visibilità (oggi:
+  `MOSTRA_TOGGLE_SORGENTE`, `MOSTRA_PLAY_SPOTIFY`, entrambi `false`). Serve a togliere una
+  funzione dall'interfaccia lasciando vivo, importato e compilato il codice che ci sta
+  dietro. Non è pignoleria: qui il codice orfano ha già rotto l'ambiente di sviluppo una
+  volta (`LibraryTeaser.jsx`, vedi "Codice morto"), perché un file che nessuno importa più
+  non lo controlla nessuno e il suo primo import rotto si scopre quando `vercel dev` si
+  rifiuta di partire. Con un flag il percorso resta sotto build e sotto test. Per
+  riaccendere: `true`, e basta.
 - **Naming file**: `PascalCase.jsx` per isole React, `PascalCase.astro` per componenti/pagine Astro, `camelCase.js` per `lib/`/`data/`/`hooks/`.
 - **Isole vs lib**: `data/*.js` = solo dati/costanti, zero side-effect, zero fetch. `lib/*.js` = wrapper con side-effect (localStorage, Supabase, fetch). Le isole in `components/islands/` orchestrano UI + chiamano `lib/`.
 - **La verifica Discogs prova per gradi, e non è pedanteria.** `verifyWithDiscogs` in
@@ -650,6 +666,14 @@ collegamento, riproduzione, e rinnovo del token senza che l'utente se ne accorga
   `spotify_accounts` i grant sono per colonna, un `select *` fallisce con permission denied.
 - UI: pulsante in `ProfilePanel.jsx` (+ lettura di `?spotify_connected` / `?spotify_error`) e
   "Riproduci su Spotify" in `AlbumDetailOverlay.jsx`.
+- **Il bottone "Riproduci su Spotify" è nascosto** (`MOSTRA_PLAY_SPOTIFY` in
+  `src/data/features.js`, spento il 2026-09-13 su richiesta: il codice serve più avanti,
+  ma la funzione non deve comparire sul sito). Da spento l'overlay non interroga nemmeno
+  `getSpotifyConnection()`: era una lettura su Supabase per un bottone invisibile. Tutto il
+  resto — `api/spotify/*`, `lib/spotify.js`, il collegamento dell'account — è intatto e
+  continua a funzionare. **Il pulsante "Collega Spotify" in Profilo è invece ancora
+  visibile**: collega un account per una funzione che al momento non si vede. Se si vuole
+  sparire l'intera funzione, è l'altro punto da spegnere.
 
 **Due cose apprese guardando Spotify rispondere davvero**, non dalla documentazione:
 - al rinnovo **non rimanda un `refresh_token`**, e quello vecchio resta valido: la colonna si

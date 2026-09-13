@@ -3,6 +3,7 @@ import VinylLoader from "./VinylLoader";
 import ScopriResultCard from "./ScopriResultCard";
 import GenreTile from "./GenreTile";
 import { pickMonoliti } from "../../data/genres";
+import { MOSTRA_TOGGLE_SORGENTE } from "../../data/features";
 import { listFavorites } from "../../lib/library";
 import { getAuthState } from "../../lib/auth";
 import { ATMOSPHERES, SURPRISE_PROMPT, getAtmosphere, pickAtmospherePrompt } from "../../data/atmospheres";
@@ -1232,7 +1233,12 @@ export default function ScopriApp() {
                 <h1 className="text-screen-title text-ink mt-5">{activeLabel}</h1>
               )}
 
-              {(hasResults ||
+              {/* Il toggle è spento da `MOSTRA_TOGGLE_SORGENTE`: "Dai tuoi salvati"
+                  si raggiunge da Libreria → "Scegli per me". Le vie d'uscita verso
+                  le nuove scoperte, più sotto, restano — chi arriva da lì deve
+                  poter uscire. */}
+              {MOSTRA_TOGGLE_SORGENTE &&
+                (hasResults ||
                 loading ||
                 error === "__no_favorites__" ||
                 error === "__login_required__") &&

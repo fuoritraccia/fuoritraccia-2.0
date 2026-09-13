@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { addFavorite, removeFavorite, isSavedIn } from "../../lib/library";
 import { requireAuth, canSave } from "../../lib/auth";
 import { getSpotifyConnection, playAlbum } from "../../lib/spotify";
+import { MOSTRA_PLAY_SPOTIFY } from "../../data/features";
 import { getSettings } from "../../lib/settings";
 import { STREAMING } from "../../data/streaming";
 import { useAuth } from "../../hooks/useAuth";
@@ -163,7 +164,9 @@ export default function AlbumDetailOverlay() {
   // Collegamento Spotify: si rilegge all'apertura, ma la cache in lib/spotify
   // evita di interrogare il database a ogni volta che si apre una card.
   useEffect(() => {
-    if (!album || !user) {
+    // Da flag spento non si interroga nemmeno: era una lettura su Supabase
+    // per un bottone che non compare.
+    if (!MOSTRA_PLAY_SPOTIFY || !album || !user) {
       setSpotifyOn(false);
       return;
     }
@@ -252,7 +255,7 @@ export default function AlbumDetailOverlay() {
     }
   }
 
-  const mostraPlay = spotifyOn && !authLoading && spotifyPreferito();
+  const mostraPlay = MOSTRA_PLAY_SPOTIFY && spotifyOn && !authLoading && spotifyPreferito();
 
   const saveDisabled = busy || !canSave() || authLoading;
   const saveLabel = busy
