@@ -122,8 +122,8 @@ const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel for
 const DIRECTIONS_COUNT = 6;
 
 const DIRECTIONS_SYSTEM = `Data una richiesta dell'utente, elenca ${DIRECTIONS_COUNT} generi o sotto-generi musicali DIVERSI TRA LORO che potrebbero risponderle bene.
-Includi anche opzioni meno ovvie ma comunque coerenti (per dire: reggae, dub, afrobeat, bossa nova, jazz, folk, musiche popolari di altri paesi): NON limitarti ai generi che il linguaggio comune associa per primi alla richiesta.
-Copri famiglie sonore lontane tra loro: se una e' elettronica, un'altra sia acustica; se una e' anglosassone, un'altra non lo sia; varia anche le epoche.
+Se la richiesta nomina GIA' un genere, una scena, un artista o un'epoca precisa, la direzione l'ha data l'utente: le sei direzioni devono restare DENTRO quel perimetro (sotto-generi, scene, filoni, annate di quel genere) e non allargarsi altrove.
+Solo se la richiesta e' generica (un'atmosfera, un momento della giornata, un contesto d'ascolto) allarga il campo: includi opzioni meno ovvie ma comunque coerenti (per dire: reggae, dub, afrobeat, bossa nova, jazz, folk, musiche popolari di altri paesi), NON limitarti ai generi che il linguaggio comune associa per primi alla richiesta, e copri famiglie sonore lontane tra loro — se una e' elettronica, un'altra sia acustica; se una e' anglosassone, un'altra non lo sia; varia anche le epoche.
 Usa nomi che un ascoltatore normale riconosce (reggae, bossa nova, cantautorato italiano, soul, folk...): niente micro-generi da specialisti.
 Etichette brevi (1-3 parole), minuscole. Niente nomi di artisti, niente titoli di album.
 Rispondi solo con JSON: {"direzioni":["...","..."]}`;
@@ -365,6 +365,7 @@ export default function ScopriApp() {
         label: ft.label || "",
         intent: baseIntentRef.current,
         atmoKey: ft.atmoKey || "",
+        vaga: !!ft.vaga,
       };
     }
     setExpandedKey(null);
@@ -442,6 +443,7 @@ export default function ScopriApp() {
       avoid = [],
       noRetry = false,
       artistOnly = "",
+      vaga = false,
     } = {}
   ) {
     if (!promptText || !promptText.trim()) return;
@@ -454,7 +456,7 @@ export default function ScopriApp() {
     setActiveAtmo(atmoKey);
     setActiveFilters(filtersActive);
     setConstraintEditing(false);
-    lastSearchRef.current = { promptText, label, intent: intent ?? baseIntentRef.current, atmoKey };
+    lastSearchRef.current = { promptText, label, intent: intent ?? baseIntentRef.current, atmoKey, vaga };
     if (histMode === "push") {
       scrollPendingRef.current = true;
       setViewNonce((n) => n + 1);
@@ -490,13 +492,21 @@ export default function ScopriApp() {
     let direzioni = [];
     const chiaveV = chiaveRicerca(atmoKey, promptText);
     // Le direzioni servono quando la richiesta e' VAGA: un'atmosfera, o un
-    // mood scritto a mano. Se l'utente ha nominato un artista, un titolo o un
-    // genere preciso ("album di Calcutta", "post punk inglese anni 80"), la
-    // direzione l'ha gia' data lui: aggiungerne tre a caso non arricchisce, fa
-    // uscire dischi che non c'entrano niente. `looksLikeTitle` e' la stessa
-    // euristica che decide se interrogare `album-lookup`, quindi non ne
-    // introduciamo una seconda da tenere allineata.
-    const richiestaVaga = !artistOnly && (Boolean(atmoKey) || !looksLikeTitle(promptText));
+    // mood scritto a mano. Se l'utente ha nominato un artista o un disco
+    // preciso, la direzione l'ha gia' data lui e aggiungerne tre a caso fa
+    // uscire dischi che non c'entrano niente.
+    //
+    // Chi lo stabilisce e' `avviaRicercaLibera`, che passa `vaga` solo dopo
+    // aver sentito `album-lookup`. QUI non si puo' usare `looksLikeTitle`:
+    // quella e' un pre-filtro volutamente generoso ("vale la pena chiedere a
+    // album-lookup?"), dove un falso positivo costa una chiamata e viene
+    // corretto subito dopo. Come guardia delle direzioni lo stesso falso
+    // positivo spegne in silenzio il motore della varieta', e succedeva su
+    // frasi normalissime: "giornata di sole in spiaggia" e "giornata al mare"
+    // sono <= 5 parole e non contengono nessuna parola di MOOD_WORDS_RE,
+    // quindi passavano per titoli. Le direzioni non si sono MAI accese dalla
+    // barra di ricerca — solo toccando le 8 atmosfere, che hanno `atmoKey`.
+    const richiestaVaga = !artistOnly && (Boolean(atmoKey) || vaga);
     if (!fromFavorites && !filtersActive.length && !pin && !exclude && richiestaVaga) {
       let tutte = direzioniCache.get(chiaveV);
       if (!tutte) {
@@ -617,6 +627,7 @@ export default function ScopriApp() {
           atmoKey,
           filtersActive,
           artistOnly,
+          vaga,
           avoid: [],
           noRetry: true,
         });
@@ -655,7 +666,7 @@ export default function ScopriApp() {
         url,
         histMode,
         intent,
-        extra: { source: src, atmoKey, activeFilters: filtersActive },
+        extra: { source: src, atmoKey, activeFilters: filtersActive, vaga },
       });
     } catch (e) {
       clearTimeout(killer);
@@ -682,6 +693,7 @@ export default function ScopriApp() {
       label: "Monoliti",
       intent: MONOLITI_PROMPT_BASE,
       atmoKey: "",
+      vaga: false,
     };
     commitView({
       promptText: MONOLITI_PROMPT_BASE,
@@ -696,15 +708,25 @@ export default function ScopriApp() {
     setError("");
   }
 
-  async function submitFree() {
-    const q = query.trim();
+  /**
+   * Percorso unico di una ricerca in testo libero, da qualunque parte arrivi
+   * il testo: la barra di /scopri, la barra della Home o un link con `?mood=`
+   * / `?r=`. Prima esisteva solo per la barra di qui, e l'entrata cambiava il
+   * significato della richiesta: lo stesso testo scritto in Home non veniva
+   * classificato affatto, quindi "album di Calcutta" digitato li' non trovava
+   * il percorso per artista, e al reload di una ricerca lo perdeva comunque.
+   *
+   * E' anche l'unico posto che sa dire se la richiesta e' VAGA: lo sa perche'
+   * ha sentito `album-lookup`, non perche' ha contato le parole.
+   */
+  async function avviaRicercaLibera(q, { label = q, history: histMode = "push" } = {}) {
     // Una ricerca digitata riparte sempre dalle nuove scoperte, senza vincoli.
     setSource("web");
     setActiveAtmo("");
     setActiveFilters([]);
     setConstraintEditing(false);
     if (!q) {
-      showMonoliti();
+      showMonoliti(histMode);
       return;
     }
 
@@ -712,7 +734,7 @@ export default function ScopriApp() {
     if (sim) {
       runSearch(
         `qualcosa di affine a «${sim.reference}», stessa area di gusto ma dischi diversi. NON proporre «${sim.reference}»`,
-        { label: q, intent: q, exclude: sim.reference }
+        { label, intent: q, exclude: sim.reference, history: histMode }
       );
       return;
     }
@@ -722,8 +744,10 @@ export default function ScopriApp() {
       setLoading(true);
       setError("");
       setExpandedKey(null);
-      scrollPendingRef.current = true;
-      setViewNonce((n) => n + 1);
+      if (histMode === "push") {
+        scrollPendingRef.current = true;
+        setViewNonce((n) => n + 1);
+      }
 
       let lookup = null;
       try {
@@ -748,7 +772,7 @@ export default function ScopriApp() {
       if (lookup && lookup.mode === "artist" && lookup.artist) {
         runSearch(
           `i tre album più rappresentativi di ${lookup.artist}: dischi interi realmente pubblicati da ${lookup.artist}, non di altri artisti, non raccolte di vari autori`,
-          { label: q, intent: q, artistOnly: lookup.artist }
+          { label, intent: q, artistOnly: lookup.artist, history: histMode }
         );
         return;
       }
@@ -764,13 +788,20 @@ export default function ScopriApp() {
         };
         runSearch(
           `due album interi affini a «${a.title}» di ${a.artist}, per chi ha appena ascoltato quel disco; NON riproporre «${a.title}»`,
-          { label: q, intent: q, pin, exclude: { artist: a.artist, title: a.title } }
+          { label, intent: q, pin, exclude: { artist: a.artist, title: a.title }, history: histMode }
         );
         return;
       }
     }
 
-    runSearch(q, { label: q, intent: q });
+    // Se si arriva qui, `album-lookup` ha risposto "mood" (o non c'era motivo
+    // di interpellarlo): nessun artista, nessun disco preciso. E' la richiesta
+    // vaga per cui esistono le direzioni musicali.
+    runSearch(q, { label, intent: q, history: histMode, vaga: true });
+  }
+
+  function submitFree() {
+    return avviaRicercaLibera(query.trim());
   }
 
   // --- Inserimento vocale (Web Speech API) ---
@@ -862,12 +893,12 @@ export default function ScopriApp() {
         source: "favorites",
       });
     } else if (moodParam) {
-      runSearch(moodParam, { label: "", history: "replace", intent: moodParam });
+      avviaRicercaLibera(moodParam, { label: "", history: "replace" });
     } else if (rParam === "monoliti") {
       showMonoliti("replace");
     } else if (rParam) {
       const t = rParam.replace(/-/g, " ");
-      runSearch(t, { label: "", history: "replace", intent: t });
+      avviaRicercaLibera(t, { label: "", history: "replace" });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -903,6 +934,7 @@ export default function ScopriApp() {
       label: ls.label,
       intent: ls.intent,
       atmoKey: ls.atmoKey,
+      vaga: ls.vaga,
       source,
       filtersActive: nextFilters,
       avoid: (results || []).map((a) => a.title),
@@ -938,6 +970,7 @@ export default function ScopriApp() {
       label: ls.label,
       intent: ls.intent,
       atmoKey: ls.atmoKey,
+      vaga: ls.vaga,
       history: "replace",
       source: next,
     });
@@ -976,6 +1009,7 @@ export default function ScopriApp() {
         label: ls.label,
         intent: ls.intent,
         atmoKey: ls.atmoKey,
+        vaga: ls.vaga,
         source,
         filtersActive: activeFilters,
       });
@@ -1375,7 +1409,7 @@ export default function ScopriApp() {
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                 e.preventDefault();
-                runSearch(SURPRISE_PROMPT, { label: "", intent: SURPRISE_PROMPT });
+                runSearch(SURPRISE_PROMPT, { label: "", intent: SURPRISE_PROMPT, vaga: true });
               }}
               className="tap group relative block mt-10 overflow-hidden rounded bg-genre-brick text-accent-ink"
             >

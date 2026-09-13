@@ -361,12 +361,33 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   `coverCache`): dal secondo tap in poi la chiamata in più sparisce, e la varietà resta
   perché la casualità sta in **quali tre** si pescano.
   **Si attivano solo se la richiesta è VAGA** — un'atmosfera, o un mood scritto a mano. Se
-  l'utente nomina un artista, un titolo o un genere preciso ("album di Calcutta", "post punk
-  inglese anni 80"), la direzione l'ha già data lui e aggiungerne tre a caso fa uscire dischi
-  che non c'entrano niente: è successo, ed era una regressione vera. La guardia usa
-  `looksLikeTitle`, la stessa euristica che decide se interrogare `album-lookup` — non se ne
-  introduce una seconda da tenere allineata. Fuori gioco anche con `filtersActive`, `pin`,
-  `exclude` e `source:"favorites"`.
+  l'utente nomina un artista o un disco preciso, la direzione l'ha già data lui e aggiungerne
+  tre a caso fa uscire dischi che non c'entrano niente. Fuori gioco anche con
+  `filtersActive`, `pin`, `exclude` e `source:"favorites"`.
+  **A dire se è vaga è `album-lookup`, non un'euristica di testo.** `runSearch` riceve il
+  flag `vaga`, che vale `true` solo dove `avviaRicercaLibera` è arrivata in fondo — cioè
+  dopo che la classificazione ha risposto "mood". **Non usare `looksLikeTitle` come
+  guardia**: è un pre-filtro volutamente generoso ("vale la pena chiedere ad
+  `album-lookup`?"), dove un falso positivo costa una chiamata e viene corretto subito
+  dopo; come guardia delle direzioni lo stesso falso positivo le spegne **in silenzio**.
+  Ci è stato per un mese: `looksLikeTitle("giornata di sole in spiaggia")` è `true` (5
+  parole, nessuna parola di `MOOD_WORDS_RE`), e lo è anche `"giornata al mare"` — l'esempio
+  scritto nei commenti della funzione. Le due fasi non si sono **mai** accese da una ricerca
+  digitata: solo toccando le 8 atmosfere, che portano `atmoKey`. Sintomo segnalato
+  dall'utente: dieci ricerche "giornata di sole in spiaggia", sempre surf rock e indie pop,
+  mai un reggae. Coperto da `npm run test:direzioni`.
+  Le richieste già precise sono protette **dal prompt, non dal conteggio delle parole**:
+  `DIRECTIONS_SYSTEM` dice che se la richiesta nomina già un genere, una scena, un artista o
+  un'epoca, le sei direzioni restano **dentro quel perimetro**. Verificato chiamando il
+  modello vero: "giornata di sole in spiaggia" → reggae · bossa nova · afrobeat · surf rock ·
+  dub · smooth jazz; "post punk inglese anni 80" → gothic rock · cold wave · new wave ·
+  positive punk · indie rock · synth pop.
+- **Una ricerca in testo libero ha un percorso solo: `avviaRicercaLibera`.** Vale sia per la
+  barra di `/scopri` sia per gli arrivi da URL (`?mood=` dalla barra e dai generi della Home,
+  `?r=` a un reload). Prima l'avvio da URL chiamava `runSearch` diretto, saltando la
+  classificazione: la stessa frase cambiava significato a seconda di dove la scrivevi —
+  "album di Calcutta" digitato in Home non trovava il percorso per artista, e qualsiasi
+  ricerca lo perdeva comunque al reload.
 - **Si chiedono CINQUE album, se ne mostrano tre.** Gli ultimi due sono riserve. Quando la
   verifica Discogs scartava qualcosa si finiva con 1 o 2 card invece di 3, ed era il difetto
   più visibile del sito. Non serve una seconda chiamata: le riserve viaggiano nella stessa
@@ -549,6 +570,12 @@ redirect verso `fuoritracciastudio.vercel.app`.
   mezzo dei risultati, pull corto in cima, pull lungo, flick veloce, swipe orizzontale, due
   dita. La verifica che conta: uno scroll normale non deve mai chiudere **né** chiamare
   `preventDefault()`. Controlla anche che `.scopri-stage` non torni a `min-height`.
+- `npm run test:direzioni` — la guardia che accende le due fasi di `/scopri`. Esegue il
+  corpo **reale** di `avviaRicercaLibera` con `album-lookup` finto e controlla che
+  "giornata di sole in spiaggia" arrivi marcata vaga, che artista/disco preciso/"simile a X"
+  non lo siano, e che un `album-lookup` irraggiungibile non spenga le direzioni. Tiene anche
+  il punto fermo che `looksLikeTitle` è `true` su quelle frasi: se un giorno tornasse ad
+  essere la guardia, il test lo dice.
 - `npm run test:home` — persistenza della Home fra cambi pagina: cache copertine (modulo
   reale) e stabilità della riga contestuale (con `pickFeatured` reale). Dimostra anche il
   difetto di partenza, così se un giorno `pickFeatured` diventasse idempotente lo si scopre.
@@ -754,7 +781,11 @@ Resta da fare:
   `LibraryTeaser.jsx`: finché `vercel dev` parte, non ce l'ha. Se un giorno il dev server si
   rifiuta di avviarsi citando un export mancante, guardare lì.
 - Risultati ripetitivi: in gran parte risolto (pool di varianti per atmosfera, tre direzioni
-  pescate a caso, `vistiInSessione`). Manca ancora: varianti di prompt per i **generi**.
+  pescate a caso, `vistiInSessione`, e ora le direzioni anche sulle ricerche digitate e sui
+  generi, dove restano dentro il perimetro chiesto). Da guardare a occhio: con tre direzioni
+  pescate su sei, una direzione "comoda" può ripresentarsi spesso — su "giornata di sole in
+  spiaggia" il surf rock è uscito in 3 giri su 3. Se dà fastidio, la leva è pescare
+  penalizzando le direzioni appena usate, come fa `pickFeatured` in Home.
 - "Album simili" dall'overlay perde l'esclusione fine che aveva `findSimilar` in `ScopriApp`
   (ora è un `?mood=` generico) — accettabile, migliorabile.
 - Sottofiltri IA in modalità `?source=favorites`: nascosti (sostituiti dalle pill atmosfera)
