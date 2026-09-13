@@ -178,6 +178,8 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
   **Da sloggati la tab non mostra card**: invito ad accedere, mai contenuti residui.
 - **Profilo** (`profilo.astro` → `ProfilePanel.jsx`): blocco account (login/logout Google)
   + `SettingsPanel.jsx` (lingua, connessione Discogs `#discogs`, placeholder streaming).
+  La sezione Spotify c'è ma è **nascosta** (`MOSTRA_SPOTIFY`): intera, titolo compreso —
+  "collega per ascoltare senza uscire" senza il bottone sarebbe una promessa senza porta.
 - **Overlay dettaglio album** (`AlbumDetailOverlay.jsx`, montato in BaseLayout): qualsiasi
   card lo apre con `ft:open-album`. Contiene cover, salva, link "Apri su" (escono dal sito)
   e — **oggi nascosto** — "Riproduci su Spotify" (audio senza uscire), pannello IA
@@ -237,7 +239,11 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
 
 - **Nascondere una funzione = un flag, non cancellare il codice.**
   `src/data/features.js` tiene gli interruttori di visibilità (oggi:
-  `MOSTRA_TOGGLE_SORGENTE`, `MOSTRA_PLAY_SPOTIFY`, entrambi `false`). Serve a togliere una
+  `MOSTRA_TOGGLE_SORGENTE`, `MOSTRA_SPOTIFY`, entrambi `false`). **Un flag per
+  funzione, non per bottone**: Spotify ne ha uno solo che copre sia il play
+  nell'overlay sia la sezione in Profilo, perché mezza funzione accesa (collegare un
+  account per una riproduzione che non c'è) non deve essere uno stato raggiungibile
+  per distrazione — ci siamo passati, per un commit. Serve a togliere una
   funzione dall'interfaccia lasciando vivo, importato e compilato il codice che ci sta
   dietro. Non è pignoleria: qui il codice orfano ha già rotto l'ambiente di sviluppo una
   volta (`LibraryTeaser.jsx`, vedi "Codice morto"), perché un file che nessuno importa più
@@ -666,14 +672,17 @@ collegamento, riproduzione, e rinnovo del token senza che l'utente se ne accorga
   `spotify_accounts` i grant sono per colonna, un `select *` fallisce con permission denied.
 - UI: pulsante in `ProfilePanel.jsx` (+ lettura di `?spotify_connected` / `?spotify_error`) e
   "Riproduci su Spotify" in `AlbumDetailOverlay.jsx`.
-- **Il bottone "Riproduci su Spotify" è nascosto** (`MOSTRA_PLAY_SPOTIFY` in
-  `src/data/features.js`, spento il 2026-09-13 su richiesta: il codice serve più avanti,
-  ma la funzione non deve comparire sul sito). Da spento l'overlay non interroga nemmeno
-  `getSpotifyConnection()`: era una lettura su Supabase per un bottone invisibile. Tutto il
-  resto — `api/spotify/*`, `lib/spotify.js`, il collegamento dell'account — è intatto e
-  continua a funzionare. **Il pulsante "Collega Spotify" in Profilo è invece ancora
-  visibile**: collega un account per una funzione che al momento non si vede. Se si vuole
-  sparire l'intera funzione, è l'altro punto da spegnere.
+- **Tutta la funzione è nascosta dall'interfaccia** (`MOSTRA_SPOTIFY` in
+  `src/data/features.js`, spenta il 2026-09-13 su richiesta: il codice serve più avanti, ma
+  non deve comparire sul sito). Sparisce da due superfici insieme: il bottone "Riproduci su
+  Spotify" nell'overlay e la sezione "Collega Spotify" in Profilo. Da spenta l'overlay non
+  interroga nemmeno `getSpotifyConnection()`: era una lettura su Supabase all'apertura di
+  ogni card per un bottone invisibile. Intatti e funzionanti `api/spotify/*`,
+  `lib/spotify.js` e le tabelle `spotify_accounts` / `spotify_oauth_state`: chi ha già
+  collegato l'account resta collegato, semplicemente non ha più da dove farlo partire.
+  L'effetto che legge `?spotify_connected` / `?spotify_error` in `ProfilePanel` è rimasto
+  attivo apposta, così un ritorno da un collegamento in sospeso ripulisce comunque l'URL.
+  **Quando si riaccende**, i punti qui sotto ("Resta da fare") sono ancora tutti aperti.
 
 **Due cose apprese guardando Spotify rispondere davvero**, non dalla documentazione:
 - al rinnovo **non rimanda un `refresh_token`**, e quello vecchio resta valido: la colonna si

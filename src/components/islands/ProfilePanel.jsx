@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MOSTRA_SPOTIFY } from "../../data/features";
 import { useAuth } from "../../hooks/useAuth";
 import { signInWithGoogle, signOut } from "../../lib/auth";
 import SettingsPanel from "./SettingsPanel";
@@ -159,7 +160,12 @@ export default function ProfilePanel() {
         )}
       </section>
 
-      {/* Spotify */}
+      {/* Spotify — sezione intera dietro `MOSTRA_SPOTIFY`: titolo, promessa e
+          bottone. Lasciare "Collega il tuo account per ascoltare i dischi che
+          scopri" senza il bottone sarebbe una promessa senza porta. L'effetto
+          che legge ?spotify_connected / ?spotify_error resta attivo: ripulisce
+          comunque l'URL se qualcuno torna da un collegamento in sospeso. */}
+      {MOSTRA_SPOTIFY && (
       <section className="mt-4 rounded bg-paper-card p-5">
         <h2 className="text-row-title text-ink mb-1">Spotify</h2>
         <p className="text-sm text-ink-secondary max-w-prose">
@@ -209,6 +215,7 @@ export default function ProfilePanel() {
           )}
         </div>
       </section>
+      )}
 
       <div className="mt-8">
         <SettingsPanel />

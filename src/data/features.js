@@ -27,15 +27,22 @@
 export const MOSTRA_TOGGLE_SORGENTE = false;
 
 /**
- * Bottone "Riproduci su Spotify" nell'overlay di dettaglio.
+ * Tutta la funzione Spotify lato interfaccia: il bottone "Riproduci su
+ * Spotify" nell'overlay di dettaglio E la sezione "Collega Spotify" in Profilo.
  *
- * Spento su richiesta: il codice serve più avanti. Continuano a funzionare il
- * collegamento dell'account in Profilo, `src/lib/spotify.js` e tutto
- * `api/spotify/*` — semplicemente non c'è più un punto da cui far partire
- * l'audio. Da spento l'overlay non interroga nemmeno lo stato del collegamento:
- * era una lettura su Supabase per un bottone che non si vede.
+ * È un flag solo perché è una funzione sola, e i due pezzi non hanno senso
+ * separati: un bottone che collega l'account per una riproduzione che non
+ * esiste è peggio di niente (ci siamo passati, per un commit). Mezza funzione
+ * accesa non deve essere uno stato raggiungibile per distrazione.
  *
- * NOTA: il bottone "Collega Spotify" in `ProfilePanel` resta visibile. Se un
- * giorno si vuole nascondere tutta la funzione, è l'altro punto da spegnere.
+ * Spento su richiesta: il codice serve più avanti. Restano intatti e
+ * funzionanti `api/spotify/*`, `src/lib/spotify.js` e le tabelle
+ * `spotify_accounts` / `spotify_oauth_state` — sparisce solo il modo di
+ * arrivarci dall'interfaccia. Da spento l'overlay non interroga nemmeno
+ * `getSpotifyConnection()`: era una lettura su Supabase all'apertura di ogni
+ * card per un bottone che non compare.
+ *
+ * Chi lo riaccende: sono due superfici, `AlbumDetailOverlay` e `ProfilePanel`,
+ * e tornano su insieme.
  */
-export const MOSTRA_PLAY_SPOTIFY = false;
+export const MOSTRA_SPOTIFY = false;
