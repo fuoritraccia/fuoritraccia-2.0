@@ -1277,49 +1277,11 @@ export default function ScopriApp() {
               <div ref={scrollAnchorRef} className="scroll-mt-4" />
             </div>
 
-            {/* Fuori dall'header sticky di proposito: `activeLabel` lo leggi una
-                volta, e tenerlo fisso costava ~50px di schermo per
-                un'informazione che dopo il primo secondo non serve più. Con lui
-                scendono i chip: in alto resta inchiodata la sola barra. */}
-            {activeLabel && (
-              <h1 className="text-screen-title text-ink mt-5">{activeLabel}</h1>
-            )}
-
-            {/* Il toggle è spento da `MOSTRA_TOGGLE_SORGENTE`: "Dai tuoi salvati"
-                si raggiunge da Libreria → "Scegli per me". */}
-            {MOSTRA_TOGGLE_SORGENTE &&
-              (hasResults ||
-              loading ||
-              error === "__no_favorites__" ||
-              error === "__login_required__") &&
-              lastSearchRef.current && (
-              <div className="mt-4 inline-flex rounded-pill bg-paper-sunk p-1" style={{ gap: 4 }}>
-                {[
-                  ["web", "Nuove scoperte"],
-                  ["favorites", "Dai tuoi salvati"],
-                ].map(([val, txt]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => switchSource(val)}
-                    disabled={loading}
-                    aria-pressed={source === val}
-                    className={`tap rounded-pill px-3.5 py-1.5 text-[13px] font-semibold transition disabled:opacity-50 ${
-                      source === val
-                        ? "bg-accent text-accent-ink"
-                        : "text-ink-secondary hover:text-ink"
-                    }`}
-                  >
-                    {txt}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* UNA riga sola: prima i vincoli attivi (selezionati, si tolgono
-                col tap), poi le proposte del modello, infine l'unica leva
-                fissa. Stanno sotto la barra — dove si cercano — e fuori dalla
-                zona fissa, che è tornata a contenere la sola barra. */}
+            {/* SUBITO sotto la barra, prima ancora del titolo: sono la cosa
+                che si tocca, e si cercano lì. Una riga sola — vincoli attivi
+                (selezionati, si tolgono col tap), poi le proposte del modello,
+                infine l'unica leva fissa — e fuori dalla zona fissa, che è
+                tornata a contenere la sola barra. */}
             {hasResults && source !== "favorites" && (
               <ChipRow>
                 {activeFilters.map((f) => (
@@ -1379,6 +1341,45 @@ export default function ScopriApp() {
                     ? "Ancora un affinamento, poi dovrai toglierne uno."
                     : `Massimo ${MAX_VINCOLI} affinamenti: togline uno per aggiungerne un altro.`)}
               </p>
+            )}
+
+            {/* Fuori dall'header sticky di proposito: `activeLabel` lo leggi una
+                volta, e tenerlo fisso costava ~50px di schermo per
+                un'informazione che dopo il primo secondo non serve più. Con lui
+                scendono i chip: in alto resta inchiodata la sola barra. */}
+            {activeLabel && (
+              <h1 className="text-screen-title text-ink mt-5">{activeLabel}</h1>
+            )}
+
+            {/* Il toggle è spento da `MOSTRA_TOGGLE_SORGENTE`: "Dai tuoi salvati"
+                si raggiunge da Libreria → "Scegli per me". */}
+            {MOSTRA_TOGGLE_SORGENTE &&
+              (hasResults ||
+              loading ||
+              error === "__no_favorites__" ||
+              error === "__login_required__") &&
+              lastSearchRef.current && (
+              <div className="mt-4 inline-flex rounded-pill bg-paper-sunk p-1" style={{ gap: 4 }}>
+                {[
+                  ["web", "Nuove scoperte"],
+                  ["favorites", "Dai tuoi salvati"],
+                ].map(([val, txt]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => switchSource(val)}
+                    disabled={loading}
+                    aria-pressed={source === val}
+                    className={`tap rounded-pill px-3.5 py-1.5 text-[13px] font-semibold transition disabled:opacity-50 ${
+                      source === val
+                        ? "bg-accent text-accent-ink"
+                        : "text-ink-secondary hover:text-ink"
+                    }`}
+                  >
+                    {txt}
+                  </button>
+                ))}
+              </div>
             )}
 
             {error === "__login_required__" ? (

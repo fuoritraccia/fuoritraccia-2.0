@@ -423,6 +423,27 @@ html.ft-splash-off .ft-splash {
   --ft-blur: blur(14px) saturate(1.2);
   backdrop-filter: var(--ft-blur);
 }
+/* La grana, che il blur toglierebbe. È il difetto che rendeva la barra una
+   fascia più piatta del resto: il `backdrop-filter` sfoca anche la grana del
+   fondo, e su una superficie uniforme si legge come una striscia di materiale
+   diverso. Qui la grana viene RIMESSA sopra il vetro, alla stessa forza del
+   fondo e ancorata al viewport come quella (`body::before` è `fixed`), così le
+   due trame restano in fase e il bordo della barra non si vede.
+   Sta in uno pseudo-elemento con `z-index: -1` e non in un livello di
+   `background-image`: lì sarebbe finita SOTTO il velo translucido, che l'avrebbe
+   di nuovo spenta. `backdrop-filter` crea un contesto di impilamento, quindi il
+   -1 resta dentro la barra — sopra il suo fondo, sotto logotipo e icone. */
+.scopri-topbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.08;
+  background-image: var(--ft-grana);
+  background-size: 140px 140px;
+  background-attachment: fixed;
+}
 /* Il passo orizzontale NON è qui: la barra porta le stesse utility del
    contenuto (`px-5 sm:px-6 lg:px-10`), così il logotipo resta in colonna col
    titolo sotto a ogni breakpoint. Scriverlo in CSS voleva dire duplicare tre
@@ -910,7 +931,8 @@ html[data-ft-tema="scuro"] {
    su scuro si legge meno di quello su chiaro. Qui c'era 0.03, che è una delle
    due ragioni per cui la grana non si vedeva affatto (l'altra era che stava
    dietro le card, e le card erano piene). */
-html[data-ft-tema="scuro"] body::before {
+html[data-ft-tema="scuro"] body::before,
+html[data-ft-tema="scuro"] .scopri-topbar::before {
   opacity: 0.1;
 }
 html[data-ft-tema="scuro"] {
