@@ -1,0 +1,9 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import HomeApp from "../components/islands/HomeApp.jsx";
+---
+<!-- Era la pagina d'atterraggio, adesso e' la seconda superficie: la scoperta
+     comincia da / (Scopri). Qui si sfoglia — righe, consigli, salvati. -->
+<BaseLayout title="Home" description="Consigli per il momento, i tuoi salvati, atmosfere e generi. La ricerca vive nella schermata Scopri.">
+  <HomeApp client:load />
+</BaseLayout>

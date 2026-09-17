@@ -34,7 +34,12 @@ export default function MediaCard({
 
   return (
     <div
-      className={`group relative card card-interactive cursor-pointer bg-paper-card ${
+      /* `ft-carta`: superficie piena, filetto d'inchiostro e grana di stampa
+         (vedi global.css). Non è vetro, e non lo è più nemmeno nelle tile: su
+         una card ferma il blur non sfoca niente. Vale ovunque compaia la card
+         — Home, Libreria, Collezione — perché due superfici diverse per lo
+         stesso oggetto in due pagine è l'incoerenza da evitare. */
+      className={`group relative card card-interactive cursor-pointer ft-carta ${
         featured ? "p-3 sm:p-2" : "p-2"
       } ${width === "auto" ? "w-full" : width}`}
       role="button"

@@ -5,35 +5,53 @@ module.exports = {
     extend: {
       colors: {
         // --- carta e inchiostro ---
-        // La profondità viene dal contrasto fra queste tre superfici, non da
-        // ombre o bordi: `paper` è il fondo, `surface` sta "sopra" (card, righe,
-        // nav), `sunk` sta "sotto" (campo di ricerca, chip, input).
+        // I RUOLI, non i colori: ogni voce è `rgb(var(--ft-…) / <alpha-value>)`,
+        // e i valori veri stanno in `:root` dentro src/styles/global.css come
+        // TERNE DI CANALI ("239 228 207", non "#efe4cf" — la sintassi `rgb()`
+        // le vuole così, e senza canali `<alpha-value>` non funzionerebbe).
+        //
+        // È questo che rende possibile il tema scuro: ridefinire quattro
+        // variabili ricolora l'intero sito, utility comprese. Finché qui
+        // c'erano esadecimali fissi, `bg-paper` compilava in un colore
+        // letterale e nessuna variabile poteva cambiarlo — il tema scuro era
+        // una lista di override classe per classe, sostenibile su una
+        // schermata sola e su nient'altro.
+        //
+        // `<alpha-value>` è il segnaposto di Tailwind: è ciò che fa funzionare
+        // `bg-paper/95` e `border-ink/10`. Non toglierlo.
+        //
+        // ATTENZIONE alle classi di opacità sull'inchiostro: `bg-ink/45` sul
+        // tema scuro è un velo CHIARO, perché l'inchiostro è chiaro. Dove
+        // serve una tenda scura in entrambi i temi c'è `scrim`.
         paper: {
-          DEFAULT: "#EFE4CF", // fondo pagina
-          card: "#FBF7EC",    // superficie sopra il fondo — card, righe, sidebar, bottom nav
-          surface: "#FBF7EC", // alias esplicito di paper.card
-          sunk: "#E7DAC1",    // superficie incassata — barra di ricerca, chip, input
-          deep: "#DCCDB2",    // fondo neutro copertina / skeleton
+          DEFAULT: "rgb(var(--ft-paper) / <alpha-value>)", // fondo pagina
+          card: "rgb(var(--ft-surface) / <alpha-value>)",  // superficie sopra il fondo
+          surface: "rgb(var(--ft-surface) / <alpha-value>)", // alias di paper.card
+          sunk: "rgb(var(--ft-sunk) / <alpha-value>)",     // superficie incassata
+          deep: "rgb(var(--ft-paper-deep) / <alpha-value>)", // placeholder / skeleton
         },
         ink: {
-          DEFAULT: "#241C15",   // testo primario
-          body: "#3A3026",      // paragrafi lunghi
-          secondary: "#4A3D30", // testo di supporto, nome artista
-          muted: "#5C4F41",     // metadati, nav inattiva
+          DEFAULT: "rgb(var(--ft-ink) / <alpha-value>)",
+          body: "rgb(var(--ft-ink-body) / <alpha-value>)",
+          secondary: "rgb(var(--ft-ink-secondary) / <alpha-value>)",
+          muted: "rgb(var(--ft-ink-muted) / <alpha-value>)",
         },
+        // Tenda dietro i pannelli flottanti: scura sempre, in tutti e due i
+        // temi. Non è `ink` con un'opacità, per la ragione detta sopra.
+        scrim: "rgb(var(--ft-scrim) / <alpha-value>)",
         // --- accento caldo (azione) — colore di marca ---
         accent: {
-          DEFAULT: "#C1471E",
-          ink: "#FFF7EA",   // testo sopra accent
-          text: "#8A3413",  // accento come TESTO su carta (AA)
-          hover: "#A63C18",
+          DEFAULT: "rgb(var(--ft-accent) / <alpha-value>)",
+          ink: "rgb(var(--ft-accent-ink) / <alpha-value>)",   // testo sopra accent
+          text: "rgb(var(--ft-accent-text) / <alpha-value>)", // accento come TESTO
+          hover: "rgb(var(--ft-accent-hover) / <alpha-value>)",
         },
         // --- blu: registro "note di copertina" (pannello IA, contesto) ---
         blue: {
-          DEFAULT: "#17324F",
-          ink: "#F3E8D5",
-          "ink-muted": "#C8BCA6",
-          body: "#E7DECC",
+          DEFAULT: "rgb(var(--ft-blue) / <alpha-value>)",
+          ink: "rgb(var(--ft-blue-ink) / <alpha-value>)",
+          "ink-muted": "rgb(var(--ft-blue-ink-muted) / <alpha-value>)",
+          body: "rgb(var(--ft-blue-body) / <alpha-value>)",
         },
         // --- senape: solo striscia "Sorprendimi" ---
         mustard: {
@@ -69,8 +87,10 @@ module.exports = {
           plum: "#4A3E6B",
         },
         rule: {
-          DEFAULT: "#241C15",
-          soft: "rgba(36,28,21,.14)",
+          // segue l'inchiostro del tema: su fondo scuro un filetto scuro non
+          // si vedrebbe. Alpha fissa, quindi niente `<alpha-value>`.
+          DEFAULT: "rgb(var(--ft-ink))",
+          soft: "rgb(var(--ft-ink) / 0.14)",
           "on-blue": "rgba(243,232,213,.24)",
         },
       },

@@ -29,7 +29,7 @@ for (const t of ["chiudiSplash", "forseChiudi", "ft:home-ready", "ft:cover-settl
 }
 
 // --- orologio e DOM finti -------------------------------------------------
-function scenario({ pathname = "/", eventi = [], finoA = 10000 } = {}) {
+function scenario({ pathname = "/home", eventi = [], finoA = 10000 } = {}) {
   let ora = 0;
   const timers = [];
   const classi = new Set(["ft-splash-on"]);
@@ -144,12 +144,31 @@ console.log("\n--- congedo della schermata di benvenuto ---\n");
 }
 
 // 7. La Home NON deve prendere la scorciatoia della pagina non-Home.
+//    Dal 2026-09-16 la Home sta su "/home": su "/" c'è Scopri, che i segnali
+//    attesi dallo splash non li emette proprio — infatti il caso 8 verifica
+//    che lì la scorciatoia si prenda.
+{
+  const r = scenario({
+    pathname: "/home",
+    eventi: [{ t: 120, nome: "astro:page-load" }],
+  });
+  check("Home senza dati: NON usa la scorciatoia, aspetta il massimo", r.chiusoA >= 2500, `chiusa a ${r.chiusoA}`);
+}
+
+// 8. La pagina d'atterraggio è Scopri, non la Home: niente `ft:home-ready`,
+//    niente copertine nello stato idle. Se lo splash la trattasse come la
+//    vecchia Home resterebbe su fino al tetto dei 2500ms a ogni prima visita —
+//    che è esattamente ciò che si sarebbe rotto spostando le rotte.
 {
   const r = scenario({
     pathname: "/",
     eventi: [{ t: 120, nome: "astro:page-load" }],
   });
-  check("Home senza dati: NON usa la scorciatoia, aspetta il massimo", r.chiusoA >= 2500, `chiusa a ${r.chiusoA}`);
+  check(
+    "atterraggio (Scopri su /): si chiude poco dopo il minimo",
+    r.chiusoA >= 600 && r.chiusoA <= 800,
+    `chiusa a ${r.chiusoA}`
+  );
 }
 
 console.log(`\n${pass} verifiche superate, ${fail} fallite.`);

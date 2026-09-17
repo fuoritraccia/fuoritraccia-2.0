@@ -1,0 +1,239 @@
+---
+/**
+ * Confronto affiancato dei due temi di /scopri — STRUMENTO, non una pagina del
+ * sito. Serve a decidere una cosa sola: se il vetro caldo dei pulsanti
+ * "Ascolta su" regga meglio su carta chiara o su fondo scuro.
+ *
+ * Non usa BaseLayout apposta: quello porterebbe qui dentro nav, splash,
+ * overlay e view transitions, cioè tutta la roba che sta già dentro i due
+ * iframe. Una cornice deve essere una cornice.
+ *
+ * Non è in nav, non è linkata da nessuna parte, ha `noindex`. **Compare però
+ * nel sitemap**, che `@astrojs/sitemap` genera da tutte le pagine: per
+ * toglierla serve un `filter` in astro.config.mjs — una riga, non fatta di
+ * iniziativa perché tocca la configurazione di build.
+ *
+ * Quando la decisione sarà presa, questo file si cancella insieme al resto
+ * dell'esperimento (vedi la nota in fondo a src/styles/global.css).
+ */
+const PRESET = [
+  { id: "idle", label: "Idle", q: "" },
+  { id: "atmo", label: "Atmosfera", q: "atmo=notturno" },
+  { id: "mood", label: "Ricerca", q: "mood=post%20punk%20inglese%20anni%2080" },
+];
+---
+
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Confronto tema — /scopri</title>
+    <style>
+      :root {
+        --barra: 52px;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background: #111;
+        color: #e8e0d2;
+        font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+
+      .barra {
+        height: var(--barra);
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 0 14px;
+        border-bottom: 1px solid rgba(232, 224, 210, 0.14);
+        overflow-x: auto;
+        white-space: nowrap;
+      }
+      .titolo {
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        margin-right: 4px;
+      }
+      .gruppo {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .gruppo > span {
+        opacity: 0.5;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: rgba(232, 224, 210, 0.08);
+        border: 1px solid rgba(232, 224, 210, 0.16);
+        border-radius: 999px;
+        padding: 5px 11px;
+        cursor: pointer;
+      }
+      button:hover { background: rgba(232, 224, 210, 0.16); }
+      button[aria-pressed="true"] {
+        background: #c1471e;
+        border-color: #c1471e;
+        color: #fff7ea;
+      }
+
+      /* Affiancati; sotto i 900px si impilano, che è l'unico modo di vederli
+         entrambi su uno schermo stretto senza rimpicciolire tutto. */
+      .palco {
+        height: calc(100% - var(--barra));
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1px;
+        background: rgba(232, 224, 210, 0.14);
+      }
+      @media (max-width: 900px) {
+        .palco { grid-template-columns: 1fr; grid-auto-rows: 1fr; }
+      }
+
+      .riquadro {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-height: 0;
+        background: #111;
+        padding-top: 26px;
+      }
+      .etichetta {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 26px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 10px;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        opacity: 0.65;
+      }
+      .etichetta a { color: inherit; }
+      iframe {
+        border: 0;
+        width: 100%;
+        height: 100%;
+        background: #efe4cf;
+      }
+      /* La larghezza simulata si applica all'iframe, non al riquadro: il
+         riquadro resta centrato e si vede dove finisce lo schermo finto. */
+      .riquadro[data-larghezza="telefono"] iframe { width: 390px; }
+      .riquadro[data-larghezza="tablet"] iframe { width: 768px; }
+
+      .nota {
+        padding: 8px 14px;
+        font-size: 12px;
+        opacity: 0.6;
+        border-top: 1px solid rgba(232, 224, 210, 0.14);
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="barra">
+      <span class="titolo">Confronto tema — /scopri</span>
+
+      <span class="gruppo">
+        <span>Stato</span>
+        {PRESET.map((p, i) => (
+          <button type="button" data-preset={p.q} aria-pressed={i === 0 ? "true" : "false"}>
+            {p.label}
+          </button>
+        ))}
+      </span>
+
+      <span class="gruppo">
+        <span>Larghezza</span>
+        <button type="button" data-larghezza="pieno" aria-pressed="true">Pieno</button>
+        <button type="button" data-larghezza="tablet" aria-pressed="false">768</button>
+        <button type="button" data-larghezza="telefono" aria-pressed="false">390</button>
+      </span>
+
+      <span class="gruppo">
+        <button type="button" id="ricarica">Ricarica entrambi</button>
+      </span>
+    </div>
+
+    <div class="palco">
+      <div class="riquadro" data-larghezza="pieno">
+        <div class="etichetta">
+          <span>Chiaro</span>
+          <a href="/?tema=chiaro" target="_blank" rel="noreferrer">apri ›</a>
+        </div>
+        <iframe id="ft-chiaro" title="/scopri — tema chiaro" src="/?tema=chiaro"></iframe>
+      </div>
+
+      <div class="riquadro" data-larghezza="pieno">
+        <div class="etichetta">
+          <span>Scuro</span>
+          <a href="/?tema=scuro" target="_blank" rel="noreferrer">apri ›</a>
+        </div>
+        <iframe id="ft-scuro" title="/scopri — tema scuro" src="/?tema=scuro"></iframe>
+      </div>
+    </div>
+
+    <script is:inline>
+      // I due iframe sono VIVI e indipendenti: il vetro da giudicare sta nei
+      // pulsanti "Ascolta su" della scheda di dettaglio, quindi il confronto
+      // vero si fa aprendo un risultato dentro ciascuno.
+      const riquadri = document.querySelectorAll(".riquadro");
+      const chiaro = document.getElementById("ft-chiaro");
+      const scuro = document.getElementById("ft-scuro");
+      let presetCorrente = "";
+
+      function carica() {
+        const extra = presetCorrente ? "&" + presetCorrente : "";
+        chiaro.src = "/?tema=chiaro" + extra;
+        scuro.src = "/?tema=scuro" + extra;
+      }
+
+      function premi(bottoni, attivo) {
+        bottoni.forEach((b) => b.setAttribute("aria-pressed", String(b === attivo)));
+      }
+
+      const bottoniPreset = [...document.querySelectorAll("[data-preset]")];
+      bottoniPreset.forEach((b) => {
+        b.addEventListener("click", () => {
+          presetCorrente = b.dataset.preset;
+          premi(bottoniPreset, b);
+          carica();
+        });
+      });
+
+      const bottoniLarghezza = [...document.querySelectorAll("[data-larghezza]")].filter(
+        (el) => el.tagName === "BUTTON"
+      );
+      bottoniLarghezza.forEach((b) => {
+        b.addEventListener("click", () => {
+          premi(bottoniLarghezza, b);
+          riquadri.forEach((r) => r.setAttribute("data-larghezza", b.dataset.larghezza));
+        });
+      });
+
+      document.getElementById("ricarica").addEventListener("click", carica);
+    </script>
+
+    <p class="nota">
+      Il vetro sta nei pulsanti <strong>“Ascolta su”</strong>: apri un risultato
+      dentro ciascun riquadro per vederlo. I due iframe condividono
+      <code>sessionStorage</code> con la scheda in cui stai navigando (stessa
+      origine): la schermata di benvenuto compare una volta sola fra tutti e
+      due, e la pillola del tema resterà accesa anche quando aprirai
+      <code>/scopri</code> normalmente in questa sessione.
+    </p>
+  </body>
+</html>

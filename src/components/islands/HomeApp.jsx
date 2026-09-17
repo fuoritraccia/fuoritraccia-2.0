@@ -66,7 +66,7 @@ function saveDailyFeatured(albums) {
 }
 
 function moodHref(text) {
-  return `/scopri?mood=${encodeURIComponent(text)}`;
+  return `/?mood=${encodeURIComponent(text)}`;
 }
 
 // --- stato che deve sopravvivere ai cambi pagina -------------------------
@@ -273,7 +273,7 @@ export default function HomeApp() {
 
   function goSearch() {
     const q = query.trim();
-    window.location.href = q ? moodHref(q) : "/scopri";
+    window.location.href = q ? moodHref(q) : "/";
   }
 
   return (
@@ -285,7 +285,7 @@ export default function HomeApp() {
       >
         <h1 className="text-screen-title sm:text-screen-title-lg text-ink">{headline}</h1>
         <a
-          href="/scopri"
+          href="/"
           className="tap text-[13px] font-semibold text-accent-text hover:text-accent shrink-0"
         >
           Esplora
@@ -302,7 +302,7 @@ export default function HomeApp() {
 
       {/* Lancia l'evento immersivo su /scopri: la ricerca vera (riconoscimento
           intento, chiamate Gemini/Discogs) resta tutta in ScopriApp.jsx. */}
-      <div className="flex items-center gap-2 rounded-pill bg-paper-sunk px-4 h-12 max-w-xl transition-shadow focus-within:shadow-[0_0_0_2px_rgba(36,28,21,0.22)]">
+      <div className="flex items-center gap-2 rounded-pill bg-paper-sunk px-4 h-12 max-w-xl transition-shadow focus-within:shadow-[0_0_0_2px_rgb(var(--ft-ink)/0.22)]">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="w-[18px] h-[18px] text-ink-muted shrink-0" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
@@ -413,7 +413,7 @@ export default function HomeApp() {
           {ATMOSPHERES.map((a) => (
             <GenreTile
               key={a.key}
-              href={`/scopri?atmo=${a.key}`}
+              href={`/?atmo=${a.key}`}
               label={a.label}
               sublabel={a.gloss}
               bgClass={a.bgClass}
@@ -438,8 +438,8 @@ export default function HomeApp() {
 
         {/* 6. I monoliti: idem. */}
         <a
-          href="/scopri?r=monoliti"
-          className="tap card card-interactive flex items-center justify-between gap-4 mt-10 px-6 py-6 bg-blue text-blue-ink"
+          href="/?r=monoliti"
+          className="tap card card-interactive flex items-center justify-between gap-4 mt-10 px-6 py-6 bg-blue ft-carta-tinta text-blue-ink"
         >
           <span>
             <span className="block text-row-title text-blue-ink">I monoliti</span>

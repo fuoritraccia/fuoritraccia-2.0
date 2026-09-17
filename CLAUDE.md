@@ -76,15 +76,19 @@ src/
   layouts/BaseLayout.astro  <head>, font, ViewTransitions; prop `immersive` (solo /scopri) —
                          salta .app-shell/nav e monta lo stage a schermo intero. Monta
                          AlbumDetailOverlay + AuthBridge globali in entrambi i casi.
-  pages/*.astro          routing basato su file: index (=Home, HomeApp), scopri (=evento
-                         immersivo, ScopriApp — qui vive tutta la ricerca), libreria,
-                         profilo, statiche. Vecchie rotte → redirect nel blocco
-                         `redirects` di vercel.json
+  pages/*.astro          routing basato su file: index (= **Scopri**, ScopriApp — è la
+                         pagina d'atterraggio, qui vive tutta la ricerca),
+                         home (= le righe di prima, HomeApp), libreria, profilo,
+                         statiche, confronto-tema (strumento, vedi Roadmap).
+                         Vecchie rotte → redirect nel blocco `redirects` di
+                         vercel.json, `/scopri` → `/` compreso
   data/*.js              dati statici puri: atmospheres, genres, featured pool, nav,
                          features (interruttori di visibilità, vedi Convenzioni)
   lib/*.js               wrapper con side-effect (Supabase, localStorage, fetch).
                          `coverCache.js` = cache client delle copertine, viva per
-                         tutta la navigazione (vedi Convenzioni)
+                         tutta la navigazione (vedi Convenzioni).
+                         `albumLinks.js` = stessa cosa per i link di ascolto
+                         (la cache che conta però è quella server, vedi Convenzioni)
   hooks/useAuth.js        hook condiviso sullo stato auth
   hooks/useFavorites.js   hook condiviso sui preferiti dell'account (tabella `favorites`)
                          `lib/spotify.js` = stato del collegamento (cache per utente)
@@ -92,6 +96,8 @@ src/
   styles/global.css       token CSS, .card / .row-scroll / .app-shell / overlay, reduced-motion
 api/*.js                 backend VIVO (Vercel): gemini, cover, album-lookup, weather, discogs
 netlify/functions/*.js   le stesse cinque in formato Netlify — in stand-by, non servono traffico
+api/links.js             link di ascolto per album (Spotify/Apple/YouTube) + cache
+                         `album_links` — solo Vercel, nessun gemello
 api/spotify/*.js         OAuth + riproduzione Spotify — solo Vercel, nessun gemello.
                          `_refreshToken.js` NON e' un endpoint: il prefisso `_` lo
                          esclude dal routing di Vercel (vedi Convenzioni)
@@ -108,7 +114,8 @@ dissolvenza; le prime non aspettano, le altre scaglionate — vedi Convenzioni),
 `MediaCard.jsx` (card cover-forward → apre l'overlay via evento `ft:open-album`, usata da
 `HomeApp`/Libreria), `CardRow.jsx` (riga orizzontale con snap, solo `HomeApp`), `GenreTile.jsx`
 (tile cromatica → link, sempre verso `/scopri?...`), `AlbumDetailOverlay.jsx` (schermata
-dettaglio globale: cover, salva, ascolta, pannello IA + chat).
+dettaglio globale: cover, salva, ascolta, pannello IA + chat), `PlatformIcon.jsx` (i glifi
+delle piattaforme di ascolto — disegnati in casa, non i marchi ufficiali: vedi il file).
 
 **Solo nell'evento `/scopri`:** `VinylLoader.jsx` (attesa risultati: disco che ruota, puntina
 che scende/sale — non uno skeleton), `ScopriResultCard.jsx` (risultato: copertina grande,
@@ -117,13 +124,22 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
 ## Stato attuale
 
 ### Navigazione e struttura (post-redesign)
+- **`/` è Scopri, `/home` è la Home** (dal 2026-09-16 — vedi Convenzioni: è la trappola
+  più facile in cui ricascare leggendo codice vecchio). Nessuna delle due è stata
+  eliminata: si sono scambiate di posto.
 - **3 voci in nav** (Home, Scopri, Libreria — non 4: il Profilo si apre dall'avatar in
-  `AuthButton`, non dalla nav) + le pagine `/` e `/scopri`. Bottom nav fissa su mobile
+  `AuthButton`, non dalla nav). La nav non compare su `/`, che è immersiva: lì le vie
+  d'uscita sono le due icone in alto a destra (Libreria, account). Bottom nav fissa su mobile
   (`BottomNav.astro`, la voce "Scopri" è un disco accent in rilievo — vedi Convenzioni),
   sidebar su desktop (`SideNav.astro`), voci da `src/data/nav.js`. Vecchie rotte redirette
   in `public/_redirects` (`/salvati`→`/libreria`, `/collezione`→`/libreria?tab=collezione`,
-  `/impostazioni`→`/profilo`, `/generi`→`/scopri`) e in `vercel.json` (stesse rotte, formato
-  Vercel — vedi "Doppio deploy" più su).
+  `/impostazioni`→`/profilo`, `/generi`→`/`, **`/scopri`→`/`**) e in `vercel.json` (stesse
+  rotte, formato Vercel — vedi "Doppio deploy" più su). **La query string NON sopravvive a
+  quel redirect**: misurato su `vercel dev`, `/scopri?atmo=notturno` risponde `location: /`
+  e i parametri si perdono. Chi arriva da un vecchio link con parametri atterra sulla pagina
+  giusta ma nello stato idle. Dentro il sito non succede (i link puntano già a `/?...`);
+  coprire anche i link esterni vorrebbe dire una regola `has` per ogni parametro in
+  `vercel.json`, e non è stata scritta.
 - **Home** (`index.astro` → `HomeApp.jsx`): superficie leggera, **nessuna chiamata a
   Gemini/Discogs**. Titolo di saluto + barra di ricerca compatta (che lancia l'evento su
   `/scopri`, non cerca in-place) + righe orizzontali ("Consigli per \<momento\>" da
@@ -137,10 +153,15 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
 - **Scopri** (`scopri.astro` → `ScopriApp.jsx`, `BaseLayout` con `immersive`): l'**evento**
   a schermo intero — qui vive tutta la ricerca (era in `SearchApp.jsx`, rimosso, che stava
   su `/`; la logica non è cambiata, si è solo spostata di file). Nessuna chrome di
-  navigazione: X in alto a sinistra sempre visibile, swipe verso il basso ed Esc chiudono
-  verso `/` (`window.location.href = "/"`, una navigazione vera, non un reset locale).
+  navigazione: in cima c'è **solo la barra del marchio** (`.scopri-topbar`: X + logotipo
+  FUORITRACCIA), perché /scopri sta diventando la pagina d'atterraggio e una pagina
+  d'atterraggio senza marchio non si sa di chi sia. Swipe verso il basso, Esc e la X
+  chiudono verso `/` (`window.location.href = "/"`, una navigazione vera, non un reset
+  locale). **Domanda aperta**: se /scopri è l'atterraggio, "chiudi e torna alla Home" vuol
+  dire chiudere per andare dove? La X è rimasta com'era, la decisione è di navigazione e non
+  è stata presa.
   Stato **idle** (nessun parametro in URL, es. tap sulla voce "Scopri" della bottom nav):
-  barra di ricerca, "Fidati della puntina", le 8 atmosfere in griglia. Stato **attivo**
+  barra di ricerca, "Fai scegliere a FUORITRACCIA", le 8 atmosfere in griglia. Stato **attivo**
   (arrivo con `?mood=`/`?atmo=`/`?r=`/`?source=` già in URL — tap su un'atmosfera/genere in
   Home, "I monoliti", la barra di Home — oppure dopo una ricerca fatta qui): sottofiltri
   fissi in alto, `VinylLoader` durante l'attesa, e i tre `ScopriResultCard` in griglia —
@@ -177,14 +198,16 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
   e "Aggiungi" diretto (`requireAuth` + `addFavorite`), senza passare da `/scopri`.
   **Da sloggati la tab non mostra card**: invito ad accedere, mai contenuti residui.
 - **Profilo** (`profilo.astro` → `ProfilePanel.jsx`): blocco account (login/logout Google)
-  + `SettingsPanel.jsx` (lingua, connessione Discogs `#discogs`, placeholder streaming).
+  + `SettingsPanel.jsx` (lingua, **aspetto della schermata Scopri: scuro/chiaro**,
+  connessione Discogs `#discogs`, placeholder streaming).
   La sezione Spotify c'è ma è **nascosta** (`MOSTRA_SPOTIFY`): intera, titolo compreso —
   "collega per ascoltare senza uscire" senza il bottone sarebbe una promessa senza porta.
 - **Overlay dettaglio album** (`AlbumDetailOverlay.jsx`, montato in BaseLayout): qualsiasi
-  card lo apre con `ft:open-album`. Contiene cover, salva, link "Apri su" (escono dal sito)
-  e — **oggi nascosto** — "Riproduci su Spotify" (audio senza uscire), pannello IA
-  (`AlbumInfoPanel`) + chat. Apre con `history.pushState({ftOverlay:true})` così il tasto
-  indietro lo chiude senza toccare la history di `ScopriApp` (che ora ignora `ftOverlay`).
+  card lo apre con `ft:open-album`. Contiene cover, salva, i pulsanti **"Ascolta su"**
+  (escono dal sito, aprono *il disco* — vedi Convenzioni) e — **oggi nascosto** —
+  "Riproduci su Spotify" (audio senza uscire), pannello IA (`AlbumInfoPanel`) + chat. Apre
+  con `history.pushState({ftOverlay:true})` così il tasto indietro lo chiude senza toccare
+  la history di `ScopriApp` (che ora ignora `ftOverlay`).
 
 ### Invariato dal redesign
 - **Riconoscimento intento**: `detectSimilarity()` / `looksLikeTitle()` in `ScopriApp.jsx`,
@@ -239,7 +262,9 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
 
 - **Nascondere una funzione = un flag, non cancellare il codice.**
   `src/data/features.js` tiene gli interruttori di visibilità (oggi:
-  `MOSTRA_TOGGLE_SORGENTE`, `MOSTRA_SPOTIFY`, entrambi `false`). **Un flag per
+  `MOSTRA_TOGGLE_SORGENTE`, `MOSTRA_SPOTIFY` e `LINK_DIRETTI_ALBUM` a `false`,
+  `TEMA_SCOPRI_SCURO` a **`true`**). `TEMA_SCOPRI_SCURO` non nasconde niente: è il
+  default di una preferenza vera, che l'utente cambia dal Profilo. **Un flag per
   funzione, non per bottone**: Spotify ne ha uno solo che copre sia il play
   nell'overlay sia la sezione in Profilo, perché mezza funzione accesa (collegare un
   account per una riproduzione che non c'è) non deve essere uno stato raggiungibile
@@ -321,15 +346,37 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   `bg-accent text-accent-ink` (mai il blu, non è in palette); non selezionato =
   `bg-paper-sunk` + bordo 1px. Il gradiente di `.row-fade::after` è `top:0 / bottom:0` —
   deve coprire esattamente l'altezza della riga, non di più.
+- **`/` è Scopri e `/home` è la Home — si sono scambiate di posto (2026-09-16).** Nessuna
+  delle due è stata eliminata: è cambiata la gerarchia, non il contenuto. Leggendo codice o
+  commenti scritti prima, `"/"` vuol dire Home e `/scopri` vuol dire Scopri: è il contrario.
+  **Quattro punti sapevano l'indirizzo a memoria**, e vanno tenuti allineati a mano perché
+  nessuno di loro può importare `nav.js`:
+  1. `FT_NAV` nello script di shell di `BaseLayout` (`["/home", "/", "/libreria"]`) — decide
+     il *verso* della transizione di pagina. È una copia a mano di `NAV_LINKS`;
+  2. `toScopri`/`fromScopri`, nello stesso script: ora confrontano con `"/"`. Sono ciò che
+     fa restare **ferma** la pagina sotto durante la salita;
+  3. la scorciatoia dello splash — `location.pathname !== "/home"`. I segnali che lo splash
+     aspetta (`ft:home-ready` + quattro copertine) li emette solo `HomeApp`: puntata a `"/"`
+     avrebbe messo l'atterraggio ad aspettare il tetto dei 2500ms a ogni prima visita.
+     Coperto da `npm run test:splash`;
+  4. i link interni, che ora puntano a `/?atmo=`, `/?mood=`, `/?r=`, `/?source=favorites`.
+     Il redirect `/scopri`→`/` esiste e conserva la query, ma è per i link già in giro nel
+     mondo: dentro il sito si punta all'indirizzo vero, non si fa rimbalzare l'utente.
+  L'ordine delle voci di nav **non** è cambiato (Home, Scopri, Libreria) anche se Scopri è
+  diventato la prima pagina: nella bottom nav la voce `raised` è il disco accent che sfonda
+  il bordo, e un disco sollevato ha senso al centro. Chi sposta l'ordine sposta due cose
+  insieme — la posizione del disco e il verso delle transizioni.
 - **L'evento `/scopri`**: `BaseLayout` con `immersive` salta tutta la chrome (SideNav/Header/
   BottomNav/Footer) e monta un `<main transition:name="scopri-stage">` con la sua coppia di
   keyframes (`ft-scopri-rise`/`-fall`, in `global.css`) — non quelli generici di
   `main-content` (`ft-slide-in`/`-out`). Un solo gesto fisico, sempre lo stesso, a
   prescindere da dove porta l'altro lato della transizione: entra sempre da sotto, esce
   sempre verso sotto. `AlbumDetailOverlay`/`AuthBridge` restano montati anche qui (sono fuori
-  dal ramo `immersive`). Uscita (X sempre visibile, swipe verso il basso, Esc) →
-  `window.location.href = "/"`, **mai** un reset di stato locale: `/` e `/scopri` sono pagine
-  diverse adesso.
+  dal ramo `immersive`). **Non c'è più nessuna uscita**: X, swipe verso il basso ed Esc
+  sono stati tolti insieme quando Scopri è diventato l'atterraggio — erano le tre voci che
+  dicevano "questa schermata è aperta sopra il sito", e sopra cosa, se è il sito? È rimasta
+  la quarta, la salita da sotto, che adesso è l'ingresso. Si va avanti (Libreria, account
+  in alto a destra), non indietro.
 - **La Home non deve ripartire da zero tornandoci.** Le View Transitions smontano e
   rimontano le isole a ogni cambio pagina, ma **non ricaricano il contesto JS**: lo stato a
   livello di MODULO sopravvive alla navigazione, ed è l'unico aggancio possibile, perché
@@ -353,7 +400,68 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   scrolla mai (scrolla il body) e da lì nascono DUE bug che sembrano scollegati — lo
   swipe-to-close si arma ovunque perché `scrollTop` resta 0 per sempre, e la transizione
   diventa `translateY(100%)` di ~1800px invece di uno schermo, che a occhio sembra uno
-  scroll qualunque. Coperto da `npm run test:swipe`.
+  scroll qualunque. Coperto da `npm run test:stage`.
+- **La barra del marchio di `/scopri` è `sticky`, non `fixed`.** Prima lì c'era solo la X,
+  flottante, e il contenuto la scansava con dei `pl-11` sparsi (barra di ricerca, titolo,
+  occhiello). Col logotipo accanto quella soluzione non reggeva più: la spaziatura sarebbe
+  dovuta diventare larga quanto il marchio, su telefono impraticabile. `sticky` risolve il
+  problema alla radice — la barra occupa il suo spazio nel flusso, i `pl-11` sono spariti e
+  non torneranno. Due conseguenze da non perdere: la barra di ricerca sticky si ferma
+  **sotto** di lei (`top: calc(var(--scopri-topbar-h) + env(safe-area-inset-top))`, non 0) e
+  la safe area la gestisce ormai la barra del marchio, non più `.scopri-stage-header`. Il
+  passo orizzontale sta nelle utility (`px-5 sm:px-6 lg:px-10`), le stesse del contenuto, o
+  a desktop il logotipo non sarebbe in colonna col titolo. C'era anche una ragione in più
+  per non usare `fixed`: un altro elemento fuori flusso in cima avrebbe allungato il tratto
+  in cui `scrollTop` resta 0, cioè proprio la guardia dello swipe-to-close.
+- **Le card sono CARTA, non vetro — e il vetro resta solo dove lavora.** Per qualche giorno
+  le superfici (card con copertina, tile colorate, pillole "Ascolta su") sono state vetro
+  smerigliato. Tolto, per due ragioni che vale la pena non riscoprire:
+  1. **`backdrop-filter` ha senso dove dietro PASSA qualcosa.** Sulle due barre in cima a
+     Scopri lo fa — i risultati ci scorrono sotto, e lì il vetro è rimasto. Su una card
+     ferma sopra un fondo pieno non sfoca niente: costa GPU e non si vede. La prova è che
+     per farlo vedere era stato aggiunto un alone dietro la pagina, cioè **decorazione
+     aggiunta per giustificare una tecnica** — il segnale che la tecnica fosse di troppo.
+     L'alone è sparito insieme al vetro;
+  2. **era la lingua sbagliata.** Bordo chiaro sottile, luce speculare in alto
+     (`inset 0 1px 0 rgba(255,255,255,…)`) e `saturate()` sono glassmorphism iOS; la carta
+     vintage è opaca e non ha riflessi. Su fondo scuro quel filo bianco si legge come un
+     bordo disegnato invece che come spessore.
+  Al loro posto tre utility in `global.css`: **`.ft-carta`** (card con copertina: superficie
+  piena, filetto d'**inchiostro** mai bianco, grana), **`.ft-carta-tinta`** (tile atmosfere e
+  generi, striscia "a sorpresa", "I monoliti": campitura del proprio colore + il gradiente di
+  volume di sempre + grana) e **`.ft-pill-carta`** (pulsanti "Ascolta su"). La profondità
+  torna a venire dal contrasto di superficie, che è il principio di
+  `DESIGN_PRINCIPLES.md`.
+- **La grana sta nel `background-image`, non in uno pseudo-elemento.** Così resta sempre
+  **sotto** il contenuto senza dover sistemare z-index su ogni testo — con un `::after`
+  posizionato la grana finirebbe sopra le etichette delle tile. Una sola immagine
+  (`--ft-grana`) e un velo del colore della superficie steso sopra (`--ft-velo`) che ne dosa
+  la forza: meno alpha = più grana. Il velo è per tema, perché **sul fondo scuro la grana ha
+  bisogno di più presenza, non di meno** — il rumore su scuro si legge meno. Era proprio
+  questo l'errore di partenza: la grana c'era ma era a `0.03` sullo scuro e viveva su
+  `body::before`, cioè dietro card piene, quindi si vedeva solo nei margini. Se serve
+  ritoccarla: `--ft-velo` per le superfici, l'opacità di `body::before` per il fondo.
+- **La tinta arriva dalla classe di sfondo.** `bg-atmo-*`, `bg-genre-*` e `bg-blue` portano
+  ognuna il proprio `--ft-tinta` (terna di canali), che `.ft-carta-tinta` rilegge: aggiungere
+  un'atmosfera è **una riga di CSS**, senza toccare né il componente né i dati. `GenreTile`
+  non ha più un prop per scegliere il trattamento — la risposta era la stessa ovunque.
+- **Niente fondi opachi sulle barre di Scopri.** `.scopri-topbar` e `.scopri-stage-header`
+  usano `--ft-chrome-bg` (un colore CON alpha) più il blur, non `--ft-paper`. Con un fondo
+  pieno ritagliavano una striscia piatta sopra l'alone dietro lo stage: si vedeva come una
+  riga scura incollata sotto il logotipo. La dissolvenza in basso dell'header sta in un
+  **pseudo-elemento**, non sulla regola: una `mask-image` sull'elemento vero sfumerebbe anche
+  il suo contenuto, cioè i chip dei sottofiltri che stanno proprio lì in fondo.
+- **`backdrop-filter`: il prefisso `-webkit-` va difeso dal build.** Il minificatore CSS
+  toglie i prefissi che ritiene inutili per i target moderni, e qui sbaglia: Safari supporta
+  `backdrop-filter` **solo** come `-webkit-backdrop-filter` fino a iOS 17 (l'unprefixed
+  arriva con Safari 18). Su quegli iPhone il vetro non è né vetro né ripiego opaco — il
+  `@supports not (...)` non scatta, perché il prefisso *è* supportato — ma un velo
+  translucido non sfocato, il peggiore dei tre esiti. La dichiarazione prefissata vive perciò
+  dentro un `@supports (-webkit-backdrop-filter: blur(1px))`, che il minificatore non può
+  dichiarare ridondante. Il valore non è duplicato: ogni regola di vetro dichiara il proprio
+  `--ft-blur` e le due versioni lo rileggono. **Verificare in `dist/` dopo aver toccato il
+  vetro**, non fidarsi del sorgente: nel sorgente il prefisso c'era già, ed è sparito lo
+  stesso.
 - **La pagina sotto durante l'apertura di `/scopri`**: deve restare **ferma** (è la
   custodia), non scivolare di lato con lo slide generico. `transition:animate` è statico per
   pagina e non sa dove stai andando, quindi lo script di shell in `BaseLayout` marca `<html>`
@@ -463,6 +571,56 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   prop `AlbumCover` usa l'immagine e **non chiama il server**. Erano due falle che si
   sommavano — si salvava `null` e comunque non lo si sarebbe usato — ed è il motivo per cui
   la Collezione appariva subito e i Preferiti no.
+- **Link di ascolto: si risolvono UNA volta per album, e la cache non è un'ottimizzazione.**
+  `api/links.js` risponde alla scheda di dettaglio con i link che aprono *il disco* su
+  Spotify, Apple Music, YouTube e YouTube Music, e li scrive in `album_links` (migration
+  `0008`). Stesso pattern di `cover_cache`: stessa normalizzazione di artista/titolo (così
+  le due cache parlano dello stesso disco con la stessa chiave) e si memorizza **anche
+  l'esito negativo**, perché "cercato e non trovato" e "mai cercato" sono due cose diverse.
+  La differenza è che qui la cache è un **vincolo**: la YouTube Data API v3 concede ~100
+  ricerche al giorno nel piano gratuito, e una risoluzione a ogni apertura di scheda la
+  brucia in una sessione di prova. Da qui tre scelte che vanno insieme:
+  - **una riga per piattaforma**, non una colonna per piattaforma: ognuna porta il proprio
+    `stato` (`ok` / `none` / `riprova`) e il proprio `riprova_dopo`, perché "non trovato"
+    (definitivo, 30 giorni) e "quota esaurita" (torna domani) non hanno lo stesso tempo di
+    recupero. Aggiungere una fonte non richiede una migration;
+  - **la risoluzione parte all'apertura della scheda**, non quando compaiono i risultati:
+    tre album per ricerca contro uno solo, quello che è stato davvero aperto;
+  - **una sola chiamata a YouTube per due pulsanti**: `youtube.com` e `music.youtube.com`
+    condividono il video id.
+  Chiave assente = fonte **spenta**, e uno stato spento **non si scrive in cache**: se lo
+  facessimo, il giorno in cui la chiave arriva l'album resterebbe marcato "non trovato" per
+  trenta giorni senza che nessuno abbia mai cercato davvero. Come per `cover`, il campo
+  `cache` nella risposta (`hit` | `parziale` | `miss` | `off` | `errore-*`) si legge dal
+  pannello Rete senza aprire nessuna dashboard.
+- **I pulsanti "Ascolta su" sono link di RICERCA, ed è una scelta.** Aprono la piattaforma
+  con artista e titolo già scritti; l'album lo sceglie chi ascolta. Sembra un passo in più e
+  invece è il punto: dello stesso disco esistono normale, deluxe, remaster, ristampe, e un
+  link diretto sceglie l'edizione al posto dell'utente sbagliando in silenzio — nessuno si
+  accorge di stare ascoltando la deluxe se non la voleva. In più è istantaneo: da flag
+  spento l'overlay non chiama `/api/links`, quindi niente attesa, niente scheletri, niente
+  quota YouTube consumata. La strada opposta è scritta per intero e spenta da
+  `LINK_DIRETTI_ALBUM` (`src/data/features.js`): **è una funzione decisa contro, non
+  rimandata** — riaccenderla così com'è riporta il problema delle edizioni. Quello che
+  varrebbe la pena, semmai, è il link diretto *solo dove esiste una sola edizione*, e per
+  quello il pezzo difficile (risoluzione + verifica + cache) è già lì. La migration `0008`
+  non è mai stata eseguita e `YOUTUBE_API_KEY` non è mai stata presa: non c'è niente da
+  smontare.
+- **Un pulsante di ascolto o apre quel disco, o non c'è.** *(vale quando
+  `LINK_DIRETTI_ALBUM` è acceso — oggi non lo è.)* Spotify e Apple Music passano
+  dallo stesso matching severo delle copertine (Dice ≥ 0.85 su artista **e** titolo): niente
+  match, niente pulsante. YouTube ha un controllo più morbido — e deve averlo, perché il
+  titolo di un video è scritto a mano ("Gazzelle - Superbattito (Full Album) [HD]") e non
+  passerebbe mai un confronto per insieme di parole: si chiede che contenga tutte le parole
+  del titolo e che l'artista compaia nel titolo **o** nel nome del canale (i canali
+  ufficiali "- Topic" hanno l'artista solo lì). Amazon Music è l'eccezione dichiarata: non
+  esiste un'API self-service, quindi il suo è e resta un link di **ricerca**, costruito nel
+  client da `data/streaming.js`. Per questo non passa dal backend e non manca mai — è anche
+  il motivo per cui la riga non resta vuota quando la funzione non risponde (`npm run dev`).
+  Le piattaforme della scheda si dichiarano lì: `scheda` (compare fra i pulsanti) e
+  `risolta` (il link lo trova il backend). Tidal e Bandcamp hanno `scheda: false` — per loro
+  avremmo solo una ricerca, e la scheda ormai promette di aprire il disco; restano fra le
+  preferenze in `SettingsPanel`, dove quella promessa non c'è.
 - **Skeleton**: `.skeleton` (carta) / `.skeleton-on-blue` (pannello IA) danno solo fondo
   + sweep `ft-shimmer`. **Il raggio va nel markup**, non nella classe: uno skeleton deve
   avere la forma dell'elemento che sostituisce (`rounded` per le cover, `rounded-pill`
@@ -507,7 +665,9 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
 > **Fonte del "perché": `DESIGN_PRINCIPLES.md` (riscritto).** Qui solo il riassunto dei token.
 > Verità tecnica: `tailwind.config.cjs` + `src/styles/global.css`.
 
-**Palette** — 6 ruoli. Profondità dal contrasto di superficie, mai da ombre/bordi/texture.
+**Palette** — 6 ruoli, definiti come **variabili CSS** (vedi la sezione "il sito è scuro"):
+i valori qui sotto sono quelli del tema chiaro. Profondità dal contrasto di superficie, mai
+da ombre/bordi/texture.
 `paper` `#EFE4CF` (fondo) · `paper-card` `#FBF7EC` (superficie "sopra": card, righe, nav) ·
 `paper-sunk` `#E7DAC1` (superficie "sotto": ricerca, chip, input) · `paper-deep` `#DCCDB2`
 (placeholder/skeleton) · `ink` / `ink-body` / `ink-secondary` / `ink-muted` ·
@@ -533,11 +693,17 @@ per menu/overlay flottanti.
 `.row-scroll` + `.row-fade` (righe orizzontali e chip), `.stagger` (ingresso Home),
 `.detail-panel`/`.detail-backdrop` (overlay), `.card-accordion` (solo chat IA),
 `.skeleton` / `.skeleton-on-blue` + `.ft-img-in` (attese), `.ft-searchfield`,
-`.ft-chip-input` / `.ft-chip-input-wrap` (chip "+ altro").
+`.ft-chip-input` / `.ft-chip-input-wrap` (chip "+ altro"), `.scopri-topbar` (barra del
+marchio di /scopri, una delle due superfici rimaste a vetro), `.ft-carta` (card con
+copertina), `.ft-carta-tinta` (tile colorate, striscia "a sorpresa", "I monoliti") e
+`.ft-pill-carta` (pulsanti "Ascolta su") — vedi Convenzioni: sono carta stampata, non vetro.
 Reduced-motion centralizzato in fondo al file (copre anche `::view-transition-*`).
 
 **Variabili CSS** `:root`: `--ft-*` colori, `--radius`, `--radius-pill`, `--hover-shadow`,
-`--bottom-nav-h`, `--ease-fluid`, `--ease-out` (riusare questi easing, non inventarne).
+`--ft-grana` (l'immagine della grana di stampa) e `--ft-velo` (quanta se ne vede: è per
+tema), `--bottom-nav-h`, `--scopri-topbar-h` (la usano in due: la barra del marchio e l'offset
+`top` della barra di ricerca sticky, che le si ferma sotto), `--ease-fluid`, `--ease-out`
+(riusare questi easing, non inventarne).
 Impostate a runtime, non in `:root`: `--ft-slide-in-x` / `--ft-slide-out-x` (verso della
 transizione di pagina, scritte su `<html>` da `BaseLayout`) e `--sk-delay` (sfasamento
 dello shimmer, messo sul contenitore di uno skeleton).
@@ -557,9 +723,11 @@ redirect verso `fuoritracciastudio.vercel.app`.
 | `GEMINI_MODEL` | forza un modello in cima alla catena di fallback | No — senza, si usa `gemini-3.6-flash`. Il client però chiede esplicitamente `gemini-3.5-flash-lite` (`GEMINI_MODEL` in `ScopriApp.jsx`/`AlbumInfoPanel.jsx`) |
 | `DISCOGS_TOKEN` | verifica album, ricerca Collezione | Sì per verifica/collezione, degrada senza |
 | `LASTFM_API_KEY` | terza fonte copertine in `cover.js` (`album.getinfo`) | No — assente = la fonte tace, iTunes e Cover Art Archive restano |
+| `YOUTUBE_API_KEY` | link YouTube e YouTube Music in `api/links.js` (`search.list`) | No — assente = quei due pulsanti non compaiono, il resto della scheda funziona. **Quota gratuita ~100 ricerche/giorno**: regge solo perché ogni album si risolve una volta e resta in `album_links`. Google Cloud Console → Credenziali, con "YouTube Data API v3" abilitata sul progetto |
+| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | **anche** i link Spotify in `api/links.js` (Client Credentials Flow, token app-level: nessun account utente coinvolto) | No per la scheda — assenti = niente pulsante Spotify. Sono le stesse credenziali dell'OAuth qui sotto |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` / `SPOTIFY_REDIRECT_URI` | collegamento e riproduzione Spotify (`api/spotify/*`) | Impostate su Vercel (2026-09-12). Assenti = 503 / `?spotify_error=not_configured`. **`SPOTIFY_REDIRECT_URI` deve coincidere alla lettera con quella registrata nella dashboard Spotify**, o lo scambio del code fallisce con `invalid_grant`. In locale punta a `http://127.0.0.1:4321/...` (Spotify non accetta `localhost`, vuole l'IP di loopback), su Vercel al dominio di produzione: sono due valori diversi |
 | `PUBLIC_SUPABASE_URL` / `PUBLIC_SUPABASE_ANON_KEY` | login, Preferiti (`favorites`), Collezione | No per sfogliare il sito, **sì per salvare**: assenti = niente login e niente salvataggi |
-| `SUPABASE_SERVICE_ROLE_KEY` | scrittura cache copertine (`cover_cache`) | No — assente = copertine funzionano ma non si cachano. **Da verificare su Vercel**: se la risposta di `cover` dice `cache:"off"`, è questa che manca |
+| `SUPABASE_SERVICE_ROLE_KEY` | scrittura cache copertine (`cover_cache`) **e cache link di ascolto** (`album_links`) | No — assente = copertine e link funzionano ma non si cachano. **Da verificare su Vercel**: se la risposta di `cover` o di `links` dice `cache:"off"`, è questa che manca. Su `links` non è un dettaglio: senza cache ogni apertura di scheda brucia una ricerca YouTube |
 
 ## Comandi
 
@@ -587,11 +755,18 @@ redirect verso `fuoritracciastudio.vercel.app`.
   un nome (`... discogs`) filtra per endpoint. **Da rilanciare ogni volta che si tocca una
   function.** Attenzione: i casi live di `gemini` e `album-lookup` sono confrontati per
   *forma* (chiavi e tipi), non alla lettera — il modello varia il testo anche a temperature 0.
-- `npm run test:swipe` — il gesto di chiusura di `/scopri`. Estrae il corpo **reale**
-  dell'effetto da `ScopriApp.jsx` (soglie comprese) e gli spara sequenze di tocco: scroll nel
-  mezzo dei risultati, pull corto in cima, pull lungo, flick veloce, swipe orizzontale, due
-  dita. La verifica che conta: uno scroll normale non deve mai chiudere **né** chiamare
-  `preventDefault()`. Controlla anche che `.scopri-stage` non torni a `min-height`.
+- `npm run test:tema` — il tema sopravvive ai cambi pagina. Estrae la funzione **reale**
+  `__ftApplicaTema` da `BaseLayout.astro`, ne verifica la priorità delle fonti (URL,
+  sessione, preferenza salvata, default) e simula lo swap di Astro: azzera gli attributi di
+  `<html>` come fa il router, poi controlla che il riaggancio rimetta il tema. Verifica
+  anche che il listener sia su `astro:after-swap` e non su `astro:page-load`.
+- `npm run test:stage` — la geometria dello stage di Scopri. **Sostituisce `test:swipe`**,
+  che provava lo swipe-to-close: quel gesto non esiste più, e un test senza soggetto passa
+  sempre raccontando di una funzione che non c'è. Restano le due cose fragili e vere:
+  `.scopri-stage` deve avere `height` e non `min-height` (con `min-height` non scrolla e la
+  salita da sotto diventa una corsa di 1800px che sembra uno scroll), e la barra di ricerca
+  sticky deve fermarsi **sotto** la barra del marchio e non a `top: 0`. Controlla anche che
+  non sia rimasto un `closeEvent` orfano.
 - `npm run test:direzioni` — la guardia che accende le due fasi di `/scopri`. Esegue il
   corpo **reale** di `avviaRicercaLibera` con `album-lookup` finto e controlla che
   "giornata di sole in spiaggia" arrivi marcata vaga, che artista/disco preciso/"simile a X"
@@ -613,7 +788,7 @@ redirect verso `fuoritracciastudio.vercel.app`.
   migration `0006` è stata eseguita, quante righe ci sono e mostra le ultime salvate. Usa la
   SERVICE ROLE key da `.env` (bypassa la RLS): strumento di sviluppo, non parte del sito.
   Serve a verificare che un salvataggio fatto dal browser sia arrivato davvero nel database.
-- Migration Supabase: eseguire `supabase/migrations/000{1..7}_*.sql` **manualmente** nel SQL Editor, in ordine numerico. Nessun runner configurato.
+- Migration Supabase: eseguire `supabase/migrations/000{1..8}_*.sql` **manualmente** nel SQL Editor, in ordine numerico. Nessun runner configurato.
 
 ## Regole permanenti — da rispettare sempre, anche senza che l'utente le ripeta
 
@@ -647,6 +822,12 @@ guardati uno per uno — e **tutto quanto su mobile**, dove non si è ancora vis
   convenzione sui popstate della stessa pagina. Resta da provare: back/forward fra due
   ricerche, che passava dallo stesso difetto, e tutto il resto su mobile.*
 - Sottofiltri toggle cumulativi + chip "+ altro" (incl. lo scale trick su mobile reale).
+- **Nuovo: i pulsanti "Ascolta su" nella scheda di dettaglio.** Verificati in-process
+  (Spotify e Apple risolvono, anche *Banzai (Lato Blu)* e *Mainstream (Deluxe Edition)*;
+  il ramo YouTube su risposte finte, quota compresa), **mai visti a schermo**: restano da
+  guardare le pillole-fantasma dell'attesa, i glifi di `PlatformIcon` alla dimensione vera
+  (sono disegnati in casa: è il punto in cui si decide se convincono), la riga che scorre su
+  mobile, e un album senza match — dove devono restare meno pulsanti, non un buco.
 - Skeleton (forma e shimmer) e transizioni slide (verso corretto in tutte le direzioni).
 - Zoom iOS sui campi: deve essere sparito ovunque.
 - Benvenuto prima visita / saluto col nome.
@@ -660,11 +841,15 @@ collegamento, riproduzione, e rinnovo del token senza che l'utente se ne accorga
 - `api/spotify/callback.js` — consuma lo state, scambia il code, upsert su `spotify_accounts`.
   `Location` **relativo**, così nessun dominio resta incollato nel codice.
 - `api/spotify/play.js` — avvia un album sul dispositivo attivo. Accetta `{ uri }` ma di
-  fatto riceve `{ artist, title }`, perché **un URI Spotify in questo progetto non esiste**:
-  un album è `{artist, title, genre, year, description}` dalla generazione al salvataggio, e
-  i link "Apri su" dell'overlay sono *ricerche*, non album. La funzione risolve con la
-  ricerca Spotify e **verifica che il risultato corrisponda** — un album sbagliato che parte
-  a volume è peggio di una copertina sbagliata.
+  fatto riceve `{ artist, title }`, perché **un album qui non porta con sé nessun id**: è
+  `{artist, title, genre, year, description}` dalla generazione al salvataggio. La funzione
+  risolve con la ricerca Spotify e **verifica che il risultato corrisponda** — un album
+  sbagliato che parte a volume è peggio di una copertina sbagliata.
+  *Nota (2026-09-16): da quando c'è `api/links.js`, un id Spotify per un album risolto esiste
+  eccome, in `album_links`. Riusarlo qui farebbe risparmiare una chiamata quando si
+  riaccenderà la riproduzione — ma le due strade restano separate apposta: `links` usa un
+  token app-level e non conosce l'utente, `play` usa il token dell'utente. Se un giorno si
+  uniscono, la verifica del match non va persa per strada.*
 - `api/spotify/_refreshToken.js` — non è un endpoint (prefisso `_`, vedi Convenzioni).
   Rinnova il token quando manca meno di un minuto alla scadenza.
 - `src/lib/spotify.js` — stato del collegamento, con cache di modulo per utente (l'overlay si
@@ -707,8 +892,55 @@ Resta da fare:
 - **401 durante la riproduzione**: se Spotify invalida il token fra il nostro controllo e
   l'uso, non ritentiamo con un refresh — mappiamo su `token_expired`. Finestra stretta,
   recuperabile.
-- `AlbumDetailOverlay.jsx`: filtrare l'array `platforms` sulla piattaforma preferita, quando
-  la preferenza esisterà davvero (vedi "Problemi aperti").
+- `AlbumDetailOverlay.jsx`: il filtro sulla piattaforma preferita **c'è già** e ora lavora
+  sui link risolti (`platformsFor(album, links)`), con il fallback a tutte se la preferita
+  non ha un link per quel disco. Resta inerte finché la preferenza non diventerà un dato
+  vero (vedi "Problemi aperti"): non c'è niente da scrivere qui, solo da ricontrollare
+  quando `settings.js` smetterà di scartare la chiave.
+
+### Deciso: il sito è scuro, e la palette passa dalle variabili (2026-09-16)
+Il tema scuro vale per **tutto il sito**, non più per la sola schermata Scopri: Home,
+Libreria, Profilo, pagine statiche e i cinque modali della Collezione. È il default; chi
+vuole il chiaro lo sceglie dal **Profilo → Tema**, e la scelta dura (`settings.tema`,
+localStorage). `?tema=` resta come override della sola **sessione**, per `/confronto-tema`.
+
+**La conversione della palette è stata fatta, ed è il lavoro che rende tutto il resto
+possibile.** `tailwind.config.cjs` non contiene più esadecimali per paper/ink/accent/blue/
+rule: contiene `rgb(var(--ft-…) / <alpha-value>)`, e i valori veri stanno in `:root` di
+`global.css` come **terne di canali** (`239 228 207`, non `#efe4cf` — la sintassi `rgb()`
+le vuole così, e senza canali `<alpha-value>` non funziona). Conseguenze da sapere:
+- nel CSS scritto a mano un token di colore va **avvolto**: `rgb(var(--ft-paper))`, mai
+  `var(--ft-paper)` nudo, che non è più un colore valido;
+- il blocco del tema scuro è passato da ~20 override di classe a una **ridefinizione di
+  variabili**. Aggiungere una superficie non richiede più di toccarlo;
+- i colori di **contenuto** non seguono il tema, ed è voluto: le otto atmosfere, i sei toni
+  dei generi, le tinte dei placeholder di copertina, la senape. Sono identità di quelle
+  cose, non superfici — "Notturno" è blu notte su qualunque fondo.
+
+**Due trappole che la conversione crea, entrambe già disinnescate ma da ricordare:**
+1. **`bg-ink/45` sul tema scuro è un velo CHIARO**, perché l'inchiostro è chiaro. Dove
+   serve una tenda scura in entrambi i temi c'è il token `scrim` (overlay dettaglio,
+   AuthModal). Stessa logica per `text-paper/75`, che stava su una tinta di copertina
+   FISSA e sul tema scuro diventava testo quasi nero su fondo scuro: ora è `accent-ink`,
+   che è chiaro in entrambi i temi.
+2. **I colori cablati nelle utility arbitrarie non seguono il tema.** Tre anelli di focus
+   erano `shadow-[...rgba(36,28,21,0.22)]` e sul fondo scuro sparivano; il perno della
+   puntina in `VinylLoader` era `stroke="#241C15"`. Ora leggono `var(--ft-ink)` e
+   `currentColor`. Se ne aggiungi altri, stessa regola.
+
+**Il tema si applica PRIMA del primo paint**, da uno script inline in `<head>` di
+`BaseLayout`, e **va riapplicato a ogni navigazione**. Non è una precauzione: allo swap il
+router di Astro **toglie tutti gli attributi da `<html>`** e ricopia quelli del documento
+appena scaricato — che è HTML statico e `data-ft-tema` non ce l'ha, perché lo scrive lo
+script a runtime. Il sintomo era esatto e sviante: scuro all'avvio, chiaro appena si andava
+in Libreria o si toccava il logotipo, col Profilo che continuava a dire "scuro" — perché la
+preferenza era giusta, era l'attributo a sparire. Il riaggancio è
+`window.__ftApplicaTema()` chiamato su **`astro:after-swap`** dallo script di shell:
+`astro:page-load` sarebbe troppo tardi e si vedrebbe il lampo chiaro. Coperto da
+`npm run test:tema`, che esegue la funzione reale estratta dal layout e simula lo swap. Quello script è una **copia a mano** di `src/lib/tema.js` (non può
+importare): ordine delle fonti — URL, sessione, preferenza salvata, default — e default
+stesso vanno tenuti allineati nei due posti. Aggiorna anche `theme-color`, o su mobile la
+barra del browser resta color carta sopra un sito scuro.
 
 ### Decisioni aperte dopo la dismissione di Netlify
 - **Che fare della copia `netlify/functions/*`.** Non serve più traffico, ma è allineata e
@@ -747,6 +979,17 @@ Resta da fare:
   refresh token; (3) "Redirect URLs" su Supabase: devono contenere il dominio Vercel. Il campo
   `origin` nel registro dice subito quale dei tre è. **Togliere il registro quando il punto è
   chiuso.**
+- **Link di ascolto — tre cose da fare prima che funzionino davvero** (2026-09-16). Il
+  codice è a posto e provato, ma dipende da cose fuori dal repo:
+  1. **eseguire `supabase/migrations/0008_album_links.sql`** nel SQL Editor. Finché non gira,
+     la funzione risponde lo stesso (risolve live) ma non memorizza niente — e ogni apertura
+     di scheda brucia una ricerca YouTube. Sintomo: `cache:"errore-lettura"` nella risposta;
+  2. **`YOUTUBE_API_KEY`**, in `.env` (la riga c'è, vuota) e su Vercel. Senza, i due pulsanti
+     YouTube non compaiono e basta;
+  3. `SPOTIFY_CLIENT_ID`/`SECRET` **anche in produzione** — ci sono già per l'OAuth, quindi
+     dovrebbe essere a posto: da confermare guardando che il pulsante Spotify compaia.
+  Da verificare poi dal pannello Rete, come per le copertine: alla seconda apertura della
+  stessa scheda `links` deve dire `cache:"hit"`.
 - **Copertine in produzione — da verificare.** La cache scrive (provata contro il DB reale) e
   Last.fm è in catena, ma in produzione (Vercel) resta da controllare due cose, entrambe leggibili
   dal pannello Rete: che una risposta di `cover` dica `cache:"hit"` alla seconda visita (se

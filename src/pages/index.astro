@@ -1,7 +1,14 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import HomeApp from "../components/islands/HomeApp.jsx";
+import ScopriApp from "../components/islands/ScopriApp.jsx";
 ---
-<BaseLayout title="Home" description="Consigli per il momento, i tuoi salvati, atmosfere e generi. La ricerca vera vive in Scopri.">
-  <HomeApp client:load />
+<!-- La porta d'ingresso del sito: /scopri serviva a /scopri, ora sta qui.
+     La Home di prima (righe, consigli, salvati) si e' spostata in /home: non e'
+     stata eliminata, ha smesso di essere la prima cosa che si vede. -->
+<BaseLayout
+  title="Scopri"
+  description="Racconta un'atmosfera, un momento, un disco appena finito. FUORITRACCIA ti propone album interi, reali e verificati."
+  immersive
+>
+  <ScopriApp client:load />
 </BaseLayout>

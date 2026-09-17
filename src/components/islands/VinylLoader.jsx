@@ -111,7 +111,7 @@ export default function VinylLoader() {
 
         {/* perno: fermo, il braccio ruota attorno a lui */}
         <circle cx="186" cy="42" r="8.5" fill="#E7DAC1" />
-        <circle cx="186" cy="42" r="8.5" fill="none" stroke="#241C15" strokeOpacity="0.18" />
+        <circle cx="186" cy="42" r="8.5" fill="none" stroke="currentColor" strokeOpacity="0.18" />
         <circle cx="186" cy="42" r="2.4" fill="#5C4F41" />
       </svg>
 

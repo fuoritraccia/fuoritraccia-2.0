@@ -107,7 +107,7 @@ export default function LibraryApp() {
             Cerca un album qui sopra per aggiungerlo, oppure scoprine di nuovi.
           </p>
           <a
-            href="/scopri"
+            href="/"
             className="tap inline-block mt-4 rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2"
           >
             Vai a Scopri
@@ -126,7 +126,7 @@ export default function LibraryApp() {
           Non sai cosa ascoltare? Fai scegliere un disco tra i tuoi salvati, per atmosfera.
         </p>
         <a
-          href="/scopri?source=favorites"
+          href="/?source=favorites"
           className="tap rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2.5 shrink-0 text-center"
         >
           Scegli per me

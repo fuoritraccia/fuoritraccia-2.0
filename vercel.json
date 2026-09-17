@@ -11,6 +11,7 @@
     { "source": "/libreria/preferiti", "destination": "/libreria", "statusCode": 301 },
     { "source": "/collezione", "destination": "/libreria?tab=collezione", "statusCode": 301 },
     { "source": "/impostazioni", "destination": "/profilo", "statusCode": 301 },
-    { "source": "/generi", "destination": "/scopri", "statusCode": 301 }
+    { "source": "/generi", "destination": "/", "statusCode": 301 },
+    { "source": "/scopri", "destination": "/", "statusCode": 301 }
   ]
 }

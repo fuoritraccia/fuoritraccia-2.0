@@ -23,6 +23,12 @@ export function toneForIndex(i) {
  *
  * bg: `bgClass` (classe Tailwind esplicita dai dati) oppure `tone` (palette generi).
  *
+ * La superficie è `.ft-carta-tinta` (global.css): campitura del proprio
+ * colore, il gradiente di volume di sempre e la grana della stampa. Per un
+ * po' è stata vetro tinto, con un prop `glass` per accenderlo solo dove
+ * serviva; il prop non c'è più perché la risposta era la stessa ovunque — su
+ * una tile ferma il `backdrop-filter` non ha niente da sfocare.
+ *
  * `onSelect` (opzionale): quando la tile vive GIÀ dentro la pagina di destinazione
  * — le atmosfere nello stato idle di /scopri — navigare vorrebbe dire far cadere
  * e risalire lo stage per una ricerca che è in-place. Con `onSelect` il tap viene
@@ -31,6 +37,10 @@ export function toneForIndex(i) {
  */
 export default function GenreTile({ href, label, sublabel, tone, bgClass, width = "auto", onSelect }) {
   const bg = bgClass || TONE_BG[tone] || TONE_BG.rust;
+  // Il gradiente di volume sta dentro `.ft-carta-tinta` insieme a velo e grana:
+  // sono tre livelli della stessa `background-image`, e tenerli separati
+  // vorrebbe dire due utility che si contendono la stessa proprietà.
+  const superficie = "ft-carta-tinta";
   return (
     <a
       href={href}
@@ -44,7 +54,7 @@ export default function GenreTile({ href, label, sublabel, tone, bgClass, width 
             }
           : undefined
       }
-      className={`card card-interactive relative overflow-hidden flex flex-col justify-between ${bg} bg-gradient-to-br from-white/[0.07] to-black/30 text-accent-ink p-4 h-32 ${
+      className={`card card-interactive relative overflow-hidden flex flex-col justify-between ${bg} ${superficie} text-accent-ink p-4 h-32 ${
         width === "auto" ? "w-full" : width
       }`}
     >

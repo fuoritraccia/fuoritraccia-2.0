@@ -3,27 +3,47 @@
 @tailwind utilities;
 
 :root {
-  /* --- carta e inchiostro --- */
-  --ft-paper: #efe4cf;
-  --ft-surface: #fbf7ec;
-  --ft-sunk: #e7dac1;
-  --ft-paper-deep: #dccdb2;
-  --ft-ink: #241c15;
-  --ft-ink-body: #3a3026;
-  --ft-ink-secondary: #4a3d30;
-  --ft-ink-muted: #5c4f41;
+  /* --- carta e inchiostro ---
+     TERNE DI CANALI, non esadecimali: `tailwind.config.cjs` le consuma come
+     `rgb(var(--ft-…) / <alpha-value>)`, ed è ciò che permette sia le classi di
+     opacità (`bg-paper/95`) sia il tema scuro. Un `#efe4cf` qui spegnerebbe
+     tutte e due le cose insieme.
+     Chi le usa nel CSS scritto a mano deve avvolgerle: `rgb(var(--ft-paper))`,
+     mai `var(--ft-paper)` nudo — quello non è più un colore valido. */
+  --ft-paper: 239 228 207;
+  --ft-surface: 251 247 236;
+  --ft-sunk: 231 218 193;
+  --ft-paper-deep: 220 205 178;
+  --ft-ink: 36 28 21;
+  --ft-ink-body: 58 48 38;
+  --ft-ink-secondary: 74 61 48;
+  --ft-ink-muted: 92 79 65;
+  /* tenda dei pannelli flottanti: scura in entrambi i temi */
+  --ft-scrim: 36 28 21;
   /* --- accento caldo --- */
-  --ft-accent: #c1471e;
-  --ft-accent-ink: #fff7ea;
-  --ft-accent-text: #8a3413;
+  --ft-accent: 193 71 30;
+  --ft-accent-ink: 255 247 234;
+  --ft-accent-text: 138 52 19;
+  --ft-accent-hover: 166 60 24;
   /* --- blu: registro "note di copertina" --- */
-  --ft-blue: #17324f;
-  --ft-blue-ink: #f3e8d5;
-  --ft-blue-ink-muted: #c8bca6;
+  --ft-blue: 23 50 79;
+  --ft-blue-ink: 243 232 213;
+  --ft-blue-ink-muted: 200 188 166;
+  --ft-blue-body: 231 222 204;
   /* --- senape (solo striscia Sorprendimi) --- */
-  --ft-mustard: #d89a2b;
+  --ft-mustard: 216 154 43;
+  /* --- grana di stampa ---
+     La stessa immagine per il fondo e per le superfici. Sulle card NON si usa
+     uno pseudo-elemento ma un livello di `background-image`: così la grana sta
+     sempre SOTTO il contenuto, senza dover sistemare z-index su ogni testo.
+     `--ft-velo` è il trucco che la dosa: un rettangolo del colore della
+     superficie, quasi opaco, steso sopra la grana. Meno alpha = più grana. Una
+     sola immagine, forza regolabile per tema. */
+  --ft-grana: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --ft-velo: 0.955;
+
   /* --- filetti --- */
-  --ft-rule-soft: rgba(36, 28, 21, 0.14);
+  --ft-rule-soft: rgb(var(--ft-ink) / 0.14);
   --ft-rule-on-blue: rgba(243, 232, 213, 0.24);
 
   /* --- forma --- */
@@ -33,6 +53,18 @@
 
   --ease-fluid: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /* altezza della barra del marchio in cima a /scopri (senza safe area: quella
+     si somma dove serve). Vive qui perché la usano in due — la barra stessa e
+     l'offset `top` della barra di ricerca sticky, che le si deve fermare
+     esattamente sotto. */
+  --scopri-topbar-h: 52px;
+  /* Fondo delle due barre in cima a Scopri (marchio e ricerca). NON è
+     `--ft-paper`: quello è opaco, e un fondo opaco ritaglia una striscia piatta
+     sopra l'alone dietro lo stage — si vedeva esattamente come una riga scura
+     incollata sotto il logotipo. Qui serve un velo translucido che il blur
+     trasforma in vetro, quindi un colore con alpha. */
+  --ft-chrome-bg: rgba(239, 228, 207, 0.72);
 
   /* altezza della bottom nav su mobile (barra + safe area) */
   --bottom-nav-h: calc(60px + env(safe-area-inset-bottom));
@@ -47,8 +79,8 @@ html {
 
 body {
   font-family: "Archivo", system-ui, sans-serif;
-  background-color: var(--ft-paper);
-  color: var(--ft-ink);
+  background-color: rgb(var(--ft-paper));
+  color: rgb(var(--ft-ink));
   position: relative;
   isolation: isolate;
   -webkit-tap-highlight-color: transparent;
@@ -62,8 +94,11 @@ body::before {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  opacity: 0.055;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* Era 0.055 e non si vedeva. La grana o si legge o non vale la pena
+     pagarla — e comunque questa è solo il fondo: quella che conta, da quando
+     le card sono carta e non vetro, è la grana SULLE superfici (`--ft-velo`). */
+  opacity: 0.08;
+  background-image: var(--ft-grana);
   background-size: 140px 140px;
 }
 
@@ -170,7 +205,7 @@ label.tap {
   bottom: 0;
   width: 44px;
   pointer-events: none;
-  background: linear-gradient(to right, rgba(239, 228, 207, 0), var(--ft-paper));
+  background: linear-gradient(to right, rgba(239, 228, 207, 0), rgb(var(--ft-paper)));
 }
 .row-scroll::-webkit-scrollbar {
   display: none;
@@ -249,7 +284,7 @@ html.ft-splash-on .ft-splash {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background-color: var(--ft-paper);
+  background-color: rgb(var(--ft-paper));
 }
 /* stessa grana del resto del sito: lo splash è opaco e coprirebbe quella del
    body, e una carta perfettamente liscia qui stonerebbe */
@@ -361,20 +396,69 @@ html.ft-splash-off .ft-splash {
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
-/* barra superiore (chiudi + ricerca + sottofiltri): fissa, non scrolla via
-   coi risultati — stesso comportamento di oggi, nuova collocazione. */
-.scopri-stage-header {
+/* --- barra del marchio, in cima all'evento /scopri ---------------------
+   /scopri sta diventando la pagina d'atterraggio, e una pagina d'atterraggio
+   senza marchio non si sa di chi sia.
+   `sticky` e non `fixed`, ed è la scelta che tiene in piedi il resto: così la
+   barra occupa il suo spazio nel flusso, e il contenuto non ha più bisogno
+   delle spaziature compensative che servivano a stare accanto alla X
+   flottante (erano i `pl-11` sparsi in ScopriApp). Un elemento fuori flusso
+   in più, per giunta in cima, avrebbe anche allungato il tratto in cui
+   `scrollTop` resta 0 — che è esattamente ciò da cui dipende la guardia dello
+   swipe-to-close (vedi CLAUDE.md, `.scopri-stage`). */
+.scopri-topbar {
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: calc(var(--scopri-topbar-h) + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
-  /* la carta sfuma sui risultati che le passano sotto, invece di tagliarli
-     con un bordo netto */
-  background: linear-gradient(
-    to bottom,
-    var(--ft-paper) 65%,
-    rgba(239, 228, 207, 0)
-  );
+  /* Vetro come il resto della schermata: il contenuto che le passa sotto si
+     intravede sfocato invece di sparire sotto una fascia piena, e l'alone di
+     fondo continua attraverso la barra invece di essere tagliato. */
+  background: var(--ft-chrome-bg);
+  --ft-blur: blur(14px) saturate(1.2);
+  backdrop-filter: var(--ft-blur);
+}
+/* Il passo orizzontale NON è qui: la barra porta le stesse utility del
+   contenuto (`px-5 sm:px-6 lg:px-10`), così il logotipo resta in colonna col
+   titolo sotto a ogni breakpoint. Scriverlo in CSS voleva dire duplicare tre
+   valori e vederli scivolare alla prima modifica del layout. */
+
+/* barra superiore (chiudi + ricerca + sottofiltri): fissa, non scrolla via
+   coi risultati — stesso comportamento di oggi, nuova collocazione.
+   `top` non è più 0: si ferma sotto la barra del marchio, che sta sopra di lei
+   e non se ne va mai. La safe area la gestisce quella, non più questa. */
+.scopri-stage-header {
+  position: sticky;
+  top: calc(var(--scopri-topbar-h) + env(safe-area-inset-top));
+  z-index: 10;
+  /* Il vetro e la sfumatura stanno nello PSEUDO-ELEMENTO qui sotto, non su
+     questa regola, e non è pignoleria: una `mask-image` su questo elemento
+     sfumerebbe anche il suo CONTENUTO, cioè farebbe svanire i chip dei
+     sottofiltri che stanno proprio in fondo alla barra. La maschera serve solo
+     al fondo, quindi il fondo deve essere un livello a parte. */
+}
+/* Vetro come la barra del marchio, per la stessa ragione: qui prima c'era
+   `--ft-paper` pieno, che formava la seconda striscia piatta subito sotto la
+   prima. La dissolvenza verso il basso resta — la barra deve sfumare sui
+   risultati che le passano sotto invece di tagliarli con un bordo netto — e
+   ora sfuma insieme al blur, perché la maschera porta con sé anche quello:
+   senza, un fondo che sfuma sopra un backdrop che NON sfuma lascia un gradino
+   netto proprio dove dovrebbe esserci la dissolvenza. */
+.scopri-stage-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--ft-chrome-bg);
+  --ft-blur: blur(14px) saturate(1.2);
+  backdrop-filter: var(--ft-blur);
+  -webkit-mask-image: linear-gradient(to bottom, #000 68%, transparent);
+  mask-image: linear-gradient(to bottom, #000 68%, transparent);
 }
 
 /* --- copertina che si sfila dalla custodia: apertura/chiusura di /scopri.
@@ -564,7 +648,7 @@ html[data-ft-transition="scopri-close"]::view-transition-new(main-content) {
   overflow: hidden;
 }
 .skeleton {
-  background-color: var(--ft-paper-deep);
+  background-color: rgb(var(--ft-paper-deep));
 }
 .skeleton-on-blue {
   background-color: rgba(243, 232, 213, 0.16);
@@ -636,20 +720,20 @@ html[data-ft-transition="scopri-close"]::view-transition-new(main-content) {
 
 /* CHAT — bolle su superficie / blu */
 .chat-bubble-user {
-  background: var(--ft-accent);
-  color: var(--ft-accent-ink);
+  background: rgb(var(--ft-accent));
+  color: rgb(var(--ft-accent-ink));
   align-self: flex-end;
   border-radius: var(--radius);
 }
 .chat-bubble-ai {
-  background: var(--ft-surface);
-  color: var(--ft-ink-body);
+  background: rgb(var(--ft-surface));
+  color: rgb(var(--ft-ink-body));
   align-self: flex-start;
   border-radius: var(--radius);
 }
 
 :focus-visible {
-  outline: 2px solid var(--ft-accent);
+  outline: 2px solid rgb(var(--ft-accent));
   outline-offset: 3px;
 }
 
@@ -684,7 +768,7 @@ select {
   width: 9rem;
   padding-inline: 0.75rem;
   border-radius: var(--radius-pill);
-  background: var(--ft-sunk);
+  background: rgb(var(--ft-sunk));
   border: 1px solid var(--ft-rule-soft);
   overflow: hidden;
 }
@@ -695,7 +779,7 @@ select {
   border: 0;
   outline: 0 !important;
   background: transparent;
-  color: var(--ft-ink);
+  color: rgb(var(--ft-ink));
   font-size: 16px;
   line-height: 1;
   width: calc(100% / 0.8125);
@@ -703,7 +787,7 @@ select {
   transform-origin: left center;
 }
 .ft-chip-input::placeholder {
-  color: var(--ft-ink-muted);
+  color: rgb(var(--ft-ink-muted));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -750,24 +834,24 @@ select {
    Rimappa le utility scure verso la palette carta.
    ------------------------------------------------------------------ */
 .bg-void {
-  background-color: var(--ft-paper) !important;
+  background-color: rgb(var(--ft-paper)) !important;
 }
 .bg-ink {
-  background-color: var(--ft-surface) !important;
+  background-color: rgb(var(--ft-surface)) !important;
 }
 .text-zinc-100,
 .text-zinc-200 {
-  color: var(--ft-ink) !important;
+  color: rgb(var(--ft-ink)) !important;
 }
 .text-zinc-300 {
-  color: var(--ft-ink-body) !important;
+  color: rgb(var(--ft-ink-body)) !important;
 }
 .text-zinc-400 {
-  color: var(--ft-ink-secondary) !important;
+  color: rgb(var(--ft-ink-secondary)) !important;
 }
 .text-zinc-500,
 .text-zinc-600 {
-  color: var(--ft-ink-muted) !important;
+  color: rgb(var(--ft-ink-muted)) !important;
 }
 .border-white\/5,
 .border-white\/8,
@@ -784,9 +868,188 @@ select {
 .bg-white\/6,
 .bg-white\/8,
 .bg-white\/\[\.02\] {
-  background-color: var(--ft-sunk) !important;
+  background-color: rgb(var(--ft-sunk)) !important;
 }
 .glass {
-  background: var(--ft-surface);
+  background: rgb(var(--ft-surface));
   border: 1px solid var(--ft-rule-soft);
+}
+
+
+/* ======================================================================
+   TEMA SCURO — di tutto il sito.
+   ----------------------------------------------------------------------
+   Nato come esperimento sulla sola schermata Scopri, per decidere se il vetro
+   caldo reggesse meglio su carta o su fondo scuro. Ha vinto lo scuro, ed è
+   diventato il tema del sito: `html[data-ft-tema="scuro"]`, scritto dallo
+   script inline in <head> di BaseLayout prima del primo paint e mai tolto.
+
+   QUESTO BLOCCO È TUTTO QUI, e prima era lungo il triplo. Finché la palette di
+   Tailwind era fatta di esadecimali fissi, `bg-paper` e `text-ink` compilavano
+   in colori letterali e l'unico modo di scurirli era riscriverli classe per
+   classe: una ventina di regole, sostenibili su una schermata sola e su
+   nient'altro. Ora la palette passa dalle variabili (vedi `:root` in cima e
+   `tailwind.config.cjs`), quindi ridefinirle qui ricolora ogni utility del
+   sito, i cinque modali Collezione compresi, senza nominarne nessuna.
+
+   Cosa NON cambia col tema, ed è voluto: i colori di contenuto — le otto
+   atmosfere, i sei toni dei generi, le tinte dei placeholder di copertina, la
+   senape della striscia "a sorpresa". Sono identità di quelle cose, non
+   superfici: un'atmosfera "Notturno" è blu notte su qualunque fondo.
+   ====================================================================== */
+html[data-ft-tema="scuro"] {
+  --ft-paper: 23 18 14;
+  --ft-surface: 34 26 20;
+  --ft-sunk: 44 34 26;
+  --ft-paper-deep: 54 42 32;
+  --ft-ink: 242 231 211;
+  --ft-ink-body: 227 214 192;
+  --ft-ink-secondary: 201 186 162;
+  --ft-ink-muted: 162 145 123;
+  /* la tenda resta scura: qui diventa quasi nera, perché su un fondo già
+     scuro un velo d'inchiostro al 45% non staccherebbe più niente */
+  --ft-scrim: 0 0 0;
+  /* l'accento-su-carta è scuro per stare sul chiaro (contrasto AA): sul fondo
+     scuro serve il suo contrario, un'ambra che si accende */
+  --ft-accent-text: 226 129 74;
+  --ft-rule-soft: rgb(var(--ft-ink) / 0.16);
+  --ft-chrome-bg: rgba(23, 18, 14, 0.55);
+  --hover-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+}
+
+/* Sul fondo scuro la grana ha bisogno di PIÙ presenza, non di meno: il rumore
+   su scuro si legge meno di quello su chiaro. Qui c'era 0.03, che è una delle
+   due ragioni per cui la grana non si vedeva affatto (l'altra era che stava
+   dietro le card, e le card erano piene). */
+html[data-ft-tema="scuro"] body::before {
+  opacity: 0.1;
+}
+html[data-ft-tema="scuro"] {
+  /* più grana anche sulle superfici, per la stessa ragione */
+  --ft-velo: 0.94;
+}
+
+/* L'alone che stava qui è stato tolto insieme al vetro delle card. Esisteva
+   per un motivo solo: dare al `backdrop-filter` qualcosa da sfocare, perché su
+   un fondo piatto non sfoca niente. Era decorazione aggiunta per giustificare
+   una tecnica — il segnale che la tecnica fosse di troppo. Le card ora sono
+   superfici piene con la loro grana, e il fondo può tornare a essere fondo. */
+
+
+
+/* --- le tinte delle tile ------------------------------------------------
+   Ogni classe di sfondo porta con sé il proprio colore come terna di canali, e
+   `.ft-carta-tinta` lo rilegge. Il collegamento fra tile e tinta non passa da
+   un prop inline: aggiungere un'atmosfera è una riga qui, senza toccare né il
+   componente né i dati. */
+.bg-genre-rust { --ft-tinta: 156 74 40; }
+.bg-genre-ochre { --ft-tinta: 143 106 28; }
+.bg-genre-avocado { --ft-tinta: 86 96 67; }
+.bg-genre-teal { --ft-tinta: 44 83 80; }
+.bg-genre-plum { --ft-tinta: 82 64 88; }
+.bg-genre-brick { --ft-tinta: 126 56 40; }
+/* il blu del pannello "note di copertina" è già una variabile del tema: la
+   tinta la rilegge invece di riscriverne i canali a mano */
+.bg-blue { --ft-tinta: var(--ft-blue); }
+.bg-atmo-carica { --ft-tinta: 163 74 38; }
+.bg-atmo-rilassante { --ft-tinta: 94 107 74; }
+.bg-atmo-buonumore { --ft-tinta: 145 112 28; }
+.bg-atmo-romantico { --ft-tinta: 158 90 78; }
+.bg-atmo-malinconico { --ft-tinta: 76 90 112; }
+.bg-atmo-introspettivo { --ft-tinta: 78 69 96; }
+.bg-atmo-notturno { --ft-tinta: 38 51 73; }
+.bg-atmo-concentrato { --ft-tinta: 41 72 66; }
+
+
+
+/* --- il prefisso -webkit- per il vetro, che il build toglieva -----------
+   Il minificatore CSS elimina i prefissi che ritiene inutili per i target
+   moderni, e con `backdrop-filter` si sbaglia in un caso preciso: Safari lo
+   supporta SOLO come `-webkit-backdrop-filter` fino a iOS 17 (l'unprefixed
+   arriva con Safari 18). Su quegli iPhone il vetro non è né vetro né ripiego
+   opaco — il blocco `@supports not (...)` non scatta, perché il prefisso È
+   supportato — ma un velo translucido non sfocato, il peggiore dei tre esiti.
+   Qui la dichiarazione prefissata sta dentro un `@supports` che interroga
+   proprio il prefisso: il minificatore non può dichiararla ridondante, perché
+   il blocco ha senso solo dove quella condizione è vera. Verificato guardando
+   il CSS compilato in dist/, non dato per scontato: nel sorgente il prefisso
+   c'era già, scritto accanto a ogni `backdrop-filter`, e spariva lo stesso.
+   Il valore NON è ripetuto qui: ogni regola di vetro dichiara il proprio
+   `--ft-blur` e sia la versione moderna sia questa lo rileggono. */
+@supports (-webkit-backdrop-filter: blur(1px)) {
+  .scopri-topbar,
+  .scopri-stage-header::before {
+    -webkit-backdrop-filter: var(--ft-blur);
+  }
+}
+
+/* ======================================================================
+   CARTA STAMPATA — le superfici delle card.
+   ----------------------------------------------------------------------
+   Sostituisce il vetro che per qualche giorno hanno avuto tutte, e la
+   ragione è una sola: `backdrop-filter` ha senso dove dietro PASSA qualcosa.
+   Sulle barre in cima a Scopri lo fa — i risultati ci scorrono sotto, e lì il
+   vetro è rimasto. Su una card ferma sopra un fondo pieno non sfoca niente:
+   costa GPU e non si vede. La prova è che per farlo vedere avevo dovuto
+   aggiungere due aloni dietro la pagina, cioè decorazione per giustificare una
+   tecnica.
+   C'era anche un problema di identità: bordo chiaro sottile, luce speculare in
+   alto e `saturate()` sono la lingua di iOS. La carta vintage è opaca, non ha
+   riflessi — e su fondo scuro quel filo bianco si legge come un bordo
+   disegnato invece che come spessore.
+   Qui la profondità torna a venire dal contrasto di superficie, che è il
+   principio scritto in DESIGN_PRINCIPLES.md, più un filetto di INCHIOSTRO (mai
+   bianco) e la grana della stampa.
+   ====================================================================== */
+.ft-carta {
+  background-color: rgb(var(--ft-surface));
+  /* Due livelli: sopra il velo del colore della superficie, che dosa la grana;
+     sotto la grana. L'ordine è quello di `background-image`: il primo sta
+     sopra. La grana vive nel background e non in uno pseudo-elemento, così sta
+     sotto il contenuto senza toccare nessuno z-index. */
+  background-image: linear-gradient(
+      rgb(var(--ft-surface) / var(--ft-velo)),
+      rgb(var(--ft-surface) / var(--ft-velo))
+    ),
+    var(--ft-grana);
+  background-size: auto, 140px 140px;
+  border: 1px solid rgb(var(--ft-ink) / 0.1);
+}
+
+/* Tile e bande colorate: stessa carta, ma tinta del proprio colore. La tinta
+   arriva dalla classe di sfondo (`bg-atmo-*`, `bg-genre-*`, `bg-blue`), quindi
+   aggiungere un'atmosfera resta una riga di CSS.
+   Il primo gradiente è il volume che la tile aveva da sempre — luce in alto a
+   sinistra, ombra in basso — e non è la stessa cosa della luce speculare del
+   vetro: è il modo in cui una campitura stampata prende la luce. */
+.ft-carta-tinta {
+  background-color: rgb(var(--ft-tinta, 163 74 38));
+  background-image: linear-gradient(
+      152deg,
+      rgba(255, 255, 255, 0.07),
+      rgba(0, 0, 0, 0.3)
+    ),
+    linear-gradient(
+      rgb(var(--ft-tinta) / var(--ft-velo-tinta, 0.9)),
+      rgb(var(--ft-tinta) / var(--ft-velo-tinta, 0.9))
+    ),
+    var(--ft-grana);
+  background-size: auto, auto, 140px 140px;
+}
+
+/* Le pillole "Ascolta su": stessa famiglia, non più vetro caldo. Restavano
+   l'unico elemento lucido di una scheda fatta di carta. */
+.ft-pill-carta {
+  background-color: rgb(var(--ft-sunk));
+  background-image: linear-gradient(
+      rgb(var(--ft-sunk) / var(--ft-velo)),
+      rgb(var(--ft-sunk) / var(--ft-velo))
+    ),
+    var(--ft-grana);
+  background-size: auto, 140px 140px;
+  border: 1px solid rgb(var(--ft-ink) / 0.12);
+}
+.ft-pill-carta:hover {
+  background-color: rgb(var(--ft-paper-deep));
+  border-color: rgb(var(--ft-ink) / 0.2);
 }

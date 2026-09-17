@@ -204,7 +204,7 @@ export default function AlbumCover({
       )}
 
       {noCover && (
-        <span className="absolute inset-0 flex items-center justify-center px-3 text-center font-mono text-[10px] uppercase tracking-meta text-paper/75 leading-relaxed">
+        <span className="absolute inset-0 flex items-center justify-center px-3 text-center font-mono text-[10px] uppercase tracking-meta text-accent-ink/75 leading-relaxed">
           {title}
         </span>
       )}

@@ -17,7 +17,7 @@
  * Toggle "Nuove scoperte / Dai tuoi salvati" sopra i risultati di `/scopri`.
  *
  * Spento su richiesta: la modalità "salvati" non è in uso adesso. Resta
- * raggiungibile da Libreria → "Scegli per me" (`/scopri?source=favorites`),
+ * raggiungibile da Libreria → "Scegli per me" (`/?source=favorites`),
  * quindi il percorso e il suo enforcement contro la libreria continuano a
  * funzionare per intero — sparisce solo il modo di attivarla da dentro
  * `/scopri`. Restano al loro posto anche le vie d'uscita verso le nuove
@@ -46,3 +46,44 @@ export const MOSTRA_TOGGLE_SORGENTE = false;
  * e tornano su insieme.
  */
 export const MOSTRA_SPOTIFY = false;
+
+/**
+ * Tema del sito: `true` = scuro, ed è il default.
+ *
+ * Nasce come esperimento sulla sola schermata Scopri; il confronto è stato
+ * fatto e **ha vinto lo scuro**, che ora vale per tutto il sito — Home,
+ * Libreria, Profilo, pagine statiche, modali della Collezione. È stato
+ * possibile solo dopo aver convertito la palette di Tailwind a variabili CSS:
+ * finché erano esadecimali fissi, il tema scuro era una lista di override
+ * classe per classe che reggeva su una schermata e non oltre.
+ *
+ * Resta un flag e non una costante sepolta perché è il valore che vede un
+ * visitatore nuovo, ed è la prima cosa che si vorrebbe poter cambiare.
+ * Chi vuole il chiaro lo sceglie dal **Profilo**, e la scelta resta
+ * (localStorage, `settings.tema`). `?tema=` continua a funzionare come
+ * override della sola sessione: serve a `/confronto-tema`.
+ */
+export const TEMA_SCURO = true;
+
+/**
+ * Link DIRETTI all'album (Spotify/Apple/YouTube risolti da `api/links.js`)
+ * al posto dei link di ricerca nella scheda di dettaglio.
+ *
+ * Spento su richiesta, e la ragione non è tecnica: **dello stesso disco
+ * esistono la versione normale e la deluxe**, spesso anche remaster e
+ * ristampe. Un link diretto sceglie l'edizione al posto dell'utente, e sbaglia
+ * in silenzio — nessuno si accorge di stare ascoltando la deluxe se non voleva.
+ * La ricerca lascia la scelta a chi ascolta, che è l'unico che sa quale vuole.
+ * In più è istantanea: non c'è nessun giro di rete prima di mostrare i
+ * pulsanti.
+ *
+ * Da spento NON si chiama `/api/links`: niente attesa, niente scheletri, e
+ * soprattutto nessuna ricerca YouTube consumata dalla quota.
+ *
+ * Restano vivi e compilati `api/links.js`, `src/lib/albumLinks.js` e la
+ * migration `0008` (mai eseguita): se un giorno si volesse il link diretto
+ * *solo dove esiste una sola edizione*, il pezzo difficile è già scritto.
+ * A riaccenderlo così com'è, però, si torna al problema delle edizioni: è una
+ * funzione decisa contro, non rimandata.
+ */
+export const LINK_DIRETTI_ALBUM = false;

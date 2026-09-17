@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import VinylLoader from "./VinylLoader";
 import ScopriResultCard from "./ScopriResultCard";
 import GenreTile from "./GenreTile";
+import AuthButton from "./AuthButton";
 import { pickMonoliti } from "../../data/genres";
 import { MOSTRA_TOGGLE_SORGENTE } from "../../data/features";
 import { listFavorites } from "../../lib/library";
@@ -249,7 +250,7 @@ function slugify(s) {
 }
 
 function moodHref(text) {
-  return `/scopri?mood=${encodeURIComponent(text)}`;
+  return `/?mood=${encodeURIComponent(text)}`;
 }
 
 // Riga di chip a scorrimento orizzontale — stesso pattern di CardRow (fade sul
@@ -1019,151 +1020,28 @@ export default function ScopriApp() {
     }
   }
 
-  // Chiude l'evento e torna alla Home: è una pagina diversa adesso (non un
-  // semplice reset di stato locale), quindi una navigazione vera — la stessa
-  // che chiude anche col tasto indietro del browser, così l'animazione di
-  // chiusura (la copertina che rientra nella custodia) parte sempre.
-  function closeEvent() {
-    window.location.href = "/";
-  }
+  // NIENTE swipe-to-close, niente Esc, niente X. Questa era una schermata che
+  // si apriva SOPRA il sito, e quattro cose lo dicevano insieme: la X, lo
+  // swipe verso il basso, Esc e la transizione che sale da sotto e ridiscende.
+  // Da quando /scopri è la pagina d'atterraggio (sta su "/"), le prime tre non
+  // avevano più un oggetto — si chiude per andare dove, se sei già entrato? —
+  // e un gesto che non chiude niente è peggio di un gesto che non c'è.
+  // Resta la quarta: la salita da sotto, che adesso è l'ingresso al sito.
+  // Le vie d'uscita sono diventate esplicite e stanno nella barra in alto a
+  // destra (Libreria, account): da una porta d'ingresso si va avanti, non
+  // indietro. Il codice del gesto è stato tolto, non nascosto — insieme a
+  // scripts/test-scopri-swipe.mjs, che non aveva più un soggetto.
 
-  // --- Swipe verso il basso per chiudere ---------------------------------
-  // Il gesto NON deve mai rubare lo scroll dei risultati. Tre fasi distinte:
-  //
-  //   ARMA    A) il tocco parte nei primi GRAB_ZONE px dello stage (la fascia
-  //              della X e dell'header: è la "maniglia"), oppure
-  //           B) lo stage è già in cima (scrollTop <= 0).
-  //   IMPEGNA solo se il movimento è verticale verso il basso e supera la
-  //           soglia della via da cui è partito. Via B chiede molto di più:
-  //           un flick corto in cima resta scroll nativo e non fa nulla.
-  //   CONFERMA per distanza, oppure per velocità con distanza minore.
-  //
-  // `preventDefault()` viene chiamato SOLO dopo l'impegno: finché il gesto è
-  // ambiguo, lo scroll del browser lavora indisturbato. Prima invece si armava
-  // ovunque (`scrollTop` era sempre 0 perché lo stage non era un contenitore
-  // scrollabile) e bastava trascinare in giù per essere buttati fuori.
-  //
-  // Ascoltatori nativi, non le prop onTouch* di React: quelle sono passive di
-  // default e `preventDefault()` non avrebbe effetto.
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
-
-    const GRAB_ZONE = 80; // fascia alta che si comporta da maniglia
-    const ENGAGE_GRAB = 14; // px per impegnarsi partendo dalla maniglia
-    const ENGAGE_TOP = 56; // px per impegnarsi partendo dal contenuto in cima
-    const CONFIRM_DIST = 130; // px: chiude comunque
-    const FLICK_SPEED = 0.55; // px/ms
-    const FLICK_DIST = 70; // px minimi perché un flick veloce valga
-    const DAMPING = 0.6; // il trascinamento "pesa"
-
-    const drag = {
-      active: false,
-      engaged: false,
-      fromGrab: false,
-      startX: 0,
-      startY: 0,
-      lastY: 0,
-      lastT: 0,
-      speed: 0,
-    };
-
-    function reset() {
-      drag.active = false;
-      drag.engaged = false;
-    }
-
-    function settle() {
-      el.style.transition = "transform .28s var(--ease-out)";
-      el.style.transform = "translate3d(0, 0, 0)";
-      setTimeout(() => {
-        el.style.transition = "";
-      }, 300);
-    }
-
-    function onStart(e) {
-      if (e.touches.length !== 1) return reset();
-      const t = e.touches[0];
-      const fromGrab = t.clientY - el.getBoundingClientRect().top <= GRAB_ZONE;
-      // Fuori dalla maniglia si arma solo se non c'è scroll da consumare.
-      if (!fromGrab && el.scrollTop > 0) return reset();
-      drag.active = true;
-      drag.engaged = false;
-      drag.fromGrab = fromGrab;
-      drag.startX = t.clientX;
-      drag.startY = t.clientY;
-      drag.lastY = t.clientY;
-      drag.lastT = e.timeStamp;
-      drag.speed = 0;
-    }
-
-    function onMove(e) {
-      if (!drag.active) return;
-      const t = e.touches[0];
-      const dx = t.clientX - drag.startX;
-      const dy = t.clientY - drag.startY;
-
-      if (!drag.engaged) {
-        // Verticale verso il basso? Altrimenti è scroll o gesto orizzontale:
-        // molla la presa e non tornare più su questo tocco.
-        if (dy <= 0 || Math.abs(dx) > Math.abs(dy) * 1.4) return reset();
-        const need = drag.fromGrab ? ENGAGE_GRAB : ENGAGE_TOP;
-        if (dy < need) return; // ancora ambiguo: lo scroll nativo resta libero
-        // Se nel frattempo il contenuto si è mosso, non era un pull: era scroll.
-        if (!drag.fromGrab && el.scrollTop > 0) return reset();
-        drag.engaged = true;
-      }
-
-      const dt = e.timeStamp - drag.lastT;
-      if (dt > 0) {
-        drag.speed = (t.clientY - drag.lastY) / dt;
-        drag.lastY = t.clientY;
-        drag.lastT = e.timeStamp;
-      }
-
-      e.preventDefault();
-      el.style.transform = `translate3d(0, ${dy * DAMPING}px, 0)`;
-    }
-
-    function onEnd(e) {
-      if (!drag.engaged) return reset();
-      const t = e.changedTouches[0];
-      const dy = t.clientY - drag.startY;
-      const flick = drag.speed >= FLICK_SPEED && dy >= FLICK_DIST;
-      reset();
-      if (dy >= CONFIRM_DIST || flick) {
-        closeEvent();
-        return;
-      }
-      settle();
-    }
-
-    el.addEventListener("touchstart", onStart, { passive: true });
-    el.addEventListener("touchmove", onMove, { passive: false });
-    el.addEventListener("touchend", onEnd, { passive: true });
-    el.addEventListener("touchcancel", onEnd, { passive: true });
-    return () => {
-      el.removeEventListener("touchstart", onStart);
-      el.removeEventListener("touchmove", onMove);
-      el.removeEventListener("touchend", onEnd);
-      el.removeEventListener("touchcancel", onEnd);
-    };
-  }, []);
-
-  // Esc chiude l'evento — stesso affordance della X e dello swipe.
-  useEffect(() => {
-    function onKey(e) {
-      if (e.key === "Escape" && !window.__ftAlbumOpen) closeEvent();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // Il tema NON si gestisce più qui. Era un esperimento sulla sola schermata
+  // Scopri, quindi si accendeva al mount e si spegneva allo smonta; ora è il
+  // tema di tutto il sito, lo applica lo script in <head> di BaseLayout prima
+  // del primo paint e lo si cambia dal Profilo (src/lib/tema.js).
 
   // ----------------------------------------------------------------
   // Barra di ricerca — condivisa da stato idle e attivo
   // ----------------------------------------------------------------
   const searchBar = (
-    <div className="flex items-center gap-2 rounded-pill bg-paper-sunk px-4 h-12 max-w-xl transition-shadow focus-within:shadow-[0_0_0_2px_rgba(36,28,21,0.22)]">
+    <div className="flex items-center gap-2 rounded-pill bg-paper-sunk px-4 h-12 max-w-xl transition-shadow focus-within:shadow-[0_0_0_2px_rgb(var(--ft-ink)/0.22)]">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="w-[18px] h-[18px] text-ink-muted shrink-0" aria-hidden="true">
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3.5-3.5" />
@@ -1205,27 +1083,65 @@ export default function ScopriApp() {
     </div>
   );
 
-  const closeButton = (
-    <button
-      onClick={closeEvent}
-      aria-label="Chiudi, torna alla Home"
-      className="tap fixed z-20 top-[max(14px,env(safe-area-inset-top))] left-4 w-9 h-9 rounded-full bg-paper-card/90 backdrop-blur-sm text-ink-muted hover:text-ink flex items-center justify-center"
-    >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="w-[18px] h-[18px]" aria-hidden="true">
-        <path d="M6 6l12 12M18 6 6 18" />
-      </svg>
-    </button>
+  /**
+   * Barra in cima: marchio a sinistra, vie d'uscita a destra.
+   *
+   * Qui c'era una X flottante, e non c'è più. Questa era una schermata che si
+   * apriva sopra il sito; da quando è la pagina d'atterraggio, "chiudi" non ha
+   * un oggetto — si chiude per andare dove, se sei appena arrivato? Al suo
+   * posto NON è arrivata un'icona casa, che sarebbe stata un anello: un
+   * pulsante che punta alla pagina su cui sei già. Il ritorno alla home lo fa
+   * il logotipo, che è un link a "/" ed è anche il modo di tornare allo stato
+   * idle da una ricerca in corso.
+   *
+   * Quello che serviva a una porta d'ingresso non era un modo per tornare
+   * indietro ma per andare avanti: Libreria e account, a destra. Due icone,
+   * non una nav — lo schermo pieno senza chrome resta la cifra di questa
+   * pagina, e la bottom nav qui non c'è (BaseLayout `immersive`).
+   *
+   * `AuthButton` si disegna da solo a seconda dello stato (niente se Supabase
+   * non è configurato, "Accedi" da sloggati, avatar col menu da loggati), lo
+   * stesso che fanno Header e SideNav.
+   *
+   * La barra è `sticky` (vedi `.scopri-topbar` in global.css): occupa il suo
+   * spazio, e per questo le spaziature `pl-11` che servivano a scansare la X
+   * flottante sono sparite dal contenuto.
+   */
+  const topBar = (
+    <div className="scopri-topbar px-5 sm:px-6 lg:px-10">
+      <a href="/" className="font-logo text-lg font-extrabold tracking-logo" aria-label="FUORITRACCIA">
+        <span className="text-ink">FUORI</span>
+        <span className="text-accent-text">TRACCIA</span>
+      </a>
+
+      <div className="ml-auto flex items-center gap-1.5">
+        <a
+          href="/libreria"
+          aria-label="Libreria"
+          title="Libreria"
+          className="tap w-9 h-9 rounded-full text-ink-muted hover:text-ink flex items-center justify-center"
+        >
+          {/* stesso glifo della voce "Libreria" in NavItems.astro */}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="w-[19px] h-[19px]" aria-hidden="true">
+            <path d="M5 4h4v16H5z" />
+            <path d="M11 4h3v16h-3z" />
+            <path d="m16.5 5 3.2.9-3.4 13-3.2-.9z" />
+          </svg>
+        </a>
+        <AuthButton />
+      </div>
+    </div>
   );
 
   return (
     <div ref={stageRef} className="scopri-stage max-w-content mx-auto">
-      {closeButton}
+      {topBar}
 
-      <div className="px-5 sm:px-6 lg:px-10 pt-4 sm:pt-8 pb-16">
+      <div className="px-5 sm:px-6 lg:px-10 pt-2 sm:pt-4 pb-16">
         {searchActive ? (
           <>
             <div className="scopri-stage-header -mx-5 sm:-mx-6 lg:-mx-10 px-5 sm:px-6 lg:px-10 pb-4">
-              <div className="pl-11">{searchBar}</div>
+              <div>{searchBar}</div>
 
               <div ref={scrollAnchorRef} className="scroll-mt-4" />
 
@@ -1381,10 +1297,10 @@ export default function ScopriApp() {
           </>
         ) : (
           <>
-            <h1 className="pl-11 text-screen-title sm:text-screen-title-lg text-ink">
+            <h1 className="text-screen-title sm:text-screen-title-lg text-ink">
               Scegli la tua atmosfera
             </h1>
-            <p className="pl-11 text-[15px] leading-relaxed text-ink-muted max-w-prose mt-1.5 mb-6">
+            <p className="text-[15px] leading-relaxed text-ink-muted max-w-prose mt-1.5 mb-6">
               Dimmi cosa cerchi o come ti senti, ti proporrò tre album.
             </p>
 
@@ -1399,7 +1315,7 @@ export default function ScopriApp() {
               {ATMOSPHERES.map((a) => (
                 <GenreTile
                   key={a.key}
-                  href={`/scopri?atmo=${a.key}`}
+                  href={`/?atmo=${a.key}`}
                   onSelect={() => pickAtmo(a.key)}
                   label={a.label}
                   sublabel={a.gloss}
@@ -1417,7 +1333,12 @@ export default function ScopriApp() {
                 e.preventDefault();
                 runSearch(SURPRISE_PROMPT, { label: "", intent: SURPRISE_PROMPT, vaga: true });
               }}
-              className="tap group relative block mt-10 overflow-hidden rounded bg-genre-brick text-accent-ink"
+              /* Stessa carta tinta delle otto atmosfere (`.ft-carta-tinta`, che
+                 pesca la tinta dalla classe `bg-genre-brick` stessa): la
+                 striscia chiude quella griglia e deve essere della stessa
+                 materia. Il nastro e l'etichetta restano quello che sono:
+                 nastro e carta appiccicati sopra. */
+              className="tap group relative block mt-10 overflow-hidden rounded bg-genre-brick ft-carta-tinta text-accent-ink"
             >
               <span
                 aria-hidden="true"
@@ -1431,7 +1352,7 @@ export default function ScopriApp() {
               </span>
               <span className="relative block px-6 py-7 sm:px-8 sm:py-9">
                 <span className="block text-2xl sm:text-3xl font-extrabold [text-wrap:balance] max-w-[16ch]">
-                  Fidati della puntina
+                  Fai scegliere a FUORITRACCIA
                 </span>
                 <span className="block text-[13px] text-accent-ink/80 mt-2 max-w-[42ch]">
                   Un disco eclettico, fuori dagli schemi, che difficilmente avresti cercato da solo.

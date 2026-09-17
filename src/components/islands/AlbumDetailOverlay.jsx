@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { addFavorite, removeFavorite, isSavedIn } from "../../lib/library";
 import { requireAuth, canSave } from "../../lib/auth";
 import { getSpotifyConnection, playAlbum } from "../../lib/spotify";
-import { MOSTRA_SPOTIFY } from "../../data/features";
+import { MOSTRA_SPOTIFY, LINK_DIRETTI_ALBUM } from "../../data/features";
 import { getSettings } from "../../lib/settings";
-import { STREAMING } from "../../data/streaming";
+import { STREAMING_SCHEDA } from "../../data/streaming";
+import { fetchAlbumLinks, readLinks } from "../../lib/albumLinks";
 import { useAuth } from "../../hooks/useAuth";
 import { useFavorites } from "../../hooks/useFavorites";
 import AlbumCover from "./AlbumCover";
 import AlbumInfoPanel from "./AlbumInfoPanel";
+import PlatformIcon from "./PlatformIcon";
 
 // Messaggi per i codici che api/spotify/play.js puo' restituire. Stesso
 // criterio di ProfilePanel: all'utente una frase, il codice resta nei log.
@@ -39,22 +41,43 @@ function spotifyPreferito() {
 }
 
 /**
- * I link "Apri su" — portano FUORI dal sito, a differenza del tasto
+ * I pulsanti "Ascolta su" — portano FUORI dal sito, a differenza del tasto
  * "Riproduci su Spotify" qui sotto, che fa partire l'audio senza uscire.
- * Con una piattaforma preferita se ne mostra UNA SOLA:
- * chi ha gia' deciso dove ascolta non ha bisogno di vedere le altre cinque,
- * e la scheda resta pulita. Senza preferenza si mostrano tutte.
  *
- * Il `.length ? : ` non e' scaramanzia: se un giorno una piattaforma sparisse
- * da `data/streaming.js` restando salvata nelle preferenze di qualcuno, senza
- * quel fallback la sezione sarebbe vuota invece che completa.
+ * Sono link di RICERCA: aprono la piattaforma con artista e titolo già scritti,
+ * e l'album lo sceglie chi ascolta. Sembra un passo in più e invece è il punto:
+ * dello stesso disco esistono normale, deluxe, remaster, ristampe. Un link
+ * diretto sceglie l'edizione al posto suo e sbaglia senza dirlo. Vedi
+ * `LINK_DIRETTI_ALBUM` in data/features.js — c'e' anche la strada opposta,
+ * scritta e funzionante, spenta per questa ragione.
+ *
+ * Con `LINK_DIRETTI_ALBUM` acceso l'elenco si mette insieme da due fonti: i
+ * link risolti dal backend (`risolti`, da `api/links.js`) per chi ce l'ha, e la
+ * ricerca costruita qui per chi non passa dal backend (Amazon Music, che non ha
+ * un'API self-service). Da spento — come oggi — `risolti` non arriva nemmeno:
+ * l'overlay non chiama `/api/links` e i pulsanti compaiono istantanei.
+ *
+ * Con una piattaforma preferita se ne mostra UNA SOLA: chi ha gia' deciso dove
+ * ascolta non ha bisogno di vedere le altre, e la scheda resta pulita. Senza
+ * preferenza si mostrano tutte quelle disponibili.
+ *
+ * Il `.length ? : ` non e' scaramanzia: se la preferita non ha un link per
+ * QUESTO album (o e' sparita da `data/streaming.js` restando salvata nelle
+ * preferenze di qualcuno), senza quel fallback la sezione sarebbe vuota invece
+ * che completa.
  */
-function platformsFor(album) {
+function platformsFor(album, risolti) {
   const q = encodeURIComponent(`${album.artist} ${album.title}`);
+  const perId = new Map((risolti || []).map((l) => [l.id, l.url]));
+
+  const disponibili = STREAMING_SCHEDA.map((p) => {
+    const url = LINK_DIRETTI_ALBUM && p.risolta ? perId.get(p.id) : p.url(q);
+    return url ? { id: p.id, label: p.label, url } : null;
+  }).filter(Boolean);
+
   const scelta = getSettings().streaming;
-  const filtrate = scelta ? STREAMING.filter((p) => p.label === scelta) : STREAMING;
-  const elenco = filtrate.length ? filtrate : STREAMING;
-  return elenco.map((p) => ({ label: p.label, url: p.url(q) }));
+  const filtrate = scelta ? disponibili.filter((p) => p.label === scelta) : disponibili;
+  return filtrate.length ? filtrate : disponibili;
 }
 
 /**
@@ -78,6 +101,9 @@ export default function AlbumDetailOverlay() {
   const { user, loading: authLoading } = useAuth();
   const { items: favorites } = useFavorites();
   const [spotifyOn, setSpotifyOn] = useState(false);
+  // `null` = non ancora chiesti, si mostrano gli scheletri. Un array vuoto e'
+  // una risposta ("nessun link diretto per questo disco"), non un'attesa.
+  const [links, setLinks] = useState(null);
   const [playing, setPlaying] = useState(false);
   const [playMsg, setPlayMsg] = useState(null); // { type, message }
   const saved = album ? isSavedIn(favorites, album.artist, album.title) : false;
@@ -103,6 +129,15 @@ export default function AlbumDetailOverlay() {
     albumRef.current = next;
     window.__ftAlbumOpen = true;
     setAlbum(next);
+    // I link sono di QUESTO disco, e vanno azzerati qui, non nell'effetto che
+    // li chiede: l'effetto gira dopo il primo render, quindi aprendo una
+    // scheda subito dopo un'altra si vedrebbero per un fotogramma i pulsanti
+    // di quella appena chiusa — cliccabili. Se sono già noti si mettono
+    // subito, senza far passare dagli scheletri.
+    // Da flag spento non c'è niente da risolvere: `[]` e non `null`, così non
+    // si vede nemmeno un fotogramma di scheletri per un'attesa che non c'è.
+    const notiGia = LINK_DIRETTI_ALBUM ? readLinks(next.artist, next.title) : [];
+    setLinks(notiGia === undefined ? null : notiGia);
     setSaveError("");
     try {
       window.history.pushState({ ftOverlay: true }, "");
@@ -161,6 +196,51 @@ export default function AlbumDetailOverlay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Link di ascolto: si chiedono all'APERTURA della scheda, non quando i
+  // risultati compaiono. E' la differenza fra risolvere tre album per ogni
+  // ricerca e risolverne uno solo, quello che e' stato davvero aperto: con la
+  // quota YouTube di ~100 ricerche al giorno, e' la differenza fra bruciarla
+  // in una sessione di prova e non accorgersene. Risolto una volta, l'album
+  // resta in `album_links` lato server — per tutti e per sempre.
+  useEffect(() => {
+    if (!album) return;
+    // Link di ricerca (il caso di oggi): si costruiscono nel client da
+    // data/streaming.js, quindi qui non c'è proprio niente da chiedere —
+    // nessuna chiamata di rete, nessuna quota YouTube consumata.
+    if (!LINK_DIRETTI_ALBUM) {
+      setLinks([]);
+      return;
+    }
+
+    // Gia' chiesti in questa sessione (riapertura della stessa card, ritorno
+    // dalla Libreria): nessuna richiesta, nessuno scheletro.
+    const gia = readLinks(album.artist, album.title);
+    if (gia !== undefined) {
+      setLinks(gia);
+      return;
+    }
+
+    setLinks(null);
+    let vivo = true;
+    const ctrl = new AbortController();
+    fetchAlbumLinks(album.artist, album.title, { signal: ctrl.signal })
+      .then((l) => {
+        if (vivo) setLinks(l);
+      })
+      .catch(() => {
+        // Funzione irraggiungibile (`npm run dev` non esegue le serverless) o
+        // rete caduta: si degrada alle piattaforme che non hanno bisogno del
+        // backend, invece di lasciare gli scheletri a girare a vuoto. Non si
+        // memorizza niente: al prossimo tentativo si riprova davvero.
+        if (vivo) setLinks([]);
+      });
+
+    return () => {
+      vivo = false;
+      ctrl.abort();
+    };
+  }, [album?.artist, album?.title]);
+
   // Collegamento Spotify: si rilegge all'apertura, ma la cache in lib/spotify
   // evita di interrogare il database a ogni volta che si apre una card.
   useEffect(() => {
@@ -197,7 +277,7 @@ export default function AlbumDetailOverlay() {
   if (!album) return null;
 
   const meta = [album.genre, album.year].filter(Boolean).join(" · ");
-  const platforms = platformsFor(album);
+  const platforms = platformsFor(album, links);
 
   function payloadOf(a) {
     return {
@@ -273,7 +353,7 @@ export default function AlbumDetailOverlay() {
   return (
     <div className="fixed inset-0 z-[60] flex sm:items-center sm:justify-center">
       <div
-        className="detail-backdrop absolute inset-0 bg-ink/45"
+        className="detail-backdrop absolute inset-0 bg-scrim/45"
         onClick={() => requestClose()}
         aria-hidden="true"
       />
@@ -336,7 +416,7 @@ export default function AlbumDetailOverlay() {
                 <button
                   onClick={() => {
                     const q = `Album simili a "${album.title}" di ${album.artist}, stesso genere e atmosfera ma dischi diversi. Non riproporre "${album.title}".`;
-                    window.location.href = `/scopri?mood=${encodeURIComponent(q)}`;
+                    window.location.href = `/?mood=${encodeURIComponent(q)}`;
                   }}
                   className="tap rounded-pill px-5 py-2.5 text-sm font-semibold bg-paper-sunk text-ink transition hover:bg-paper-deep"
                 >
@@ -351,7 +431,7 @@ export default function AlbumDetailOverlay() {
           </div>
 
           <div className="mt-8">
-            <p className="text-[13px] font-semibold text-ink mb-2.5">Apri su</p>
+            <p className="text-[13px] font-semibold text-ink mb-2.5">Ascolta su</p>
             {/* Riga a scorrimento, stesso pattern di ChipRow in ScopriApp: i
                 margini negativi la fanno arrivare fino al bordo del pannello e
                 il padding interno li compensa, così si capisce che continua
@@ -360,18 +440,40 @@ export default function AlbumDetailOverlay() {
                 vanno cambiati insieme. Il fade di `.row-fade` sfuma su
                 `--ft-paper`, che è il fondo di questo pannello. */}
             <div className="row-fade -mx-5 sm:-mx-8">
-              <div className="row-scroll px-5 sm:px-8 pb-1" style={{ gap: 8 }}>
-                {platforms.map((p) => (
-                  <a
-                    key={p.label}
-                    href={p.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="tap rounded-pill bg-paper-sunk px-4 py-2 text-[13px] font-medium text-ink transition hover:bg-paper-deep"
-                  >
-                    {p.label}
-                  </a>
-                ))}
+              <div
+                className="row-scroll px-5 sm:px-8 pb-1"
+                style={{ gap: 8 }}
+                aria-busy={links === null}
+              >
+                {links === null
+                  ? /* Attesa: pillole-fantasma della forma dei pulsanti che
+                       stanno per arrivare (vedi CLAUDE.md, "Skeleton": il
+                       raggio va nel markup, non nella classe). Larghezze
+                       diverse perché i nomi delle piattaforme lo sono. */
+                    [104, 124, 140, 112].map((w, i) => (
+                      <span
+                        key={i}
+                        aria-hidden="true"
+                        className="skeleton rounded-pill h-[38px] shrink-0"
+                        style={{ width: w, "--sk-delay": `${i * 0.12}s` }}
+                      />
+                    ))
+                  : platforms.map((p) => (
+                      <a
+                        key={p.id}
+                        href={p.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        /* `ft-pill-carta` porta fondo, bordo, grana e hover:
+                           niente `bg-paper-sunk`/`hover:bg-paper-deep` qui, o
+                           si contenderebbero la stessa proprietà a parità di
+                           specificità — vincerebbe chi capita dopo nel CSS. */
+                        className="tap ft-pill-carta inline-flex items-center gap-2 rounded-pill px-4 py-2 text-[13px] font-medium text-ink transition"
+                      >
+                        <PlatformIcon id={p.id} />
+                        {p.label}
+                      </a>
+                    ))}
               </div>
             </div>
           </div>

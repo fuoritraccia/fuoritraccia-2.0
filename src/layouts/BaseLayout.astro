@@ -13,7 +13,8 @@ interface Props {
   title: string;
   description?: string;
   /**
-   * Modalità "evento" a schermo intero (solo /scopri): nessuna chrome di
+   * Modalità "evento" a schermo intero (solo la pagina d'atterraggio, "/"):
+   * nessuna chrome di
    * navigazione (SideNav/Header/BottomNav/Footer), il contenuto occupa tutto
    * lo schermo, e il `<main>` usa un nome di transizione e un'animazione
    * proprie (vedi `stageTransition` più giù) invece di quelle generiche di
@@ -96,6 +97,66 @@ const stageTransition = { forwards: stageAnim, backwards: stageAnim };
     } catch (e) {
       /* storage bloccato: niente splash, nessun danno */
     }
+
+    // Tema del sito, deciso e applicato PRIMA del primo paint — per lo stesso
+    // motivo dello splash qui sopra, ed è questo che lo rende uno script
+    // classico in <head> e non un modulo differito. Applicarlo dopo
+    // l'idratazione di React mostrerebbe il sito chiaro per un istante e poi
+    // scuro: il lampo bianco che ogni sito con un tema scuro sbaglia almeno
+    // una volta.
+    //
+    // VA RIAPPLICATO A OGNI NAVIGAZIONE, e non è una precauzione: allo swap il
+    // router di Astro TOGLIE tutti gli attributi da <html> e ricopia quelli
+    // del documento appena scaricato. Quel documento è HTML statico e
+    // `data-ft-tema` non ce l'ha, perché lo scrive questo script a runtime —
+    // quindi ogni cambio pagina lo cancellava e il sito tornava chiaro. Il
+    // sintomo era esatto: scuro all'avvio, chiaro appena si andava in Libreria
+    // o si toccava il logotipo, col Profilo che continuava a dire "scuro"
+    // perché la preferenza era giusta: era l'attributo a sparire.
+    // Il riaggancio sta nello script di shell in fondo al <body>, su
+    // `astro:after-swap` — subito dopo lo scambio del DOM e prima del paint.
+    //
+    // COPIA A MANO della logica di src/lib/tema.js — qui non si può importare
+    // niente. Se cambia l'ordine delle fonti (URL di sessione → preferenza
+    // salvata → default) o il default, va cambiato in tutti e due.
+    window.__ftApplicaTema = function () {
+      try {
+        var ftTema = null;
+        var ftDaUrl = new URLSearchParams(location.search).get("tema");
+        if (ftDaUrl === "scuro" || ftDaUrl === "chiaro") {
+          // override della sola sessione: lo usa /confronto-tema per mostrare
+          // i due temi affiancati negli iframe, e non deve sovrascrivere la
+          // preferenza di nessuno.
+          ftTema = ftDaUrl;
+          try {
+            sessionStorage.setItem("fuoritraccia_tema", ftTema);
+          } catch (e2) {}
+        }
+        if (!ftTema) {
+          var ftSess = sessionStorage.getItem("fuoritraccia_tema");
+          if (ftSess === "scuro" || ftSess === "chiaro") ftTema = ftSess;
+        }
+        if (!ftTema) {
+          var ftCfg = localStorage.getItem("fuoritraccia_settings");
+          if (ftCfg) {
+            var ftC = JSON.parse(ftCfg);
+            if (ftC && (ftC.tema === "scuro" || ftC.tema === "chiaro")) ftTema = ftC.tema;
+          }
+        }
+        // default: TEMA_SCURO in src/data/features.js
+        if (!ftTema) ftTema = "scuro";
+        document.documentElement.setAttribute("data-ft-tema", ftTema);
+        // anche questa va rimessa a ogni swap: il <head> nuovo riporta il
+        // valore statico del tema chiaro
+        var ftMeta = document.querySelector('meta[name="theme-color"]');
+        if (ftMeta) {
+          ftMeta.setAttribute("content", ftTema === "scuro" ? "#17120e" : "#efe4cf");
+        }
+      } catch (e) {
+        /* storage bloccato: si resta sul tema chiaro, nessun danno */
+      }
+    };
+    window.__ftApplicaTema();
   </script>
 </head>
 <body class="overflow-x-hidden">
@@ -179,7 +240,12 @@ const stageTransition = { forwards: stageAnim, backwards: stageAnim };
         // Pagine che non sono la Home non hanno copertine da aspettare: lì il
         // benvenuto dura il minimo e basta.
         document.addEventListener("astro:page-load", function () {
-          if (location.pathname !== "/") setTimeout(chiudiSplash, SPLASH_MIN);
+          // La scorciatoia vale su ogni pagina che NON sia quella delle
+          // righe: i segnali che lo splash aspetta (ft:home-ready + quattro
+          // copertine) li emette solo HomeApp, che dal 2026-09-16 vive su
+          // /home. Lasciato a "/" avrebbe messo la pagina d'atterraggio ad
+          // aspettare fino al tetto dei 2500ms un segnale che non arriva mai.
+          if (location.pathname !== "/home") setTimeout(chiudiSplash, SPLASH_MIN);
         });
 
         setTimeout(chiudiSplash, SPLASH_MAX); // rete lenta: non si blocca nessuno
@@ -217,7 +283,7 @@ const stageTransition = { forwards: stageAnim, backwards: stageAnim };
       // "più a fondo", quindi si entra da destra.
       // Copia a mano di NAV_LINKS (src/data/nav.js): questo script è is:inline
       // e non può importare. Se cambiano le voci, cambiale anche qui.
-      var FT_NAV = ["/", "/scopri", "/libreria"];
+      var FT_NAV = ["/home", "/", "/libreria"];
 
       function ftNavIndex(pathname) {
         var p = (pathname || "/").replace(/\/+$/, "") || "/";
@@ -261,13 +327,25 @@ const stageTransition = { forwards: stageAnim, backwards: stageAnim };
           // custodia) invece di farla scivolare di lato con lo slide generico.
           // Vale entrando/uscendo da /scopri da QUALUNQUE pagina, non solo dalla
           // Home: è lo stesso bersaglio, deve avere sempre lo stesso gesto.
-          var toScopri = event.to && event.to.pathname === "/scopri";
-          var fromScopri = event.from && event.from.pathname === "/scopri";
+          // Scopri è su "/" da quando è la pagina d'atterraggio (prima era
+          // "/scopri"). Il gesto resta lo stesso: chi ci arriva lo vede salire
+          // da sotto, e la pagina che lascia resta ferma invece di scivolare.
+          var toScopri = event.to && event.to.pathname === "/";
+          var fromScopri = event.from && event.from.pathname === "/";
           var root = document.documentElement;
           if (toScopri && !fromScopri) root.setAttribute("data-ft-transition", "scopri-open");
           else if (fromScopri && !toScopri) root.setAttribute("data-ft-transition", "scopri-close");
           else root.removeAttribute("data-ft-transition");
         } catch (e) {}
+      });
+
+      // Il tema va rimesso SUBITO dopo lo scambio del DOM: il router di Astro
+      // ha appena azzerato gli attributi di <html> ricopiando quelli del
+      // documento statico, dove `data-ft-tema` non esiste. `astro:after-swap`
+      // gira prima del paint, quindi non si vede nessun lampo chiaro; con
+      // `astro:page-load`, che è più tardi, si vedrebbe.
+      document.addEventListener("astro:after-swap", function () {
+        if (window.__ftApplicaTema) window.__ftApplicaTema();
       });
 
       // Chiudi l'overlay dettaglio a ogni cambio pagina

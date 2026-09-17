@@ -29,7 +29,7 @@ export default function AuthModal({ open, onClose, reason }) {
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-ink/50 px-0 sm:px-4"
+      className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-scrim/50 px-0 sm:px-4"
       onClick={onClose}
     >
       <div
