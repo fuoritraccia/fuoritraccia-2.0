@@ -30,7 +30,7 @@ export default function CollectionSync({ username, onClose, onDone }) {
   const pct = prog.pages ? Math.round((prog.page / prog.pages) * 100) : 0;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-scrim/60 px-0 sm:px-4">
       <div className="glass w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl p-6 flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="font-bold">Aggiorna da Discogs</h2>

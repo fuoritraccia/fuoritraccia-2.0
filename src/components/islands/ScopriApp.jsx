@@ -91,13 +91,26 @@ function sameAlbum(album, ref) {
 const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel formato:
 {"albums":[{"artist":"...","title":"...","genre":"...","year":"....","description":"una frase evocativa"}],"subfilters":[{"label":"...","kind":"genre"}]}
 - "albums": CINQUE album reali e verificabili, mai singoli, mai brani sciolti, in ordine di pertinenza decrescente. I primi tre sono la proposta vera; gli ultimi due sono riserve altrettanto valide, da usare se qualcuno dei primi non fosse disponibile.
-- "subfilters": 5-8 leve per cambiare i PROSSIMI 3 risultati rispetto a quelli qui sopra. Ogni voce è un oggetto {"label":"...","kind":"..."}:
+- "subfilters": 5-6 leve per cambiare i PROSSIMI 3 risultati rispetto a quelli qui sopra. Ogni voce è un oggetto {"label":"...","kind":"..."}:
   * kind "genre" = un sotto-genere o una scena più circoscritta (es. "post-bop", "shoegaze britannico")
   * kind "era"   = un'epoca precisa (es. "anni '70", "primi 2000")
-  * kind "axis"  = uno spostamento lungo una dimensione (es. "più ruvido", "più strumentale", "meno conosciuti", "più recenti")
-  Includi 3-5 voci genre/era e 2-3 voci axis. Etichette brevi (1-3 parole), minuscole, diverse tra loro,
+  Devono nascere DAI TRE ALBUM qui sopra: sono la mappa di dove si può andare partendo da lì.
+  NON propormi spostamenti generici lungo una dimensione ("più ruvido", "più strumentale", "meno conosciuti", "più recenti"): quelli l'utente li scrive da sé nella barra, e scrivendoli è più preciso di un'etichetta.
+  Etichette brevi (1-3 parole), minuscole, diverse tra loro,
   niente aggettivi generici, niente nomi di artisti o album, niente cose già vere di tutti e 3 gli album qui sopra.
-  Dammi solo leve davvero pertinenti: meglio 5 calzanti che 8 forzate.`;
+  Dammi solo leve davvero pertinenti: meglio 4 calzanti che 6 forzate.`;
+
+/**
+ * L'unica leva NON contestuale rimasta, e l'unica scritta da noi.
+ *
+ * Gli altri spostamenti lungo una dimensione ("più ruvido", "più recenti") sono
+ * usciti insieme alla categoria `axis`: vocabolario chiuso che si ripeteva
+ * identico a ogni ricerca, e che la barra fa meglio — digitando puoi essere più
+ * preciso di un chip ("più strumentale ma non ambient").
+ * Questa resta perché non è vocabolario: è una richiesta di prodotto che la
+ * gente vuole e non pensa a scrivere.
+ */
+const LEVA_FISSA = "meno conosciuti";
 
 /**
  * FASE 1 — le direzioni musicali.
@@ -202,7 +215,10 @@ function favoritesPrompt(moodText, library, filters = []) {
   );
 }
 
-const KINDS = new Set(["genre", "era", "axis"]);
+// Solo leve CONTESTUALI. `axis` è uscito dalla lista e non è una svista: le
+// voci di `history.state` scritte prima di questo cambio ne contengono ancora,
+// e vanno scartate leggendole invece che disegnate.
+const KINDS = new Set(["genre", "era"]);
 
 /**
  * Normalizza i sottofiltri PROPOSTI da Gemini (stringhe vecchie o oggetti nuovi)
@@ -225,6 +241,10 @@ function normalizeSubfilters(arr, { query = "", activeLabel = "", prev = [], exc
     const obj = typeof raw === "string" ? { label: raw, kind: "genre" } : raw || {};
     let label = String(obj.label || "").trim().replace(/^["'•\-\s]+/, "").replace(/["'\s]+$/, "");
     if (!label || label.length > 36) continue;
+    // Un tipo sconosciuto (o un `axis` d'archivio) non si traveste da "genre":
+    // la voce si scarta, o tornerebbero dalla finestra le leve generiche
+    // appena tolte dalla porta.
+    if (obj.kind !== undefined && !KINDS.has(obj.kind)) continue;
     const kind = KINDS.has(obj.kind) ? obj.kind : "genre";
     const key = label.toLowerCase();
     if (seen.has(key) || excludeSet.has(key)) continue;
@@ -232,7 +252,7 @@ function normalizeSubfilters(arr, { query = "", activeLabel = "", prev = [], exc
     if (!label.includes(" ") && stop.has(key)) continue;
     seen.add(key);
     out.push({ label, kind });
-    if (out.length >= 8) break;
+    if (out.length >= 6) break;
   }
   return out;
 }
@@ -287,39 +307,45 @@ function Chip({ selected, deselectable, disabled, onClick, children }) {
   );
 }
 
-// "+ altro": diventa un input a pillola in-place. 16px reali (niente zoom iOS)
-// ridotti otticamente a ~13px via .ft-chip-input (vedi global.css).
-function ChipInput({ onCommit, onCancel }) {
-  const [v, setV] = useState("");
-  const doneRef = useRef(false);
-  const commit = (val) => {
-    if (doneRef.current) return;
-    doneRef.current = true;
-    onCommit(val);
-  };
-  const cancel = () => {
-    if (doneRef.current) return;
-    doneRef.current = true;
-    onCancel();
-  };
-  return (
-    <span className="ft-chip-input-wrap shrink-0">
-      <input
-        autoFocus
-        className="ft-chip-input"
-        value={v}
-        onChange={(e) => setV(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") commit(v);
-          else if (e.key === "Escape") cancel();
-        }}
-        onBlur={() => (v.trim() ? commit(v) : cancel())}
-        placeholder="un vincolo tuo…"
-        aria-label="Aggiungi un vincolo alla ricerca"
-      />
-    </span>
-  );
+
+/**
+ * Interroga `album-lookup`. Sta qui fuori perché la usano in DUE punti: l'avvio
+ * di una ricerca digitata e la barra quando una ricerca è già viva — lì serve
+ * sapere se il testo è un affinamento o un disco preciso PRIMA di decidere
+ * cosa farne.
+ *
+ * Non lancia mai: un errore di rete NON è una risposta, e chi chiama lo tratta
+ * come "mood", che è il ramo conservativo (si affina, non si butta via il
+ * thread).
+ */
+async function chiediLookup(q) {
+  try {
+    const ctrl = new AbortController();
+    const killer = setTimeout(() => ctrl.abort(), 12000);
+    const res = await fetch("/.netlify/functions/album-lookup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
+      body: JSON.stringify({ query: q }),
+    });
+    clearTimeout(killer);
+    return await res.json();
+  } catch {
+    return null;
+  }
 }
+
+/**
+ * Quanti affinamenti si possono impilare su una stessa ricerca.
+ *
+ * Non è un numero tondo a caso: oltre i 4-5 vincoli dentro "rispetta INSIEME…"
+ * il modello comincia a ignorarne qualcuno in silenzio, e i risultati sembrano
+ * casuali invece che vincolati. Finché gli affinamenti erano solo chip da
+ * toccare nessuno ci arrivava; con una barra di testo ci si arriva in fretta.
+ * Al tetto NON si scarta l'ultimo arrivato senza dirlo: si avvisa e si tiene
+ * il testo nella barra (vedi `aggiungiVincolo`).
+ */
+const MAX_VINCOLI = 5;
 
 export default function ScopriApp() {
   const [query, setQuery] = useState("");
@@ -333,7 +359,7 @@ export default function ScopriApp() {
   const [source, setSource] = useState("web"); // "web" (nuove scoperte) | "favorites" (tra i salvati)
   const [activeAtmo, setActiveAtmo] = useState(""); // chiave atmosfera corrente, per la pill attiva
   const [activeFilters, setActiveFilters] = useState([]); // vincoli cumulativi (sottofiltri toggle + "+ altro")
-  const [constraintEditing, setConstraintEditing] = useState(false); // "+ altro" in modifica
+  const [avvisoVincoli, setAvvisoVincoli] = useState(""); // tetto raggiunto / doppione
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
 
@@ -346,6 +372,7 @@ export default function ScopriApp() {
   const stageRef = useRef(null); // contenitore scrollabile — anche perno dello swipe-to-close
 
   const hasResults = Array.isArray(results) && results.length > 0;
+  const rimastiVincoli = MAX_VINCOLI - activeFilters.length;
   const searchActive = hasResults || loading || error;
 
   const applyState = useCallback((ft) => {
@@ -360,7 +387,7 @@ export default function ScopriApp() {
     setSource(ft.source === "favorites" ? "favorites" : "web");
     setActiveAtmo(ft.atmoKey || "");
     setActiveFilters(filters);
-    setConstraintEditing(false);
+    setAvvisoVincoli("");
     if (ft.promptText) {
       lastSearchRef.current = {
         promptText: ft.promptText,
@@ -386,7 +413,7 @@ export default function ScopriApp() {
     setSource("web");
     setActiveAtmo("");
     setActiveFilters([]);
-    setConstraintEditing(false);
+    setAvvisoVincoli("");
     setExpandedKey(null);
     setViewNonce((n) => n + 1);
   }, []);
@@ -397,7 +424,7 @@ export default function ScopriApp() {
     setSubfilters(subs);
     setActiveLabel(label);
     setExpandedKey(null);
-    setConstraintEditing(false);
+    setAvvisoVincoli("");
     setViewNonce((n) => n + 1);
     setLoading(false);
     if (histMode !== "replace") scrollPendingRef.current = true;
@@ -457,7 +484,7 @@ export default function ScopriApp() {
     setSource(src);
     setActiveAtmo(atmoKey);
     setActiveFilters(filtersActive);
-    setConstraintEditing(false);
+    setAvvisoVincoli("");
     lastSearchRef.current = { promptText, label, intent: intent ?? baseIntentRef.current, atmoKey, vaga };
     if (histMode === "push") {
       scrollPendingRef.current = true;
@@ -688,7 +715,7 @@ export default function ScopriApp() {
     setSource("web");
     setActiveAtmo("");
     setActiveFilters([]);
-    setConstraintEditing(false);
+    setAvvisoVincoli("");
     const albums = pickMonoliti();
     lastSearchRef.current = {
       promptText: MONOLITI_PROMPT_BASE,
@@ -721,12 +748,12 @@ export default function ScopriApp() {
    * E' anche l'unico posto che sa dire se la richiesta e' VAGA: lo sa perche'
    * ha sentito `album-lookup`, non perche' ha contato le parole.
    */
-  async function avviaRicercaLibera(q, { label = q, history: histMode = "push" } = {}) {
+  async function avviaRicercaLibera(q, { label = q, history: histMode = "push", lookupGia = null } = {}) {
     // Una ricerca digitata riparte sempre dalle nuove scoperte, senza vincoli.
     setSource("web");
     setActiveAtmo("");
     setActiveFilters([]);
-    setConstraintEditing(false);
+    setAvvisoVincoli("");
     if (!q) {
       showMonoliti(histMode);
       return;
@@ -751,21 +778,11 @@ export default function ScopriApp() {
         setViewNonce((n) => n + 1);
       }
 
-      let lookup = null;
-      try {
-        const ctrl = new AbortController();
-        const killer = setTimeout(() => ctrl.abort(), 12000);
-        const res = await fetch("/.netlify/functions/album-lookup", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: ctrl.signal,
-          body: JSON.stringify({ query: q }),
-        });
-        clearTimeout(killer);
-        lookup = await res.json();
-      } catch {
-        lookup = null;
-      }
+      // `lookupGia`: chi chiama può aver già interrogato album-lookup — è il
+      // caso della barra quando una ricerca è viva e deve sapere PRIMA se il
+      // testo è un affinamento o un disco preciso. Senza, la stessa domanda
+      // partirebbe due volte per la stessa frase.
+      const lookup = lookupGia !== null ? lookupGia : await chiediLookup(q);
       if (reqId !== reqIdRef.current) return;
 
       // Richiesta per ARTISTA. Prima non esisteva: "album di Calcutta" veniva
@@ -802,8 +819,49 @@ export default function ScopriApp() {
     runSearch(q, { label, intent: q, history: histMode, vaga: true });
   }
 
-  function submitFree() {
-    return avviaRicercaLibera(query.trim());
+  /**
+   * Invio dalla barra. Con una ricerca viva NON parte sempre una ricerca
+   * nuova: se il testo è un affinamento, allunga il thread in corso.
+   *
+   * A decidere è il CLASSIFICATORE (`album-lookup`), non un'euristica di
+   * testo — la stessa regola che il progetto già applica per scegliere come
+   * trattare una frase digitata. Il perché sta tutto in un esempio: scrivere
+   * "Calcutta" mentre si guardano dei risultati da "giornata al mare" è quasi
+   * sempre una richiesta NUOVA; trattarla come affinamento darebbe musica da
+   * spiaggia vagamente Calcutta, cioè un risultato sbagliato che sembra un
+   * modello stupido. Al contrario "più ruvido" o "anni 70" non sono ricerche:
+   * sono correzioni di rotta.
+   *
+   * Due scorciatoie evitano la chiamata di rete quando la risposta è certa:
+   * una formula di somiglianza ("simile a X") è sempre una ricerca nuova,
+   * perché parla di un disco preciso; e una frase che `looksLikeTitle` scarta
+   * è sempre mood. Si interroga la rete solo nel mezzo, che è dove
+   * l'ambiguità vive davvero.
+   */
+  async function submitFree() {
+    const q = query.trim();
+    if (!q) return avviaRicercaLibera(q);
+
+    // Nessun thread da allungare: la barra fa quello che ha sempre fatto.
+    // In modalità "dai tuoi salvati" i vincoli non esistono (li sostituiscono
+    // le pill delle atmosfere), quindi lì un testo resta una ricerca nuova.
+    const threadVivo = Boolean(lastSearchRef.current) && hasResults && source !== "favorites";
+    if (!threadVivo) return avviaRicercaLibera(q);
+
+    if (detectSimilarity(q)) return avviaRicercaLibera(q);
+    if (!looksLikeTitle(q)) return aggiungiVincolo(q);
+
+    setLoading(true);
+    const lookup = await chiediLookup(q);
+    const preciso =
+      lookup &&
+      ((lookup.mode === "artist" && lookup.artist) ||
+        (lookup.mode === "exact" && lookup.album && lookup.album.title));
+
+    // Il lookup si passa avanti: la classificazione è già stata pagata.
+    if (preciso) return avviaRicercaLibera(q, { lookupGia: lookup });
+    setLoading(false);
+    return aggiungiVincolo(q);
   }
 
   // --- Inserimento vocale (Web Speech API) ---
@@ -948,18 +1006,49 @@ export default function ScopriApp() {
   // attivi si combinano (tutti insieme) nel prompt IA.
   function toggleFilter(label) {
     const norm = label.toLowerCase();
-    const next = activeFilters.some((f) => f.toLowerCase() === norm)
+    const attivo = activeFilters.some((f) => f.toLowerCase() === norm);
+    // Togliere è sempre permesso; il tetto vale solo in aggiunta, o si
+    // resterebbe incastrati a cinque senza poterne cambiare nemmeno uno.
+    if (!attivo && activeFilters.length >= MAX_VINCOLI) {
+      setAvvisoVincoli(
+        `Massimo ${MAX_VINCOLI} affinamenti: togline uno per aggiungerne un altro.`
+      );
+      return;
+    }
+    setAvvisoVincoli("");
+    const next = attivo
       ? activeFilters.filter((f) => f.toLowerCase() !== norm)
       : [...activeFilters, label];
     rerunWithFilters(next);
   }
 
-  // "+ altro": il vincolo digitato si comporta come un sottofiltro attivo in più.
-  function applyFreeConstraint(text) {
-    const t = text.trim();
-    setConstraintEditing(false);
+  /**
+   * Aggiunge un affinamento e rilancia la ricerca in corso. È l'unico punto
+   * d'ingresso del testo libero: il chip "+ altro" è stato tolto, perché due
+   * modi per fare la stessa cosa a due centimetri di distanza erano solo da
+   * spiegare.
+   *
+   * Al tetto non si scarta in silenzio l'ultimo arrivato — il modo più veloce
+   * per far credere a qualcuno che il sito non lo ascolti. Si avvisa e si
+   * lascia il testo nella barra, così non va perso e si può togliere un
+   * vincolo prima di riprovare.
+   */
+  function aggiungiVincolo(text) {
+    const t = String(text || "").trim();
     if (!t) return;
-    if (activeFilters.some((f) => f.toLowerCase() === t.toLowerCase())) return;
+    if (activeFilters.some((f) => f.toLowerCase() === t.toLowerCase())) {
+      setQuery("");
+      setAvvisoVincoli("Quell'affinamento c'è già.");
+      return;
+    }
+    if (activeFilters.length >= MAX_VINCOLI) {
+      setAvvisoVincoli(
+        `Massimo ${MAX_VINCOLI} affinamenti: togline uno per aggiungerne un altro.`
+      );
+      return;
+    }
+    setAvvisoVincoli("");
+    setQuery("");
     rerunWithFilters([...activeFilters, t]);
   }
 
@@ -982,6 +1071,17 @@ export default function ScopriApp() {
   // quando l'URL arriva con `?atmo=`, ma senza navigare — siamo già qui.
   // `runSearch` spinge comunque `?atmo=<key>` nella history, quindi reload e
   // tasto indietro si comportano come se ci fossi arrivato da un link.
+  /**
+   * Abbandona il thread in corso e torna allo stato idle. È una navigazione a
+   * `/` senza parametri — la stessa cosa che fa il logotipo — e non un reset
+   * di stato locale: così la cronologia del browser resta onesta e il tasto
+   * indietro riporta alla ricerca appena lasciata invece che a una pagina che
+   * non esiste più.
+   */
+  function nuovaRicerca() {
+    window.location.href = "/";
+  }
+
   function pickAtmo(key) {
     const a = getAtmosphere(key);
     const variant = pickAtmospherePrompt(key);
@@ -1040,8 +1140,13 @@ export default function ScopriApp() {
   // ----------------------------------------------------------------
   // Barra di ricerca — condivisa da stato idle e attivo
   // ----------------------------------------------------------------
+  // Con un thread vivo la barra cambia mestiere, e deve dirlo: un campo che
+  // affina e uno che cerca da capo hanno lo stesso aspetto ma non lo stesso
+  // effetto, e l'utente non ha modo di indovinarlo.
+  const affina = Boolean(lastSearchRef.current) && hasResults && source !== "favorites";
+
   const searchBar = (
-    <div className="flex items-center gap-2 rounded-pill bg-paper-sunk px-4 h-12 max-w-xl transition-shadow focus-within:shadow-[0_0_0_2px_rgb(var(--ft-ink)/0.22)]">
+    <div className="flex items-center gap-2 rounded-pill bg-paper-sunk px-4 h-12 flex-1 min-w-0 max-w-xl transition-shadow focus-within:shadow-[0_0_0_2px_rgb(var(--ft-ink)/0.22)]">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="w-[18px] h-[18px] text-ink-muted shrink-0" aria-hidden="true">
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3.5-3.5" />
@@ -1051,8 +1156,8 @@ export default function ScopriApp() {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && submitFree()}
-        placeholder="Qualcosa di specifico…"
-        aria-label="Cerca musica"
+        placeholder={affina ? "Affina: più ruvido, anni 70…" : "Qualcosa di specifico…"}
+        aria-label={affina ? "Affina questa ricerca" : "Cerca musica"}
         className="ft-searchfield flex-1 min-w-0 bg-transparent border-0 outline-none text-ink placeholder:text-ink-muted"
       />
       {voiceSupported && (
@@ -1077,7 +1182,7 @@ export default function ScopriApp() {
           disabled={loading}
           className="tap shrink-0 rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 h-8 disabled:opacity-50"
         >
-          Cerca
+          {affina ? "Affina" : "Cerca"}
         </button>
       )}
     </div>
@@ -1141,97 +1246,140 @@ export default function ScopriApp() {
         {searchActive ? (
           <>
             <div className="scopri-stage-header -mx-5 sm:-mx-6 lg:-mx-10 px-5 sm:px-6 lg:px-10 pb-4">
-              <div>{searchBar}</div>
+              {/* Niente `flex-wrap` qui: su un telefono stretto la barra si
+                  prende tutta la riga e il pulsante finirebbe a capo, cioè una
+                  seconda riga fissa rubata ai risultati. La barra è `flex-1
+                  min-w-0` e si stringe, il pulsante `shrink-0` e sotto `sm`
+                  resta la sola icona — il testo torna dove c'è spazio. */}
+              <div className="flex items-center gap-2">
+                {searchBar}
+                {/* Senza questo si resta dentro lo stesso thread per sempre:
+                    la barra affina, e l'unico modo di ripartire puliti sarebbe
+                    tornare all'atterraggio dal logotipo — che nessuno indovina. */}
+                {affina && (
+                  <button
+                    type="button"
+                    onClick={nuovaRicerca}
+                    disabled={loading}
+                    title="Nuova ricerca"
+                    aria-label="Nuova ricerca"
+                    className="tap shrink-0 inline-flex items-center gap-1.5 rounded-pill bg-paper-sunk text-ink text-[13px] font-semibold h-9 px-3 sm:px-4 transition hover:bg-paper-deep disabled:opacity-50"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-[17px] h-[17px] shrink-0" aria-hidden="true">
+                      <path d="M3 12a9 9 0 1 0 3-6.7" />
+                      <path d="M3 4v5h5" />
+                    </svg>
+                    <span className="hidden sm:inline">Nuova ricerca</span>
+                  </button>
+                )}
+              </div>
 
               <div ref={scrollAnchorRef} className="scroll-mt-4" />
-
-              {activeLabel && (
-                <h1 className="text-screen-title text-ink mt-5">{activeLabel}</h1>
-              )}
-
-              {/* Il toggle è spento da `MOSTRA_TOGGLE_SORGENTE`: "Dai tuoi salvati"
-                  si raggiunge da Libreria → "Scegli per me". Le vie d'uscita verso
-                  le nuove scoperte, più sotto, restano — chi arriva da lì deve
-                  poter uscire. */}
-              {MOSTRA_TOGGLE_SORGENTE &&
-                (hasResults ||
-                loading ||
-                error === "__no_favorites__" ||
-                error === "__login_required__") &&
-                lastSearchRef.current && (
-                <div className="mt-4 inline-flex rounded-pill bg-paper-sunk p-1" style={{ gap: 4 }}>
-                  {[
-                    ["web", "Nuove scoperte"],
-                    ["favorites", "Dai tuoi salvati"],
-                  ].map(([val, txt]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => switchSource(val)}
-                      disabled={loading}
-                      aria-pressed={source === val}
-                      className={`tap rounded-pill px-3.5 py-1.5 text-[13px] font-semibold transition disabled:opacity-50 ${
-                        source === val
-                          ? "bg-accent text-accent-ink"
-                          : "text-ink-secondary hover:text-ink"
-                      }`}
-                    >
-                      {txt}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {hasResults && source === "favorites" && (
-                <ChipRow>
-                  {ATMOSPHERES.map((a) => (
-                    <Chip
-                      key={a.key}
-                      selected={activeAtmo === a.key}
-                      disabled={loading}
-                      onClick={() => pickAtmoInFavorites(a.key)}
-                    >
-                      {a.label}
-                    </Chip>
-                  ))}
-                </ChipRow>
-              )}
-
-              {hasResults && source !== "favorites" && (
-                <ChipRow>
-                  {activeFilters.map((f) => (
-                    <Chip
-                      key={`af-${f}`}
-                      selected
-                      deselectable
-                      disabled={loading}
-                      onClick={() => toggleFilter(f)}
-                    >
-                      {f}
-                    </Chip>
-                  ))}
-                  {subfilters.map((s) => (
-                    <Chip
-                      key={`sf-${s.label}`}
-                      disabled={loading}
-                      onClick={() => toggleFilter(s.label)}
-                    >
-                      {s.label}
-                    </Chip>
-                  ))}
-                  {constraintEditing ? (
-                    <ChipInput
-                      onCommit={applyFreeConstraint}
-                      onCancel={() => setConstraintEditing(false)}
-                    />
-                  ) : (
-                    <Chip disabled={loading} onClick={() => setConstraintEditing(true)}>
-                      + altro
-                    </Chip>
-                  )}
-                </ChipRow>
-              )}
             </div>
+
+            {/* Fuori dall'header sticky di proposito: `activeLabel` lo leggi una
+                volta, e tenerlo fisso costava ~50px di schermo per
+                un'informazione che dopo il primo secondo non serve più. Con lui
+                scendono i chip: in alto resta inchiodata la sola barra. */}
+            {activeLabel && (
+              <h1 className="text-screen-title text-ink mt-5">{activeLabel}</h1>
+            )}
+
+            {/* Il toggle è spento da `MOSTRA_TOGGLE_SORGENTE`: "Dai tuoi salvati"
+                si raggiunge da Libreria → "Scegli per me". */}
+            {MOSTRA_TOGGLE_SORGENTE &&
+              (hasResults ||
+              loading ||
+              error === "__no_favorites__" ||
+              error === "__login_required__") &&
+              lastSearchRef.current && (
+              <div className="mt-4 inline-flex rounded-pill bg-paper-sunk p-1" style={{ gap: 4 }}>
+                {[
+                  ["web", "Nuove scoperte"],
+                  ["favorites", "Dai tuoi salvati"],
+                ].map(([val, txt]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => switchSource(val)}
+                    disabled={loading}
+                    aria-pressed={source === val}
+                    className={`tap rounded-pill px-3.5 py-1.5 text-[13px] font-semibold transition disabled:opacity-50 ${
+                      source === val
+                        ? "bg-accent text-accent-ink"
+                        : "text-ink-secondary hover:text-ink"
+                    }`}
+                  >
+                    {txt}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* UNA riga sola: prima i vincoli attivi (selezionati, si tolgono
+                col tap), poi le proposte del modello, infine l'unica leva
+                fissa. Stanno sotto la barra — dove si cercano — e fuori dalla
+                zona fissa, che è tornata a contenere la sola barra. */}
+            {hasResults && source !== "favorites" && (
+              <ChipRow>
+                {activeFilters.map((f) => (
+                  <Chip
+                    key={`af-${f}`}
+                    selected
+                    deselectable
+                    disabled={loading}
+                    onClick={() => toggleFilter(f)}
+                  >
+                    {f}
+                  </Chip>
+                ))}
+                {subfilters.map((sf) => (
+                  <Chip
+                    key={`sf-${sf.label}`}
+                    disabled={loading}
+                    onClick={() => toggleFilter(sf.label)}
+                  >
+                    {sf.label}
+                  </Chip>
+                ))}
+                {!activeFilters.some((f) => f.toLowerCase() === LEVA_FISSA) && (
+                  <Chip disabled={loading} onClick={() => toggleFilter(LEVA_FISSA)}>
+                    {LEVA_FISSA}
+                  </Chip>
+                )}
+              </ChipRow>
+            )}
+
+            {/* In modalità "dai tuoi salvati" le pill delle atmosfere fanno il
+                lavoro dei sottofiltri: stesso posto, stesso ruolo. */}
+            {hasResults && source === "favorites" && (
+              <ChipRow>
+                {ATMOSPHERES.map((a) => (
+                  <Chip
+                    key={a.key}
+                    selected={activeAtmo === a.key}
+                    disabled={loading}
+                    onClick={() => pickAtmoInFavorites(a.key)}
+                  >
+                    {a.label}
+                  </Chip>
+                ))}
+              </ChipRow>
+            )}
+
+            {/* Il tetto si vede ARRIVARE, non si scopre sbattendoci contro:
+                la riga compare quando ne resta uno solo. */}
+            {hasResults && source !== "favorites" && (avvisoVincoli || rimastiVincoli <= 1) && (
+              <p
+                aria-live="polite"
+                className={`text-[12px] mt-2 ${avvisoVincoli ? "text-accent-text" : "text-ink-muted"}`}
+              >
+                {avvisoVincoli ||
+                  (rimastiVincoli === 1
+                    ? "Ancora un affinamento, poi dovrai toglierne uno."
+                    : `Massimo ${MAX_VINCOLI} affinamenti: togline uno per aggiungerne un altro.`)}
+              </p>
+            )}
 
             {error === "__login_required__" ? (
               <div className="mt-8 rounded bg-paper-card p-6 max-w-prose">

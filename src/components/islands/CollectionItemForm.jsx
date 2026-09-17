@@ -37,7 +37,7 @@ export default function CollectionItemForm({ item, onClose, onSaved }) {
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-scrim/60 px-0 sm:px-4"
       onClick={onClose}
     >
       <form

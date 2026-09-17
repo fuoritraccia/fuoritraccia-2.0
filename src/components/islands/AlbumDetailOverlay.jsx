@@ -3,8 +3,7 @@ import { addFavorite, removeFavorite, isSavedIn } from "../../lib/library";
 import { requireAuth, canSave } from "../../lib/auth";
 import { getSpotifyConnection, playAlbum } from "../../lib/spotify";
 import { MOSTRA_SPOTIFY, LINK_DIRETTI_ALBUM } from "../../data/features";
-import { getSettings } from "../../lib/settings";
-import { STREAMING_SCHEDA } from "../../data/streaming";
+import { STREAMING } from "../../data/streaming";
 import { fetchAlbumLinks, readLinks } from "../../lib/albumLinks";
 import { useAuth } from "../../hooks/useAuth";
 import { useFavorites } from "../../hooks/useFavorites";
@@ -24,23 +23,6 @@ const PLAY_ERRORI = {
 };
 
 /**
- * Il bottone "Riproduci su Spotify" compare solo se la piattaforma preferita
- * e' Spotify o non e' stata scelta. Oggi e' sempre il secondo caso: la scelta
- * in SettingsPanel e' un placeholder (bottoni `disabled`) e `settings.js`
- * persiste soltanto `lang`, scartando ogni altra chiave. Si legge comunque da
- * li' invece di inventare uno stato parallelo, cosi' il giorno in cui la
- * preferenza diventera' reale questo codice funzionera' senza modifiche.
- */
-function spotifyPreferito() {
-  try {
-    const scelta = getSettings().streaming;
-    return !scelta || scelta === "Spotify";
-  } catch {
-    return true;
-  }
-}
-
-/**
  * I pulsanti "Ascolta su" — portano FUORI dal sito, a differenza del tasto
  * "Riproduci su Spotify" qui sotto, che fa partire l'audio senza uscire.
  *
@@ -57,27 +39,19 @@ function spotifyPreferito() {
  * un'API self-service). Da spento — come oggi — `risolti` non arriva nemmeno:
  * l'overlay non chiama `/api/links` e i pulsanti compaiono istantanei.
  *
- * Con una piattaforma preferita se ne mostra UNA SOLA: chi ha gia' deciso dove
- * ascolta non ha bisogno di vedere le altre, e la scheda resta pulita. Senza
- * preferenza si mostrano tutte quelle disponibili.
- *
- * Il `.length ? : ` non e' scaramanzia: se la preferita non ha un link per
- * QUESTO album (o e' sparita da `data/streaming.js` restando salvata nelle
- * preferenze di qualcuno), senza quel fallback la sezione sarebbe vuota invece
- * che completa.
+ * Si mostrano TUTTE, su una riga sola che scorre (`.row-scroll`). Per un
+ * periodo una preferenza nel Profilo ne lasciava vedere una soltanto: è stata
+ * tolta perché il suo unico effetto era NASCONDERE quattro pulsanti su cinque,
+ * e capita spesso che un disco si trovi solo su YouTube.
  */
 function platformsFor(album, risolti) {
   const q = encodeURIComponent(`${album.artist} ${album.title}`);
   const perId = new Map((risolti || []).map((l) => [l.id, l.url]));
 
-  const disponibili = STREAMING_SCHEDA.map((p) => {
+  return STREAMING.map((p) => {
     const url = LINK_DIRETTI_ALBUM && p.risolta ? perId.get(p.id) : p.url(q);
     return url ? { id: p.id, label: p.label, url } : null;
   }).filter(Boolean);
-
-  const scelta = getSettings().streaming;
-  const filtrate = scelta ? disponibili.filter((p) => p.label === scelta) : disponibili;
-  return filtrate.length ? filtrate : disponibili;
 }
 
 /**
@@ -335,7 +309,7 @@ export default function AlbumDetailOverlay() {
     }
   }
 
-  const mostraPlay = MOSTRA_SPOTIFY && spotifyOn && !authLoading && spotifyPreferito();
+  const mostraPlay = MOSTRA_SPOTIFY && spotifyOn && !authLoading;
 
   const saveDisabled = busy || !canSave() || authLoading;
   const saveLabel = busy
@@ -364,7 +338,7 @@ export default function AlbumDetailOverlay() {
         aria-label={`${album.title} di ${album.artist}`}
         className="detail-panel relative w-full sm:max-w-2xl bg-paper sm:rounded max-h-[100dvh] sm:max-h-[88vh] overflow-y-auto no-scrollbar"
       >
-        <div className="sticky top-0 z-10 flex items-center gap-3 bg-paper/95 backdrop-blur-sm px-4 py-3">
+        <div className="sticky top-0 z-10 flex items-center gap-3 bg-paper px-4 py-3">
           <button
             onClick={() => requestClose()}
             aria-label="Chiudi"

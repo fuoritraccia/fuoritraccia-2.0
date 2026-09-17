@@ -163,8 +163,9 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
   Stato **idle** (nessun parametro in URL, es. tap sulla voce "Scopri" della bottom nav):
   barra di ricerca, "Fai scegliere a FUORITRACCIA", le 8 atmosfere in griglia. Stato **attivo**
   (arrivo con `?mood=`/`?atmo=`/`?r=`/`?source=` già in URL — tap su un'atmosfera/genere in
-  Home, "I monoliti", la barra di Home — oppure dopo una ricerca fatta qui): sottofiltri
-  fissi in alto, `VinylLoader` durante l'attesa, e i tre `ScopriResultCard` in griglia —
+  Home, "I monoliti", la barra di Home — oppure dopo una ricerca fatta qui): in alto resta
+  **fissa solo la barra**; titolo e chip scorrono via, `VinylLoader` durante l'attesa, e i
+  tre `ScopriResultCard` in griglia —
   **tutti della stessa dimensione**, tre in riga da `sm` in su, uno sotto l'altro su mobile.
   Nessuna card "principale" più grande: sono tre proposte pari. Il fondo è la stessa carta
   del resto del sito: a distinguere l'evento sono lo schermo pieno senza chrome e la
@@ -184,10 +185,52 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
 - **Sottofiltri (modalità web) = toggle cumulativi**: tap per attivare, tap per disattivare;
   più vincoli attivi si combinano nel prompt IA (`filterClause()` → "rispetta INSIEME…").
   Stato in `activeFilters` (string[]), riproposto in `history.state`. Le proposte di Gemini
-  (`subfilters`) escludono i vincoli già attivi. Ultimo chip = **"+ altro"**: diventa un
-  input a pillola (`ChipInput` + `.ft-chip-input`), il testo digitato entra in `activeFilters`
-  come gli altri. Nessun reset: per ripartire pulito si torna in `/scopri`. Cambiare `source`
-  azzera i vincoli (concetto solo-web).
+  (`subfilters`) escludono i vincoli già attivi. **Il testo libero ha un punto d'ingresso
+  solo: la barra** (il chip "+ altro" è stato tolto — due modi per la stessa cosa a due
+  centimetri di distanza erano solo da spiegare). Tetto di `MAX_VINCOLI` = 5, con l'avviso
+  che compare quando ne resta uno: oltre i 4-5 vincoli dentro "rispetta INSIEME…" il modello
+  ne ignora qualcuno **in silenzio**, e i risultati sembrano casuali invece che vincolati.
+  Al tetto l'ultimo arrivato non si scarta senza dirlo: si avvisa e il testo resta nella
+  barra. Togliere un vincolo è sempre permesso, anche a tetto pieno, o si resterebbe
+  incastrati a cinque senza poterne cambiare uno. Reset: **"Nuova ricerca"** accanto alla
+  barra (o il tap su un'altra atmosfera, che azzera i vincoli passando da `runSearch`).
+  Cambiare `source` azzera i vincoli (concetto solo-web).
+- **In cima a Scopri resta inchiodata SOLO la barra.** Nell'header sticky c'è la barra (con
+  "Nuova ricerca") e basta: titolo, chip e avvisi scorrono via. Prima ci stava tutto, ed
+  erano ~240px sempre occupati su un telefono — un terzo dello schermo prima di un solo
+  album. I chip stanno **sotto la barra**, in una riga sola: vincoli attivi (selezionati, si
+  tolgono col tap), poi le proposte, poi la leva fissa.
+  Il punto di scroll (`scrollAnchorRef`) è rimasto **dentro** l'header: fuori, con
+  `block:"start"`, finirebbe sotto la barra fissa.
+  Su telefono la riga della barra **non** va a capo (`flex-1 min-w-0` sulla barra, `shrink-0`
+  sul pulsante, testo nascosto sotto `sm`): mandare "Nuova ricerca" a capo voleva dire una
+  seconda riga fissa rubata ai risultati.
+- **La barra, con una ricerca viva, AFFINA invece di ricominciare — e a deciderlo è il
+  classificatore.** `submitFree` non tratta ogni invio allo stesso modo: una formula di
+  somiglianza ("simile a X") e un artista o un disco riconosciuti da `album-lookup` avviano
+  una **ricerca nuova**; tutto il resto diventa un affinamento del thread in corso. Il motivo
+  sta in un esempio: scrivere "Calcutta" guardando risultati di "giornata al mare" è quasi
+  sempre una richiesta nuova, e trattarla come affinamento darebbe musica da spiaggia
+  vagamente Calcutta — un risultato sbagliato che sembra un modello stupido. La regola è meno
+  spiegabile in una riga di "affina sempre", ed è una scelta consapevole: le derive silenziose
+  costano più della spiegabilità. Due scorciatoie evitano la rete quando la risposta è certa,
+  e `chiediLookup` sta fuori dal componente perché la usano in due — l'avvio di una ricerca e
+  la barra — con `lookupGia` a impedire che la stessa domanda parta due volte.
+  Il thread che arriva al backend non è "l'ultimo messaggio": `rerunWithFilters` rilancia il
+  prompt **originale** più tutti gli affinamenti più i titoli già visti (`avoid` +
+  `vistiInSessione`, ultimi 12). Vive solo nel client e in `history.state` — niente Supabase.
+- **I sottofiltri propongono solo leve CONTESTUALI.** Il modello ne restituiva di tre tipi:
+  `genre`, `era` e `axis` ("più ruvido", "più recenti"). Da quando la barra affina, gli
+  `axis` sono un doppione peggiore: vocabolario chiuso che si ripeteva identico a ogni
+  ricerca, e digitandoli si è **più precisi** di un'etichetta. `genre` ed `era` invece
+  nascono dai tre dischi che hai davanti, e sono l'unica cosa che una barra vuota non può
+  darti: **non li digiti perché non sai che esistono**. Non è comodità di inserimento, è
+  conoscenza — ed è il motivo per cui non sono stati tolti tutti. Una lista **fissa** di 2-3
+  sarebbe stata la scelta peggiore: sarebbe fatta proprio di `axis`, i meno preziosi, e
+  comparirebbe anche dove non c'entra niente. `axis` è uscito dal prompt **e** da `KINDS`,
+  così le voci salvate in `history.state` prima del cambio vengono scartate in lettura.
+  Unica eccezione scritta da noi: **`LEVA_FISSA` = "meno conosciuti"**, che non è vocabolario
+  ma una richiesta di prodotto che la gente vuole e non pensa a scrivere.
 - **Libreria** (`libreria.astro` → `LibraryTabs.jsx`): due tab, `?tab=preferiti|collezione`.
   **Dati separati, due tabelle Supabase**: Preferiti = `LibraryApp.jsx` (tabella
   `favorites`), Collezione = `CollectionApp.jsx` (`collection_items`). Non vanno mischiate:
@@ -199,7 +242,12 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
   **Da sloggati la tab non mostra card**: invito ad accedere, mai contenuti residui.
 - **Profilo** (`profilo.astro` → `ProfilePanel.jsx`): blocco account (login/logout Google)
   + `SettingsPanel.jsx` (lingua, **aspetto della schermata Scopri: scuro/chiaro**,
-  connessione Discogs `#discogs`, placeholder streaming).
+  connessione Discogs `#discogs`). Sono uscite la **selezione lingua** (tre voci di cui due
+  `disabled` con l'etichetta "presto") e la **piattaforma di streaming preferita**, che
+  funzionava davvero ed è stata tolta proprio per quello: il suo unico effetto era
+  **nascondere quattro pulsanti d'ascolto su cinque**. Ora nella scheda si vedono tutte, su
+  una riga sola che scorre. `lang` resta in `settings.js` (sanificata e persistita);
+  `streaming` è sparita dal modulo, e una chiave rimasta in `localStorage` viene ignorata.
   La sezione Spotify c'è ma è **nascosta** (`MOSTRA_SPOTIFY`): intera, titolo compreso —
   "collega per ascoltare senza uscire" senza il bottone sarebbe una promessa senza porta.
 - **Overlay dettaglio album** (`AlbumDetailOverlay.jsx`, montato in BaseLayout): qualsiasi
@@ -416,12 +464,19 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
 - **Le card sono CARTA, non vetro — e il vetro resta solo dove lavora.** Per qualche giorno
   le superfici (card con copertina, tile colorate, pillole "Ascolta su") sono state vetro
   smerigliato. Tolto, per due ragioni che vale la pena non riscoprire:
-  1. **`backdrop-filter` ha senso dove dietro PASSA qualcosa.** Sulle due barre in cima a
-     Scopri lo fa — i risultati ci scorrono sotto, e lì il vetro è rimasto. Su una card
-     ferma sopra un fondo pieno non sfoca niente: costa GPU e non si vede. La prova è che
-     per farlo vedere era stato aggiunto un alone dietro la pagina, cioè **decorazione
-     aggiunta per giustificare una tecnica** — il segnale che la tecnica fosse di troppo.
-     L'alone è sparito insieme al vetro;
+  1. **`backdrop-filter` ha senso dove dietro PASSA qualcosa**, e su una card ferma sopra un
+     fondo pieno non sfoca niente: costa GPU e non si vede. La prova è che per farlo vedere
+     era stato aggiunto un alone dietro la pagina, cioè **decorazione aggiunta per
+     giustificare una tecnica** — il segnale che la tecnica fosse di troppo. L'alone è
+     sparito insieme al vetro.
+     **Ne è rimasta UNA sola: `.scopri-topbar`**, la barra del marchio, dove scorrendo si
+     intravede sfocato quello che passa sotto il logotipo. La barra SOTTO
+     (`.scopri-stage-header`, titolo + ricerca) è invece tornata carta, e il perché è la
+     lezione da tenere: **lo stesso effetto è accettabile su una fascia sottile e diventa
+     una macchia su una alta.** Lì il blur spianava la grana su un'area grande abbastanza
+     da leggersi come una striscia piatta, più satura e più scura. Stessa cura anche per le
+     altre barre del sito (top bar mobile, bottom nav, intestazione della scheda): opache,
+     senza blur. Le tende dei modali usano `bg-scrim/60`, non più un nero cablato;
   2. **era la lingua sbagliata.** Bordo chiaro sottile, luce speculare in alto
      (`inset 0 1px 0 rgba(255,255,255,…)`) e `saturate()` sono glassmorphism iOS; la carta
      vintage è opaca e non ha riflessi. Su fondo scuro quel filo bianco si legge come un
@@ -477,9 +532,7 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
 - **Campi di testo — 16px reali (anti-zoom iOS)**: Safari iOS zooma sui campi con font-size
   < 16px al focus. Regola base in `global.css` (`input/textarea/select { font-size:16px }`) +
   **niente utility `text-*` sub-16px sugli `<input>`** delle superfici ridisegnate (si tengono
-  compatti con padding/altezza). Dove 16px sarebbero sproporzionati (chip "+ altro") →
-  `.ft-chip-input` / `.ft-chip-input-wrap`: 16px reali + `transform: scale(.8125)` + wrapper
-  compensato. Mai `user-scalable=no` nel viewport. Focus dei campi: `rgba(36,28,21,.35)`, mai
+  compatti con padding/altezza). Mai `user-scalable=no` nel viewport. Focus dei campi: `rgba(36,28,21,.35)`, mai
   l'arancio (`.ft-searchfield` sposta il focus sul contenitore a pillola via `focus-within`).
 - **Le due fasi di `/scopri`, e quando NON si applicano.** Con temperature 0.0 e una sola
   domanda "dammi 3 album", il modello si ferma sempre sul centroide più ovvio: per "giornata
@@ -693,7 +746,7 @@ per menu/overlay flottanti.
 `.row-scroll` + `.row-fade` (righe orizzontali e chip), `.stagger` (ingresso Home),
 `.detail-panel`/`.detail-backdrop` (overlay), `.card-accordion` (solo chat IA),
 `.skeleton` / `.skeleton-on-blue` + `.ft-img-in` (attese), `.ft-searchfield`,
-`.ft-chip-input` / `.ft-chip-input-wrap` (chip "+ altro"), `.scopri-topbar` (barra del
+`.scopri-topbar` (barra del
 marchio di /scopri, una delle due superfici rimaste a vetro), `.ft-carta` (card con
 copertina), `.ft-carta-tinta` (tile colorate, striscia "a sorpresa", "I monoliti") e
 `.ft-pill-carta` (pulsanti "Ascolta su") — vedi Convenzioni: sono carta stampata, non vetro.
@@ -755,6 +808,10 @@ redirect verso `fuoritracciastudio.vercel.app`.
   un nome (`... discogs`) filtra per endpoint. **Da rilanciare ogni volta che si tocca una
   function.** Attenzione: i casi live di `gemini` e `album-lookup` sono confrontati per
   *forma* (chiavi e tipi), non alla lettera — il modello varia il testo anche a temperature 0.
+- `npm run test:affina` — la barra di Scopri: quando affina e quando ricomincia. Esegue il
+  corpo **reale** di `submitFree` con le euristiche vere e un `album-lookup` finto. Serve
+  perché sbagliare quella decisione **non rompe niente in modo visibile**: escono lo stesso
+  tre album, solo sbagliati.
 - `npm run test:tema` — il tema sopravvive ai cambi pagina. Estrae la funzione **reale**
   `__ftApplicaTema` da `BaseLayout.astro`, ne verifica la priorità delle fonti (URL,
   sessione, preferenza salvata, default) e simula lo swap di Astro: azzera gli attributi di
@@ -821,7 +878,9 @@ guardati uno per uno — e **tutto quanto su mobile**, dove non si è ancora vis
   *Fatto su desktop: la chiusura dell'overlay (click fuori) non ricarica più — vedi la
   convenzione sui popstate della stessa pagina. Resta da provare: back/forward fra due
   ricerche, che passava dallo stesso difetto, e tutto il resto su mobile.*
-- Sottofiltri toggle cumulativi + chip "+ altro" (incl. lo scale trick su mobile reale).
+- Sottofiltri toggle cumulativi, e la barra che affina invece di ricominciare: da provare
+  soprattutto il caso che ha deciso il disegno — scrivere un nome d'artista con dei
+  risultati a schermo deve far partire una ricerca NUOVA, non un affinamento.
 - **Nuovo: i pulsanti "Ascolta su" nella scheda di dettaglio.** Verificati in-process
   (Spotify e Apple risolvono, anche *Banzai (Lato Blu)* e *Mainstream (Deluxe Edition)*;
   il ramo YouTube su risposte finte, quota compresa), **mai visti a schermo**: restano da
@@ -1044,15 +1103,13 @@ barra del browser resta color carta sopra un sito scuro.
   sia risolta lascia `cover_url` a NULL, e quel disco resta lento in Libreria. Si recupera
   con `npm run backfill:covers`. Per chiuderlo del tutto servirebbe scrivere la copertina a
   posteriori, quando si risolve per un album già salvato.
-- **La "piattaforma di streaming preferita" non esiste come dato.** In `SettingsPanel` i
-  cinque bottoni sono `disabled` e il testo dice "Presto"; `src/lib/settings.js` persiste
-  **solo** `lang` e *scarta attivamente* ogni altra chiave (`saveSettings` ricostruisce
-  l'oggetto da zero); `user_profiles` non ha colonne streaming. Quindi ogni condizione del
-  tipo "se la preferenza è X" ricade sempre sul ramo "non impostata".
-  `AlbumDetailOverlay.spotifyPreferito()` legge comunque da `getSettings().streaming` invece
-  di inventare uno stato parallelo: il giorno in cui la preferenza diventerà reale, quel
-  codice funzionerà senza modifiche — **ma `settings.js` dovrà smettere di scartare la
-  chiave**, o continuerà a leggere `undefined` per sempre.
+- **Una nota "problema aperto" che nessuno rilegge diventa una trappola.** Qui c'era scritto
+  per settimane che la piattaforma di streaming preferita "non esiste come dato", che i
+  bottoni erano `disabled` e che `settings.js` scartava ogni chiave tranne `lang`. Nel
+  frattempo il codice era stato sistemato e nessuno aveva aggiornato la nota: è stata citata
+  come fonte per una decisione, ed era falsa. (La preferenza è poi stata tolta del tutto,
+  per un motivo diverso — vedi il Profilo.) **Prima di appoggiarsi a una riga di questa
+  sezione, verificarla nel codice.**
 - `AlbumChat.jsx` (codice morto) potrebbe avere lo stesso problema di import che aveva
   `LibraryTeaser.jsx`: finché `vercel dev` parte, non ce l'ha. Se un giorno il dev server si
   rifiuta di avviarsi citando un export mancante, guardare lì.

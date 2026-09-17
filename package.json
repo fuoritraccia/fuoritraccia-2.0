@@ -10,6 +10,7 @@
     "test:overlay": "node scripts/test-overlay-close.mjs",
     "test:stage": "node scripts/test-scopri-stage.mjs",
     "test:tema": "node scripts/test-tema.mjs",
+    "test:affina": "node scripts/test-affina.mjs",
     "test:splash": "node scripts/test-splash.mjs",
     "test:home": "node scripts/test-home-persist.mjs",
     "test:direzioni": "node scripts/test-direzioni.mjs",

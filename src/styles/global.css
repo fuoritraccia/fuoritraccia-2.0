@@ -59,12 +59,10 @@
      l'offset `top` della barra di ricerca sticky, che le si deve fermare
      esattamente sotto. */
   --scopri-topbar-h: 52px;
-  /* Fondo delle due barre in cima a Scopri (marchio e ricerca). NON è
-     `--ft-paper`: quello è opaco, e un fondo opaco ritaglia una striscia piatta
-     sopra l'alone dietro lo stage — si vedeva esattamente come una riga scura
-     incollata sotto il logotipo. Qui serve un velo translucido che il blur
-     trasforma in vetro, quindi un colore con alpha. */
-  --ft-chrome-bg: rgba(239, 228, 207, 0.72);
+  /* Fondo della sola barra del marchio: un velo CON alpha, perché lì il vetro
+     serve — scorrendo si deve intravedere cosa passa sotto. Tutte le altre
+     superfici del sito sono carta piena. */
+  --ft-topbar-bg: rgba(239, 228, 207, 0.72);
 
   /* altezza della bottom nav su mobile (barra + safe area) */
   --bottom-nav-h: calc(60px + env(safe-area-inset-bottom));
@@ -418,7 +416,10 @@ html.ft-splash-off .ft-splash {
   /* Vetro come il resto della schermata: il contenuto che le passa sotto si
      intravede sfocato invece di sparire sotto una fascia piena, e l'alone di
      fondo continua attraverso la barra invece di essere tagliato. */
-  background: var(--ft-chrome-bg);
+  /* L'UNICO vetro rimasto nel sito, ed è voluto: scorrendo si deve intravedere
+     sfocato quello che passa sotto il marchio. Qui il blur ha davvero qualcosa
+     da sfocare, ed è l'effetto che si vuole vedere. */
+  background: var(--ft-topbar-bg);
   --ft-blur: blur(14px) saturate(1.2);
   backdrop-filter: var(--ft-blur);
 }
@@ -454,9 +455,26 @@ html.ft-splash-off .ft-splash {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: var(--ft-chrome-bg);
-  --ft-blur: blur(14px) saturate(1.2);
-  backdrop-filter: var(--ft-blur);
+  /* CARTA, non vetro. Qui lo stesso trattamento della barra del marchio dava
+     una fascia più piatta, più satura e più scura del resto: il blur SPIANA la
+     grana mentre intorno la pagina resta granulosa, `saturate()` scalda il
+     bruno, e il velo diluisce lo schiarimento che la grana dà al fondo. Sulla
+     barra del marchio, sottile, non si nota; qui la superficie è alta
+     abbastanza da leggersi come una macchia. È la lezione: lo stesso effetto è
+     accettabile su una fascia sottile e diventa una macchia su una alta. */
+  background-color: rgb(var(--ft-paper));
+  background-image: linear-gradient(
+      rgb(var(--ft-paper) / var(--ft-velo)),
+      rgb(var(--ft-paper) / var(--ft-velo))
+    ),
+    var(--ft-grana);
+  background-size: auto, 140px 140px;
+  /* La grana del fondo pagina è `position: fixed` (body::before): ancorare
+     anche questa al viewport le tiene in fase, o sul bordo si vedrebbe la
+     giuntura fra due trame sfasate. */
+  background-attachment: scroll, fixed;
+  /* La dissolvenza in basso resta: senza, i risultati che scorrono sotto
+     verrebbero tagliati da un bordo netto invece di svanire. */
   -webkit-mask-image: linear-gradient(to bottom, #000 68%, transparent);
   mask-image: linear-gradient(to bottom, #000 68%, transparent);
 }
@@ -759,36 +777,7 @@ select {
   font-size: 16px;
 }
 
-/* Chip-input "+ altro" dei sottofiltri: 16px reali (niente zoom iOS) ridotti
-   otticamente a ~13px per stare in riga con gli altri chip. */
-.ft-chip-input-wrap {
-  display: inline-flex;
-  align-items: center;
-  height: 1.75rem;
-  width: 9rem;
-  padding-inline: 0.75rem;
-  border-radius: var(--radius-pill);
-  background: rgb(var(--ft-sunk));
-  border: 1px solid var(--ft-rule-soft);
-  overflow: hidden;
-}
-.ft-chip-input-wrap:focus-within {
-  border-color: rgba(36, 28, 21, 0.35);
-}
-.ft-chip-input {
-  border: 0;
-  outline: 0 !important;
-  background: transparent;
-  color: rgb(var(--ft-ink));
-  font-size: 16px;
-  line-height: 1;
-  width: calc(100% / 0.8125);
-  transform: scale(0.8125); /* 13 / 16 */
-  transform-origin: left center;
-}
-.ft-chip-input::placeholder {
-  color: rgb(var(--ft-ink-muted));
-}
+
 
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -913,7 +902,7 @@ html[data-ft-tema="scuro"] {
      scuro serve il suo contrario, un'ambra che si accende */
   --ft-accent-text: 226 129 74;
   --ft-rule-soft: rgb(var(--ft-ink) / 0.16);
-  --ft-chrome-bg: rgba(23, 18, 14, 0.55);
+  --ft-topbar-bg: rgba(23, 18, 14, 0.55);
   --hover-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
 }
 
@@ -977,8 +966,7 @@ html[data-ft-tema="scuro"] {
    Il valore NON è ripetuto qui: ogni regola di vetro dichiara il proprio
    `--ft-blur` e sia la versione moderna sia questa lo rileggono. */
 @supports (-webkit-backdrop-filter: blur(1px)) {
-  .scopri-topbar,
-  .scopri-stage-header::before {
+  .scopri-topbar {
     -webkit-backdrop-filter: var(--ft-blur);
   }
 }

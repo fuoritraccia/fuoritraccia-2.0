@@ -53,16 +53,19 @@ if (inizio < "} = {}) {".length || fine < 0) {
   throw new Error("Corpo di avviaRicercaLibera non trovato: il test va aggiornato.");
 }
 const corpo = source.slice(inizio, fine);
-for (const token of ["detectSimilarity", "looksLikeTitle", "album-lookup", "vaga: true"]) {
+// `chiediLookup` ha preso il posto della fetch inline: la classificazione la
+// usano in due (l'avvio di una ricerca e la barra quando un thread è vivo), e
+// duplicarla avrebbe significato vederle divergere.
+for (const token of ["detectSimilarity", "looksLikeTitle", "chiediLookup", "vaga: true"]) {
   if (!corpo.includes(token)) throw new Error(`Estrazione incompleta: manca "${token}"`);
 }
 
 const PARAMS = [
-  "q", "label", "histMode",
-  "setSource", "setActiveAtmo", "setActiveFilters", "setConstraintEditing",
+  "q", "label", "histMode", "lookupGia",
+  "setSource", "setActiveAtmo", "setActiveFilters", "setAvvisoVincoli",
   "showMonoliti", "detectSimilarity", "looksLikeTitle", "runSearch",
   "reqIdRef", "setLoading", "setError", "setExpandedKey", "scrollPendingRef", "setViewNonce",
-  "fetch", "AbortController", "setTimeout", "clearTimeout",
+  "chiediLookup",
 ];
 const avvia = new Function(...PARAMS, `return (async () => {${corpo}})();`);
 
@@ -71,18 +74,15 @@ async function esegui(q, { lookup = { mode: "mood", album: null }, label = q, hi
   const chiamate = [];
   const noop = () => {};
   await avvia(
-    q, label, histMode,
+    q, label, histMode, null,
     noop, noop, noop, noop,
     (h) => chiamate.push({ tipo: "monoliti", histMode: h }),
     detectSimilarity, looksLikeTitle,
     (prompt, opts) => chiamate.push({ tipo: "runSearch", prompt, opts: opts || {} }),
     { current: 0 }, noop, noop, noop, { current: false }, noop,
-    async () => {
-      if (lookup === "errore") throw new Error("rete giù");
-      return { json: async () => lookup };
-    },
-    class { abort() {} },
-    () => 0, noop
+    // `chiediLookup` non lancia mai: un guasto di rete torna come `null`, ed è
+    // il caso "irraggiungibile" che serve a questo test.
+    async () => (lookup === "errore" ? null : lookup)
   );
   return chiamate;
 }

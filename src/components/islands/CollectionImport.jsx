@@ -128,7 +128,7 @@ export default function CollectionImport({ onClose, onImported }) {
   const sel = "bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-base focus:outline-none focus:border-accent";
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-scrim/60 px-0 sm:px-4" onClick={onClose}>
       <div className={box} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between p-4 border-b border-white/10">
           <h2 className="font-bold">Importa da Excel / CSV</h2>

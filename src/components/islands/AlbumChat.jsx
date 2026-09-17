@@ -7,7 +7,7 @@ import AlbumChatThread from "./AlbumChatThread";
  */
 export default function AlbumChat({ album, onClose }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-0 sm:px-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-scrim/60 px-0 sm:px-4">
       <div className="glass w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl flex flex-col max-h-[85vh]">
         <div className="flex items-center justify-between p-4 border-b border-white/10">
           <div>
