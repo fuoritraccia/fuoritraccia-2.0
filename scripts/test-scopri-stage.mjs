@@ -64,23 +64,23 @@ verifica(
   Boolean(stage) && /overflow-y:\s*auto/.test(stage)
 );
 
-const topbar = corpoRegola(".scopri-topbar");
-verifica(".scopri-topbar esiste", Boolean(topbar));
+const topbar = corpoRegola(".ft-topbar");
+verifica(".ft-topbar esiste", Boolean(topbar));
 verifica(
-  ".scopri-topbar è sticky (occupa il suo spazio, niente padding compensativi)",
+  ".ft-topbar è sticky (occupa il suo spazio, niente padding compensativi)",
   Boolean(topbar) && /position:\s*sticky/.test(topbar)
 );
 verifica(
-  ".scopri-topbar è alta --scopri-topbar-h + la safe area",
+  ".ft-topbar è alta --ft-topbar-h + la safe area",
   Boolean(topbar) &&
-    /height:\s*calc\(var\(--scopri-topbar-h\)\s*\+\s*env\(safe-area-inset-top\)\)/.test(topbar)
+    /height:\s*calc\(var\(--ft-topbar-h\)\s*\+\s*env\(safe-area-inset-top\)\)/.test(topbar)
 );
 
 const header = corpoRegola(".scopri-stage-header");
 verifica(".scopri-stage-header esiste", Boolean(header));
 verifica(
   "la barra di ricerca sticky si ferma SOTTO la barra del marchio, non a top:0",
-  Boolean(header) && /top:\s*calc\(var\(--scopri-topbar-h\)/.test(header),
+  Boolean(header) && /top:\s*calc\(var\(--ft-topbar-h\)/.test(header),
   header ? header.trim().replace(/\s+/g, " ").slice(0, 120) : ""
 );
 

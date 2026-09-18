@@ -58,8 +58,12 @@
      si somma dove serve). Vive qui perché la usano in due — la barra stessa e
      l'offset `top` della barra di ricerca sticky, che le si deve fermare
      esattamente sotto. */
-  --scopri-topbar-h: 52px;
-  /* Fondo della sola barra del marchio: un velo CON alpha, perché lì il vetro
+  /* altezza della barra del marchio — la stessa su tutte le pagine. La
+     rileggono in tre: la barra, l'offset `top` della barra di ricerca sticky
+     di Scopri (che le si ferma sotto) e il campo di vinili, che occupa lo
+     schermo meno lei. */
+  --ft-topbar-h: 52px;
+  /* Fondo della barra del marchio: un velo CON alpha, perché lì il vetro
      serve — scorrendo si deve intravedere cosa passa sotto. Tutte le altre
      superfici del sito sono carta piena. */
   --ft-topbar-bg: rgba(239, 228, 207, 0.72);
@@ -394,9 +398,18 @@ html.ft-splash-off .ft-splash {
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
-/* --- barra del marchio, in cima all'evento /scopri ---------------------
-   /scopri sta diventando la pagina d'atterraggio, e una pagina d'atterraggio
-   senza marchio non si sa di chi sia.
+/* --- barra del marchio, in cima a OGNI pagina ---------------------------
+   Nata su /scopri — pagina d'atterraggio, e un atterraggio senza marchio non
+   si sa di chi sia — e poi estesa a tutto il sito: la usano sia `topBar` in
+   ScopriApp.jsx sia Header.astro (le altre pagine, sotto `lg`). Prima le due
+   barre erano diverse — una vetro alta 52px, l'altra carta piena e un po' piu'
+   alta, col logotipo di un gradino piu' grande — e passando da Scopri alla
+   Libreria il marchio saltava di posto e di dimensione. Il markup resta
+   duplicato (una vive in un'isola React, l'altra e' un componente .astro): la
+   verita' condivisa e' QUESTA regola, non il markup.
+   Il vetro qui ha senso in tutti e due i casi, ed e' il criterio che l'ha
+   tenuto in vita quando e' sparito dalle card: sotto la barra passa il
+   contenuto che scorre, quindi c'e' davvero qualcosa da sfocare.
    `sticky` e non `fixed`, ed è la scelta che tiene in piedi il resto: così la
    barra occupa il suo spazio nel flusso, e il contenuto non ha più bisogno
    delle spaziature compensative che servivano a stare accanto alla X
@@ -404,14 +417,14 @@ html.ft-splash-off .ft-splash {
    in più, per giunta in cima, avrebbe anche allungato il tratto in cui
    `scrollTop` resta 0 — che è esattamente ciò da cui dipende la guardia dello
    swipe-to-close (vedi CLAUDE.md, `.scopri-stage`). */
-.scopri-topbar {
+.ft-topbar {
   position: sticky;
   top: 0;
   z-index: 20;
   display: flex;
   align-items: center;
   gap: 10px;
-  height: calc(var(--scopri-topbar-h) + env(safe-area-inset-top));
+  height: calc(var(--ft-topbar-h) + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
   /* Vetro come il resto della schermata: il contenuto che le passa sotto si
      intravede sfocato invece di sparire sotto una fascia piena, e l'alone di
@@ -439,7 +452,7 @@ html.ft-splash-off .ft-splash {
    `background-image`: lì sarebbe finita SOTTO il velo translucido, che l'avrebbe
    di nuovo spenta. `backdrop-filter` crea un contesto di impilamento, quindi il
    -1 resta dentro la barra — sopra il suo fondo, sotto logotipo e icone. */
-.scopri-topbar::before {
+.ft-topbar::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -461,7 +474,7 @@ html.ft-splash-off .ft-splash {
    e non se ne va mai. La safe area la gestisce quella, non più questa. */
 .scopri-stage-header {
   position: sticky;
-  top: calc(var(--scopri-topbar-h) + env(safe-area-inset-top));
+  top: calc(var(--ft-topbar-h) + env(safe-area-inset-top));
   z-index: 10;
   /* Il vetro e la sfumatura stanno nello PSEUDO-ELEMENTO qui sotto, non su
      questa regola, e non è pignoleria: una `mask-image` su questo elemento
@@ -587,7 +600,7 @@ html[data-ft-transition="scopri-close"]::view-transition-new(main-content) {
   /* riempie tutto lo schermo vuoto sotto la barra del marchio — durante il
      caricamento sparisce anche la barra di ricerca (vedi ScopriApp.jsx),
      quindi qui non resta altro */
-  min-height: calc(100dvh - var(--scopri-topbar-h) - env(safe-area-inset-top));
+  min-height: calc(100dvh - var(--ft-topbar-h) - env(safe-area-inset-top));
 }
 .ft-vinylfield-stage {
   position: relative;
@@ -1070,7 +1083,7 @@ html[data-ft-tema="scuro"] {
    due ragioni per cui la grana non si vedeva affatto (l'altra era che stava
    dietro le card, e le card erano piene). */
 html[data-ft-tema="scuro"] body::before,
-html[data-ft-tema="scuro"] .scopri-topbar::before {
+html[data-ft-tema="scuro"] .ft-topbar::before {
   opacity: 0.1;
 }
 html[data-ft-tema="scuro"] {
@@ -1126,7 +1139,7 @@ html[data-ft-tema="scuro"] {
    Il valore NON è ripetuto qui: ogni regola di vetro dichiara il proprio
    `--ft-blur` e sia la versione moderna sia questa lo rileggono. */
 @supports (-webkit-backdrop-filter: blur(1px)) {
-  .scopri-topbar {
+  .ft-topbar {
     -webkit-backdrop-filter: var(--ft-blur);
   }
 }

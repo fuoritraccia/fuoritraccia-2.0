@@ -1,14 +1,33 @@
 ---
 import AuthButton from "./islands/AuthButton.jsx";
 ---
-<header
-  data-ft-header
-  class="lg:hidden sticky top-0 z-30 w-full bg-paper px-5 pt-[max(14px,env(safe-area-inset-top))] pb-3"
->
-  <div class="flex items-center justify-between gap-4">
-    <a href="/" class="font-logo text-xl font-extrabold tracking-logo">
-      <span class="text-ink">FUORI</span><span class="text-accent-text">TRACCIA</span>
-    </a>
+{/*
+  La barra del marchio delle pagine con chrome (Home, Libreria, Profilo,
+  statiche). È la STESSA di /scopri: stessa classe `.ft-topbar` in global.css
+  — vetro, altezza `--ft-topbar-h`, grana rimessa sopra il blur — stesso passo
+  orizzontale e stesso logotipo. Prima era carta piena, più alta e con il
+  logotipo di un gradino più grande: chi passava da Scopri a Libreria vedeva
+  il marchio saltare di posto e di dimensione.
+
+  Il markup è duplicato (l'altra copia è `topBar` in ScopriApp.jsx) perché
+  quella vive dentro un'isola React e un componente .astro non ci si può
+  importare. La verità condivisa è la classe CSS, non il markup: se cambia
+  l'aspetto si tocca `.ft-topbar`, non questi due file.
+
+  Resta `lg:hidden`: da desktop il marchio sta già in cima alla SideNav, e
+  una seconda riga col logotipo sarebbe un doppione. /scopri la mostra anche
+  lì perché è immersiva e la sidebar non ce l'ha.
+
+  Differenza voluta con /scopri: qui non c'è l'icona Libreria. Là è l'unica
+  via d'uscita (niente nav), qui la Libreria è già nella bottom nav due
+  centimetri più sotto.
+*/}
+<header data-ft-header class="ft-topbar lg:hidden px-5 sm:px-6">
+  <a href="/" class="font-logo text-lg font-extrabold tracking-logo" aria-label="FUORITRACCIA">
+    <span class="text-ink">FUORI</span><span class="text-accent-text">TRACCIA</span>
+  </a>
+
+  <div class="ml-auto flex items-center gap-1.5">
     <AuthButton client:load />
   </div>
 </header>

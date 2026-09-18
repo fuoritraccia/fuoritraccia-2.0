@@ -292,14 +292,6 @@ export default function HomeApp() {
         </a>
       </div>
 
-      {firstVisit && (
-        <p className="text-[15px] leading-relaxed text-ink-body max-w-prose mb-5">
-          Qui non si cercano canzoni, si cercano dischi. Racconta un'atmosfera,
-          un momento, un disco appena finito — ne escono tre album interi,
-          verificati uno per uno.
-        </p>
-      )}
-
       {/* Lancia l'evento immersivo su /scopri: la ricerca vera (riconoscimento
           intento, chiamate Gemini/Discogs) resta tutta in ScopriApp.jsx. */}
       <div className="flex items-center gap-2 rounded-pill bg-paper-sunk px-4 h-12 max-w-xl transition-shadow focus-within:shadow-[0_0_0_2px_rgb(var(--ft-ink)/0.22)]">

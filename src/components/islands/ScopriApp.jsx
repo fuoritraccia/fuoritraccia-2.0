@@ -347,6 +347,15 @@ async function chiediLookup(q) {
  */
 const MAX_VINCOLI = 5;
 
+/**
+ * Prima apertura di Scopri su questo dispositivo. Scopri si sfoglia anche da
+ * sloggati, quindi la memoria e' del browser e non dell'account: chi pulisce i
+ * dati del browser rivede l'intro una volta, ed e' un comportamento accettato.
+ * Gemella di `fuoritraccia_home_seen` in HomeApp, tenuta separata apposta:
+ * sono due schermate, e la Home non e' piu' la prima che si incontra.
+ */
+const SCOPRI_INTRO_KEY = "ft_scopri_intro_seen";
+
 export default function ScopriApp() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
@@ -366,6 +375,9 @@ export default function ScopriApp() {
   // torna false: ha la sua fase "selezione" da finire. Diventa true solo
   // quando VinylLoader chiama `onSettled` — non appena i risultati arrivano.
   const [revealResults, setRevealResults] = useState(false);
+  // Parte da false: il primo markup e' quello delle visite successive, cosi'
+  // non si vede un lampo di testo lungo prima che il localStorage si legga.
+  const [introPrimaVisita, setIntroPrimaVisita] = useState(false);
 
   const baseIntentRef = useRef(""); // intento originale dell'utente (non cresce col drill-down)
   const lastSearchRef = useRef(null); // { promptText, label, intent, atmoKey } — per rieseguire cambiando sorgente
@@ -383,6 +395,19 @@ export default function ScopriApp() {
   useEffect(() => {
     if (loading) setRevealResults(false);
   }, [loading]);
+
+  // La chiave si scrive subito, non alla chiusura dell'intro: a tenere il testo
+  // a schermo per tutta questa visita e' lo stato React, non il localStorage.
+  useEffect(() => {
+    try {
+      if (!window.localStorage.getItem(SCOPRI_INTRO_KEY)) {
+        setIntroPrimaVisita(true);
+        window.localStorage.setItem(SCOPRI_INTRO_KEY, String(Date.now()));
+      }
+    } catch {
+      /* storage non disponibile: niente intro, nessun danno */
+    }
+  }, []);
 
   const applyState = useCallback((ft) => {
     reqIdRef.current++;
@@ -1228,12 +1253,12 @@ export default function ScopriApp() {
    * non è configurato, "Accedi" da sloggati, avatar col menu da loggati), lo
    * stesso che fanno Header e SideNav.
    *
-   * La barra è `sticky` (vedi `.scopri-topbar` in global.css): occupa il suo
+   * La barra è `sticky` (vedi `.ft-topbar` in global.css): occupa il suo
    * spazio, e per questo le spaziature `pl-11` che servivano a scansare la X
    * flottante sono sparite dal contenuto.
    */
   const topBar = (
-    <div className="scopri-topbar px-5 sm:px-6 lg:px-10">
+    <div className="ft-topbar px-5 sm:px-6 lg:px-10">
       <a href="/" className="font-logo text-lg font-extrabold tracking-logo" aria-label="FUORITRACCIA">
         <span className="text-ink">FUORI</span>
         <span className="text-accent-text">TRACCIA</span>
@@ -1495,8 +1520,14 @@ export default function ScopriApp() {
             <h1 className="text-screen-title sm:text-screen-title-lg text-ink">
               Scegli la tua atmosfera
             </h1>
+            {/* Un solo elemento per i due testi: stesse classi, stesso posto,
+                quindi barra di ricerca e griglia delle atmosfere non si
+                spostano di traverso quando il testo cambia — scendono solo
+                delle righe in piu' che l'intro occupa alla prima visita. */}
             <p className="text-[15px] leading-relaxed text-ink-muted max-w-prose mt-1.5 mb-6">
-              Dimmi cosa cerchi o come ti senti, ti proporrò tre album.
+              {introPrimaVisita
+                ? "Qui non si cercano playlist, si cercano album interi, di quelli che si ascoltano dall'inizio alla fine. Ti aiutiamo solo a scegliere, sta a te poi immergerti."
+                : "Raccontaci cosa cerchi o come ti senti, ti proponiamo tre album."}
             </p>
 
             {searchBar}

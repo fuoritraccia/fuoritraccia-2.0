@@ -69,7 +69,8 @@ Le pagine Astro sono guscio statico (SEO, `<head>`, nav, layout); tutta l'intera
 
 ```
 src/
-  components/            Header.astro (top-bar solo mobile), Footer.astro (solo desktop),
+  components/            Header.astro (barra del marchio, solo mobile: stessa `.ft-topbar`
+                         di /scopri), Footer.astro (solo desktop),
                          SideNav.astro (sidebar desktop), BottomNav.astro (barra fissa mobile),
                          NavItems.astro (voci nav condivise) — chrome, non isole
     islands/*.jsx         componenti React interattivi (client:load/idle)
@@ -154,23 +155,29 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
   `/scopri`, non cerca in-place) + righe orizzontali ("Consigli per \<momento\>" da
   data/ora/meteo, "Consigliati per te" stabile 24h, "Salvati di recente", "Atmosfere",
   "Esplora per genere", "I monoliti"). Ogni riga che avvia una ricerca linka a `/scopri?...`.
-  **Saluto**: alla prima visita (flag `fuoritraccia_home_seen`) il titolo è "Benvenuto" + un
-  paragrafo editoriale sopra la barra di ricerca — nessun popup, nessun tutorial, compare
-  una volta sola. Dalle visite dopo: saluto orario (`GREETING[ctx.slot]`) o "Bentornato"
+  **Saluto**: alla prima visita (flag `fuoritraccia_home_seen`) il titolo è "Benvenuto".
+  Il **paragrafo editoriale** che stava sotto quel titolo ("Qui non si cercano canzoni…")
+  **non c'è più** (2026-09-18): si è spostato su Scopri, che è l'atterraggio vero e quindi
+  il posto dove una spiegazione la legge qualcuno. La Home è righe da sfogliare, non ha
+  niente da spiegare. Il flag resta, perché decide ancora "Benvenuto" e la spaziatura del
+  titolo. Dalle visite dopo: saluto orario (`GREETING[ctx.slot]`) o "Bentornato"
   (~30% dei caricamenti), col nome quando `useAuth()` lo conosce → "Buonasera, Davide". Mai
   l'email come nome.
 - **Scopri** (`scopri.astro` → `ScopriApp.jsx`, `BaseLayout` con `immersive`): l'**evento**
   a schermo intero — qui vive tutta la ricerca (era in `SearchApp.jsx`, rimosso, che stava
   su `/`; la logica non è cambiata, si è solo spostata di file). Nessuna chrome di
-  navigazione: in cima c'è **solo la barra del marchio** (`.scopri-topbar`: X + logotipo
-  FUORITRACCIA), perché /scopri sta diventando la pagina d'atterraggio e una pagina
-  d'atterraggio senza marchio non si sa di chi sia. Swipe verso il basso, Esc e la X
+  navigazione: in cima c'è **solo la barra del marchio** (`.ft-topbar`: logotipo
+  FUORITRACCIA, icona Libreria, account), perché /scopri è la pagina d'atterraggio e una
+  pagina d'atterraggio senza marchio non si sa di chi sia. **Dal 2026-09-18 quella barra
+  è di tutto il sito**, non più solo di qui: `Header.astro` usa la stessa classe (vedi
+  Convenzioni). Swipe verso il basso, Esc e la X
   chiudono verso `/` (`window.location.href = "/"`, una navigazione vera, non un reset
   locale). **Domanda aperta**: se /scopri è l'atterraggio, "chiudi e torna alla Home" vuol
   dire chiudere per andare dove? La X è rimasta com'era, la decisione è di navigazione e non
   è stata presa.
   Stato **idle** (nessun parametro in URL, es. tap sulla voce "Scopri" della bottom nav):
-  barra di ricerca, "Fai scegliere a FUORITRACCIA", le 8 atmosfere in griglia. Stato **attivo**
+  titolo, **un testo che cambia alla prima visita** (vedi Convenzioni), barra di ricerca,
+  "Fai scegliere a FUORITRACCIA", le 8 atmosfere in griglia. Stato **attivo**
   (arrivo con `?mood=`/`?atmo=`/`?r=`/`?source=` già in URL — tap su un'atmosfera/genere in
   Home, "I monoliti", la barra di Home — oppure dopo una ricerca fatta qui): in alto resta
   **fissa solo la barra**; titolo e chip scorrono via, `VinylLoader` durante l'attesa, e i
@@ -463,13 +470,25 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   swipe-to-close si arma ovunque perché `scrollTop` resta 0 per sempre, e la transizione
   diventa `translateY(100%)` di ~1800px invece di uno schermo, che a occhio sembra uno
   scroll qualunque. Coperto da `npm run test:stage`.
-- **La barra del marchio di `/scopri` è `sticky`, non `fixed`.** Prima lì c'era solo la X,
+- **La barra del marchio è la STESSA su ogni pagina** (dal 2026-09-18). Una sola regola,
+  `.ft-topbar`, usata da `topBar` in `ScopriApp.jsx` e da `Header.astro`: vetro, altezza
+  `--ft-topbar-h`, stesso logotipo, stesso passo orizzontale. Prima erano due barre
+  diverse — Scopri vetro alto 52px, il resto del sito carta piena un po' più alta col
+  logotipo di un gradino più grande — e passando da Scopri alla Libreria il marchio
+  **saltava di posto e di dimensione**. Il markup resta duplicato perché una vive dentro
+  un'isola React e l'altra è un componente `.astro` (non si importano fra loro): **la
+  verità condivisa è la classe CSS**, quindi l'aspetto si cambia lì e non nei due file.
+  Due differenze volute restano: `Header.astro` è `lg:hidden` (da desktop il marchio sta
+  già in cima alla SideNav, una seconda riga sarebbe un doppione; /scopri la mostra anche
+  lì perché è immersiva e la sidebar non ce l'ha) e non porta l'icona Libreria (là è
+  l'unica via d'uscita, qui la Libreria è già nella bottom nav).
+- **Quella barra è `sticky`, non `fixed`.** Prima lì c'era solo la X,
   flottante, e il contenuto la scansava con dei `pl-11` sparsi (barra di ricerca, titolo,
   occhiello). Col logotipo accanto quella soluzione non reggeva più: la spaziatura sarebbe
   dovuta diventare larga quanto il marchio, su telefono impraticabile. `sticky` risolve il
   problema alla radice — la barra occupa il suo spazio nel flusso, i `pl-11` sono spariti e
   non torneranno. Due conseguenze da non perdere: la barra di ricerca sticky si ferma
-  **sotto** di lei (`top: calc(var(--scopri-topbar-h) + env(safe-area-inset-top))`, non 0) e
+  **sotto** di lei (`top: calc(var(--ft-topbar-h) + env(safe-area-inset-top))`, non 0) e
   la safe area la gestisce ormai la barra del marchio, non più `.scopri-stage-header`. Il
   passo orizzontale sta nelle utility (`px-5 sm:px-6 lg:px-10`), le stesse del contenuto, o
   a desktop il logotipo non sarebbe in colonna col titolo. C'era anche una ragione in più
@@ -483,14 +502,17 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
      era stato aggiunto un alone dietro la pagina, cioè **decorazione aggiunta per
      giustificare una tecnica** — il segnale che la tecnica fosse di troppo. L'alone è
      sparito insieme al vetro.
-     **Ne è rimasta UNA sola: `.scopri-topbar`**, la barra del marchio, dove scorrendo si
-     intravede sfocato quello che passa sotto il logotipo. La barra SOTTO
+     **Ne è rimasta UNA sola: `.ft-topbar`**, la barra del marchio — che dal 2026-09-18
+     è quella di **ogni** pagina, non solo di Scopri — dove scorrendo si intravede
+     sfocato quello che passa sotto il logotipo. La barra SOTTO
      (`.scopri-stage-header`, titolo + ricerca) è invece tornata carta, e il perché è la
      lezione da tenere: **lo stesso effetto è accettabile su una fascia sottile e diventa
      una macchia su una alta.** Lì il blur spianava la grana su un'area grande abbastanza
      da leggersi come una striscia piatta, più satura e più scura. Stessa cura anche per le
-     altre barre del sito (top bar mobile, bottom nav, intestazione della scheda): opache,
-     senza blur. Le tende dei modali usano `bg-scrim/60`, non più un nero cablato;
+     altre barre del sito (bottom nav, intestazione della scheda): opache, senza blur.
+     La top bar mobile era in questa lista e ne è uscita: non è più una barra a sé, è
+     `.ft-topbar` — stessa fascia sottile, stesso vetro, stessa grana rimessa sopra il
+     blur. Le tende dei modali usano `bg-scrim/60`, non più un nero cablato;
   2. **era la lingua sbagliata.** Bordo chiaro sottile, luce speculare in alto
      (`inset 0 1px 0 rgba(255,255,255,…)`) e `saturate()` sono glassmorphism iOS; la carta
      vintage è opaca e non ha riflessi. Su fondo scuro quel filo bianco si legge come un
@@ -514,7 +536,8 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   ognuna il proprio `--ft-tinta` (terna di canali), che `.ft-carta-tinta` rilegge: aggiungere
   un'atmosfera è **una riga di CSS**, senza toccare né il componente né i dati. `GenreTile`
   non ha più un prop per scegliere il trattamento — la risposta era la stessa ovunque.
-- **Niente fondi opachi sulle barre di Scopri.** `.scopri-topbar` e `.scopri-stage-header`
+- **Niente fondi opachi sulla barra del marchio e su quella di Scopri.** `.ft-topbar` e
+  `.scopri-stage-header`
   usano `--ft-chrome-bg` (un colore CON alpha) più il blur, non `--ft-paper`. Con un fondo
   pieno ritagliavano una striscia piatta sopra l'alone dietro lo stage: si vedeva come una
   riga scura incollata sotto il logotipo. La dissolvenza in basso dell'header sta in un
@@ -552,6 +575,27 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   genera le sue dentro `@layer astro` e queste sono senza layer — **non metterle in un
   layer**. Il marcatore va tolto su `astro:page-load`, o la navigazione dopo eredita il
   trattamento sbagliato.
+- **Scopri dice una cosa diversa alla PRIMA visita** (2026-09-18). Nello stato idle, sotto
+  il titolo, c'è un solo `<p>`: alla prima apertura porta l'intro lunga ("Qui non si
+  cercano playlist, si cercano album interi…"), arrivata dalla Home; da lì in poi il
+  sottotitolo breve ("Raccontaci cosa cerchi o come ti senti, ti proponiamo tre album").
+  Tre cose da non disfare:
+  1. **è testo, non un modale**: sta nel flusso sopra la barra di ricerca e non blocca
+     niente — chi sa già cosa vuole cerca senza chiudere nulla;
+  2. **un elemento solo per i due testi**, stesse classi: così barra di ricerca, tile
+     atmosfere e striscia sorpresa non si spostano di traverso quando il testo cambia;
+  3. **la memoria è del browser, non dell'account** (`ft_scopri_intro_seen` in
+     localStorage, scritta col timestamp): Scopri si sfoglia anche da sloggati, quindi
+     legarla a Supabase avrebbe lasciato fuori proprio chi l'intro deve leggerla. Chi
+     pulisce i dati del browser la rivede una volta, ed è accettato.
+  Lo stato React parte da `false` — cioè dal testo breve — perché è quello che finisce
+  nell'HTML statico: al contrario si vedrebbe un lampo di testo lungo a ogni visita. La
+  chiave si scrive **subito** al mount e non alla fine della visita: a tenere l'intro a
+  schermo è lo stato React, non il localStorage. Conseguenza accettata: chi atterra su `/`
+  con `?atmo=`/`?mood=` già in URL (vecchi link in giro per il mondo) consuma la chiave
+  senza aver visto l'intro, perché quella vive nel ramo idle.
+  Il registro di voce è **plurale** ("Ti aiutiamo", "Raccontaci"): il sito parla come una
+  redazione, non come un assistente. Se si riscrive quel testo, va tenuto lì.
 - **Tile che vivono già nella pagina di destinazione**: le atmosfere nello stato idle di
   `/scopri` usano `onSelect` di `GenreTile` (chiama `runSearch` e annulla la navigazione)
   invece di navigare. Navigare vorrebbe dire far cadere e risalire lo stage per una ricerca
@@ -754,7 +798,7 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   stessa taglia di prima, anche a campo corretto, si sarebbero accavallati lo stesso.
   **Durante il caricamento sparisce tutto tranne la barra del marchio** (stesso 2026-09-18):
   il campo riempie `100dvh` meno l'altezza della barra (`.ft-vinylfield`, `min-height:
-  calc(100dvh - var(--scopri-topbar-h) - env(safe-area-inset-top))`) e sfonda i `px-5` del
+  calc(100dvh - var(--ft-topbar-h) - env(safe-area-inset-top))`) e sfonda i `px-5` del
   contenuto con lo stesso margine negativo di `.scopri-stage-header`, così tocca i bordi
   come la barra sopra di lui — senza, si vedeva una cucitura verticale dove il campo
   incontrava il padding della pagina. La didascalia "Sto scegliendo per te..." è dentro lo
@@ -831,16 +875,17 @@ per menu/overlay flottanti.
 `.row-scroll` + `.row-fade` (righe orizzontali e chip), `.stagger` (ingresso Home),
 `.detail-panel`/`.detail-backdrop` (overlay), `.card-accordion` (solo chat IA),
 `.skeleton` / `.skeleton-on-blue` + `.ft-img-in` (attese), `.ft-searchfield`,
-`.scopri-topbar` (barra del
-marchio di /scopri, una delle due superfici rimaste a vetro), `.ft-carta` (card con
+`.ft-topbar` (barra del
+marchio, la stessa su ogni pagina — l'unica superficie rimasta a vetro), `.ft-carta` (card con
 copertina), `.ft-carta-tinta` (tile colorate, striscia "a sorpresa", "I monoliti") e
 `.ft-pill-carta` (pulsanti "Ascolta su") — vedi Convenzioni: sono carta stampata, non vetro.
 Reduced-motion centralizzato in fondo al file (copre anche `::view-transition-*`).
 
 **Variabili CSS** `:root`: `--ft-*` colori, `--radius`, `--radius-pill`, `--hover-shadow`,
 `--ft-grana` (l'immagine della grana di stampa) e `--ft-velo` (quanta se ne vede: è per
-tema), `--bottom-nav-h`, `--scopri-topbar-h` (la usano in due: la barra del marchio e l'offset
-`top` della barra di ricerca sticky, che le si ferma sotto), `--ease-fluid`, `--ease-out`
+tema), `--bottom-nav-h`, `--ft-topbar-h` (la usano in tre: la barra del marchio — su ogni
+pagina —, l'offset `top` della barra di ricerca sticky di Scopri, che le si ferma sotto, e
+il campo di vinili, che occupa lo schermo meno lei), `--ease-fluid`, `--ease-out`
 (riusare questi easing, non inventarne).
 Impostate a runtime, non in `:root`: `--ft-slide-in-x` / `--ft-slide-out-x` (verso della
 transizione di pagina, scritte su `<html>` da `BaseLayout`) e `--sk-delay` (sfasamento
@@ -988,6 +1033,14 @@ ancora visto niente.*
   guardare le pillole-fantasma dell'attesa, i glifi di `PlatformIcon` alla dimensione vera
   (sono disegnati in casa: è il punto in cui si decide se convincono), la riga che scorre su
   mobile, e un album senza match — dove devono restare meno pulsanti, non un buco.
+- **Nuovo (2026-09-18), costruito e verificato solo in build/test, mai visto a schermo**:
+  la barra del marchio unificata su Home/Libreria/Profilo/statiche — da guardare che il
+  vetro e la grana reggano anche lì (sotto quelle barre scorre contenuto, quindi il blur
+  ha di che lavorare, ma il fondo è diverso da quello di Scopri), che il marchio non
+  salti passando da Scopri alle altre pagine, e la safe area su iPhone. Insieme a lei:
+  l'intro di prima visita su Scopri (localStorage pulito → testo lungo; ricarica →
+  sottotitolo breve), che alla prima visita fa scendere di un paio di righe la griglia
+  delle atmosfere.
 - Skeleton (forma e shimmer) e transizioni slide (verso corretto in tutte le direzioni).
 - Zoom iOS sui campi: deve essere sparito ovunque.
 - Benvenuto prima visita / saluto col nome.
