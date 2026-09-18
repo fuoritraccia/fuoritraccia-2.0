@@ -209,8 +209,13 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
   erano ~240px sempre occupati su un telefono — un terzo dello schermo prima di un solo
   album. I chip stanno **sotto la barra**, in una riga sola: vincoli attivi (selezionati, si
   tolgono col tap), poi le proposte, poi la leva fissa.
-  Il punto di scroll (`scrollAnchorRef`) è rimasto **dentro** l'header: fuori, con
-  `block:"start"`, finirebbe sotto la barra fissa.
+  **Il ritorno in cima a una ricerca nuova è `stage.scrollTo({top:0})`**, non più uno
+  `scrollIntoView` su un'ancora. L'ancora viveva dentro l'header `sticky`, e portarla "a
+  inizio scrollport" scrollava finché l'header raggiungeva la sua posizione *naturale* —
+  più in basso del necessario. Col campo di vinili, che occupa tutto lo schermo sotto la
+  barra del marchio, quello spingeva il loader fuori vista e obbligava a risalire a mano
+  quando arrivavano i risultati. `scrollTop = 0` fa la cosa utile (se eri in fondo alla
+  griglia delle atmosfere torni su) e non può spingere niente oltre il bordo.
   Su telefono la riga della barra **non** va a capo (`flex-1 min-w-0` sulla barra, `shrink-0`
   sul pulsante, testo nascosto sotto `sm`): mandare "Nuova ricerca" a capo voleva dire una
   seconda riga fissa rubata ai risultati.
@@ -515,6 +520,19 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   riga scura incollata sotto il logotipo. La dissolvenza in basso dell'header sta in un
   **pseudo-elemento**, non sulla regola: una `mask-image` sull'elemento vero sfumerebbe anche
   il suo contenuto, cioè i chip dei sottofiltri che stanno proprio lì in fondo.
+- **Una campitura piatta contro una granulosa dello stesso colore si vede.** È lo stesso
+  difetto sotto tre sintomi diversi, e conviene riconoscerlo al primo colpo: la fascia in
+  fondo al campo di vinili mostrava "una riga netta", la barra di ricerca sembrava "una
+  striscia marrone più scura", e fra header e loader si vedeva "una cesura". In nessuno dei
+  tre casi il colore era sbagliato — usavano già `--ft-paper`. Era che la pagina ha la grana
+  (`body::before`, che sta *sotto* il contenuto e quindi non traspare da una superficie
+  opaca), mentre quelle superfici erano lisce. La cura è sempre la stessa: dare alla
+  superficie la **stessa grana**, ancorata al viewport (`background-attachment: fixed`) o le
+  due trame vanno fuori fase, e spostare l'eventuale dissolvenza dal `background` alla
+  **maschera**, così sfuma anche la grana invece di comparire di colpo.
+  Col vetro c'è un colpevole in più: `saturate()`, che sposta il tono del backdrop. Sulla
+  barra del marchio è stato tolto — il blur resta, perché serve a intravedere quello che
+  scorre sotto.
 - **`backdrop-filter`: il prefisso `-webkit-` va difeso dal build.** Il minificatore CSS
   toglie i prefissi che ritiene inutili per i target moderni, e qui sbaglia: Safari supporta
   `backdrop-filter` **solo** come `-webkit-backdrop-filter` fino a iOS 17 (l'unprefixed
@@ -742,10 +760,9 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   incontrava il padding della pagina. La didascalia "Sto scegliendo per te..." è dentro lo
   stage, non più una riga sotto: sovrapposta ai dischi con una sfumatura verso `--ft-paper`
   che la rende leggibile mentre le passano dietro (stesso trucco della barra di ricerca
-  sticky, e del fotogramma originale nel PDF). **`scopri-stage-header` resta SEMPRE
-  montato**, anche durante il caricamento: `scrollAnchorRef` deve restare discendente di
-  quel `position:sticky` o lo scroll-into-view perde il riferimento (vedi più sotto, "Il
-  punto di scroll"). Quello che sparisce è solo il suo contenuto — barra di ricerca, "Nuova
+  sticky, e del fotogramma originale nel PDF). `scopri-stage-header` resta
+  montato anche durante il caricamento, ma **svuotato**. Quello che sparisce è il suo
+  contenuto — barra di ricerca, "Nuova
   ricerca" — dietro `{!loading && (...)}`, non il contenitore. Stesso trattamento per
   `activeLabel` (il titolo tipo "Malinconico"): si aggiorna insieme a `setResults`, non
   all'avvio della ricerca, quindi senza una guardia `!loading` in più si vedrebbe il titolo

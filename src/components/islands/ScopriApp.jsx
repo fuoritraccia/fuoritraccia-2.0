@@ -371,7 +371,6 @@ export default function ScopriApp() {
   const lastSearchRef = useRef(null); // { promptText, label, intent, atmoKey } — per rieseguire cambiando sorgente
   const reqIdRef = useRef(0);
   const recognitionRef = useRef(null);
-  const scrollAnchorRef = useRef(null);
   const scrollPendingRef = useRef(false);
   const stageRef = useRef(null); // contenitore scrollabile — anche perno dello swipe-to-close
 
@@ -917,14 +916,25 @@ export default function ScopriApp() {
     }
   }
 
-  // Scroll automatico ai risultati — non sul tasto indietro
+  // Riporta in CIMA allo stage quando parte una ricerca nuova — non sul tasto
+  // indietro.
+  //
+  // Prima era uno `scrollIntoView` sull'ancora dentro l'header sticky, e con il
+  // campo di vinili diventava un difetto: l'ancora vive in un elemento
+  // `sticky`, quindi portarla "a inizio scrollport" scrolla finché l'header
+  // raggiunge la sua posizione NATURALE — più in basso di quanto serva. Il
+  // loader, che occupa tutto lo schermo sotto la barra del marchio, finiva
+  // fuori vista, e all'arrivo dei risultati bisognava risalire a mano.
+  // `scrollTop = 0` fa la cosa che serviva davvero (se stavi in fondo alla
+  // griglia delle atmosfere, torni su) senza poter mai spingere niente oltre
+  // il bordo.
   useEffect(() => {
     if (!scrollPendingRef.current) return;
     scrollPendingRef.current = false;
-    const el = scrollAnchorRef.current;
+    const el = stageRef.current;
     if (!el) return;
     requestAnimationFrame(() =>
-      requestAnimationFrame(() => el.scrollIntoView({ behavior: "smooth", block: "start" }))
+      requestAnimationFrame(() => el.scrollTo({ top: 0, behavior: "smooth" }))
     );
   }, [viewNonce]);
 
@@ -1255,12 +1265,8 @@ export default function ScopriApp() {
       <div className="px-5 sm:px-6 lg:px-10 pt-2 sm:pt-4 pb-16">
         {searchActive ? (
           <>
-            {/* Il contenitore resta SEMPRE montato, anche durante il
-                caricamento: `scrollAnchorRef` deve restare discendente di
-                questo sticky, altrimenti lo scroll-into-view perde il
-                riferimento (vedi CLAUDE.md). Quello che sparisce durante il
-                caricamento è solo il contenuto visibile — il campo di
-                vinili deve occupare tutto lo schermo vuoto, come chiesto. */}
+            {/* Il contenitore resta montato anche durante il caricamento, ma
+                svuotato: il campo di vinili deve occupare tutto lo schermo. */}
             <div
               className={`scopri-stage-header -mx-5 sm:-mx-6 lg:-mx-10 px-5 sm:px-6 lg:px-10 ${loading ? "" : "pb-4"}`}
             >
@@ -1294,7 +1300,6 @@ export default function ScopriApp() {
                 </div>
               )}
 
-              <div ref={scrollAnchorRef} className="scroll-mt-4" />
             </div>
 
             {/* SUBITO sotto la barra, prima ancora del titolo: sono la cosa

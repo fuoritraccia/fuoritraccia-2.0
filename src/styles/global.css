@@ -420,7 +420,13 @@ html.ft-splash-off .ft-splash {
      sfocato quello che passa sotto il marchio. Qui il blur ha davvero qualcosa
      da sfocare, ed è l'effetto che si vuole vedere. */
   background: var(--ft-topbar-bg);
-  --ft-blur: blur(14px) saturate(1.2);
+  /* Niente `saturate()`. Il velo è già il colore della pagina, quindi su un
+     fondo fermo la barra dovrebbe sparire — e infatti l'unica cosa che le
+     dava un tono diverso era la saturazione applicata al backdrop. Si vedeva
+     come una cesura fra l'header e il campo di vinili sotto, due scuri quasi
+     uguali ma non identici. Il blur resta: serve a intravedere quello che
+     scorre sotto, ed è l'effetto voluto. */
+  --ft-blur: blur(14px);
   backdrop-filter: var(--ft-blur);
 }
 /* La grana, che il blur toglierebbe. È il difetto che rendeva la barra una
@@ -587,6 +593,15 @@ html[data-ft-transition="scopri-close"]::view-transition-new(main-content) {
   position: relative;
   flex: 1;
   width: 100%;
+  /* Il campo NON si allarga quanto lo stage. Lo stage è già limitato a
+     `max-w-content` (1180px), quindi il problema non era una larghezza
+     illimitata; ma 1180px di dischi animati sono ~3,5 volte l'area di un
+     telefono, ed è lì che nasceva il lag su desktop. Stringendo il campo si
+     ottengono due cose insieme: meno superficie da animare e uno scatter più
+     fitto — la stessa dispersione su meno larghezza lascia meno vuoti.
+     Su telefono non cambia niente: 900px non si raggiungono mai. */
+  max-width: 900px;
+  margin-inline: auto;
   overflow: hidden;
 }
 .ft-vinylfield-outer {
@@ -619,7 +634,10 @@ html[data-ft-transition="scopri-close"]::view-transition-new(main-content) {
     transform: translate(0, 0);
   }
   50% {
-    transform: translate(calc(var(--ft-drift-dir) * 6%), calc(var(--ft-drift-dir) * -5%));
+    /* Ampiezza più che raddoppiata (era 6%/-5%): la deriva era percentuale
+       sulla taglia del disco, quindi sui dischi piccoli si traduceva in pochi
+       pixel e il campo sembrava fermo. */
+    transform: translate(calc(var(--ft-drift-dir) * 14%), calc(var(--ft-drift-dir) * -11%));
   }
 }
 .ft-vinylfield-drift {
@@ -716,9 +734,27 @@ html[data-ft-transition="scopri-close"]::view-transition-new(main-content) {
   right: 0;
   bottom: 0;
   height: 140px;
-  background: linear-gradient(to bottom, rgb(var(--ft-paper) / 0), rgb(var(--ft-paper)) 78%);
   z-index: 40;
   pointer-events: none;
+  /* La riga netta che si vedeva in fondo NON era un colore sbagliato: il
+     gradiente usava già `--ft-paper`. Era che il suo tratto opaco è una
+     campitura PIATTA, mentre la pagina intorno ha la grana (`body::before`,
+     che sta sotto e quindi non traspare da qui). Una superficie liscia contro
+     una granulosa dello stesso colore si legge come un bordo.
+     Stessa cura della barra di ricerca sticky: carta CON grana, e la
+     dissolvenza spostata dal `background` alla MASCHERA, così sfuma anche la
+     grana invece di comparire di colpo. `fixed` tiene la trama in fase con
+     quella del fondo. */
+  background-color: rgb(var(--ft-paper));
+  background-image: linear-gradient(
+      rgb(var(--ft-paper) / var(--ft-velo)),
+      rgb(var(--ft-paper) / var(--ft-velo))
+    ),
+    var(--ft-grana);
+  background-size: auto, 140px 140px;
+  background-attachment: scroll, fixed;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 78%);
+  mask-image: linear-gradient(to bottom, transparent, #000 78%);
 }
 .ft-vinylfield-caption {
   position: absolute;

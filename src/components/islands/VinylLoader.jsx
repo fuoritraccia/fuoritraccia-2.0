@@ -33,7 +33,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
  * `transition` del sito) — non serve replicarlo qui.
  */
 
-const COUNT = 28;
+// MENO dischi e più GRANDI, non il contrario: ogni disco costa tre livelli
+// animati (esterno in transition, deriva e spin in animation infinite), e su
+// desktop il campo è ~3,5 volte l'area di un telefono. Scendere di dieci
+// dischi e alzarne la taglia copre più superficie costando meno — che è
+// esattamente il compromesso chiesto dopo la prova dal vivo.
+const COUNT = 18;
 const SETTLE_MS = 900;
 
 // tre toni identitari del sito, non superfici: restano fissi in entrambi i
@@ -63,8 +68,10 @@ function buildField() {
     // dischi più piccoli di prima: con 28 invece di 18 (vedi "più
     // sparpagliati"), la stessa taglia di prima li avrebbe fatti accavallare
     // comunque anche a campo corretto
-    const d = 9 + 9 * (0.5 + 0.5 * Math.sin(i * 2.7 + 0.9)) + 1.4 * Math.sin(i * 5.2);
-    const dNorm = Math.min(1, Math.max(0, (d - 9) / 9));
+    // 16-34% invece di 9-19%: con 18 dischi la taglia di prima lasciava buchi
+    // evidenti, soprattutto su desktop dove il campo è largo.
+    const d = 16 + 18 * (0.5 + 0.5 * Math.sin(i * 2.7 + 0.9)) + 2.4 * Math.sin(i * 5.2);
+    const dNorm = Math.min(1, Math.max(0, (d - 16) / 18));
     const rot = (((i * 53) % 60) - 30) * 0.6;
     // fase e durata proprie per spin/deriva: altrimenti il campo respira
     // all'unisono e si legge come un unico pattern che gira, non dischi
@@ -158,7 +165,14 @@ function Disc({ base, target, phase, isChosen }) {
   const d = cur ? cur.d : base.d;
   const rot = cur ? cur.rot : base.rot;
   const opacity = cur ? cur.opacity : 0.55 + 0.4 * base.dNorm;
-  const blur = cur ? cur.blur : (1 - base.dNorm) * 0.55;
+  // In fase "ricerca" NESSUN blur: era `(1 - dNorm) * 0.55`, cioè al massimo
+  // mezzo pixel — invisibile, ma sufficiente a far creare al browser un
+  // livello di filtro per OGNI disco, per tutta la durata dell'attesa. È il
+  // costo che faceva laggare su desktop, dove il campo è molto più largo che
+  // su telefono. Il blur resta dove si vede e dura un istante: i dischi non
+  // scelti in fase "selezione". La profondità in fase "ricerca" la danno
+  // taglia e opacità, che non costano niente.
+  const blur = cur ? cur.blur : 0;
   const z = cur ? cur.z : Math.round(base.dNorm * 10);
   const tone = cur ? cur.tone : base.tone;
   // il guizzo: riproduce SOLO quando la classe compare (fase → "selecting"
