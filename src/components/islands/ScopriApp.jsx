@@ -362,6 +362,10 @@ export default function ScopriApp() {
   const [avvisoVincoli, setAvvisoVincoli] = useState(""); // tetto raggiunto / doppione
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
+  // Il campo di vinili resta a schermo anche un attimo dopo che `loading`
+  // torna false: ha la sua fase "selezione" da finire. Diventa true solo
+  // quando VinylLoader chiama `onSettled` — non appena i risultati arrivano.
+  const [revealResults, setRevealResults] = useState(false);
 
   const baseIntentRef = useRef(""); // intento originale dell'utente (non cresce col drill-down)
   const lastSearchRef = useRef(null); // { promptText, label, intent, atmoKey } — per rieseguire cambiando sorgente
@@ -374,6 +378,12 @@ export default function ScopriApp() {
   const hasResults = Array.isArray(results) && results.length > 0;
   const rimastiVincoli = MAX_VINCOLI - activeFilters.length;
   const searchActive = hasResults || loading || error;
+
+  // Riparte da zero a ogni nuova ricerca, da qualunque punto del codice
+  // arrivi `setLoading(true)` — non serve trovare e toccare ogni chiamata.
+  useEffect(() => {
+    if (loading) setRevealResults(false);
+  }, [loading]);
 
   const applyState = useCallback((ft) => {
     reqIdRef.current++;
@@ -1245,34 +1255,44 @@ export default function ScopriApp() {
       <div className="px-5 sm:px-6 lg:px-10 pt-2 sm:pt-4 pb-16">
         {searchActive ? (
           <>
-            <div className="scopri-stage-header -mx-5 sm:-mx-6 lg:-mx-10 px-5 sm:px-6 lg:px-10 pb-4">
-              {/* Niente `flex-wrap` qui: su un telefono stretto la barra si
-                  prende tutta la riga e il pulsante finirebbe a capo, cioè una
-                  seconda riga fissa rubata ai risultati. La barra è `flex-1
-                  min-w-0` e si stringe, il pulsante `shrink-0` e sotto `sm`
-                  resta la sola icona — il testo torna dove c'è spazio. */}
-              <div className="flex items-center gap-2">
-                {searchBar}
-                {/* Senza questo si resta dentro lo stesso thread per sempre:
-                    la barra affina, e l'unico modo di ripartire puliti sarebbe
-                    tornare all'atterraggio dal logotipo — che nessuno indovina. */}
-                {affina && (
-                  <button
-                    type="button"
-                    onClick={nuovaRicerca}
-                    disabled={loading}
-                    title="Nuova ricerca"
-                    aria-label="Nuova ricerca"
-                    className="tap shrink-0 inline-flex items-center gap-1.5 rounded-pill bg-paper-sunk text-ink text-[13px] font-semibold h-9 px-3 sm:px-4 transition hover:bg-paper-deep disabled:opacity-50"
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-[17px] h-[17px] shrink-0" aria-hidden="true">
-                      <path d="M3 12a9 9 0 1 0 3-6.7" />
-                      <path d="M3 4v5h5" />
-                    </svg>
-                    <span className="hidden sm:inline">Nuova ricerca</span>
-                  </button>
-                )}
-              </div>
+            {/* Il contenitore resta SEMPRE montato, anche durante il
+                caricamento: `scrollAnchorRef` deve restare discendente di
+                questo sticky, altrimenti lo scroll-into-view perde il
+                riferimento (vedi CLAUDE.md). Quello che sparisce durante il
+                caricamento è solo il contenuto visibile — il campo di
+                vinili deve occupare tutto lo schermo vuoto, come chiesto. */}
+            <div
+              className={`scopri-stage-header -mx-5 sm:-mx-6 lg:-mx-10 px-5 sm:px-6 lg:px-10 ${loading ? "" : "pb-4"}`}
+            >
+              {!loading && (
+                /* Niente `flex-wrap` qui: su un telefono stretto la barra si
+                   prende tutta la riga e il pulsante finirebbe a capo, cioè una
+                   seconda riga fissa rubata ai risultati. La barra è `flex-1
+                   min-w-0` e si stringe, il pulsante `shrink-0` e sotto `sm`
+                   resta la sola icona — il testo torna dove c'è spazio. */
+                <div className="flex items-center gap-2">
+                  {searchBar}
+                  {/* Senza questo si resta dentro lo stesso thread per sempre:
+                      la barra affina, e l'unico modo di ripartire puliti sarebbe
+                      tornare all'atterraggio dal logotipo — che nessuno indovina. */}
+                  {affina && (
+                    <button
+                      type="button"
+                      onClick={nuovaRicerca}
+                      disabled={loading}
+                      title="Nuova ricerca"
+                      aria-label="Nuova ricerca"
+                      className="tap shrink-0 inline-flex items-center gap-1.5 rounded-pill bg-paper-sunk text-ink text-[13px] font-semibold h-9 px-3 sm:px-4 transition hover:bg-paper-deep disabled:opacity-50"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-[17px] h-[17px] shrink-0" aria-hidden="true">
+                        <path d="M3 12a9 9 0 1 0 3-6.7" />
+                        <path d="M3 4v5h5" />
+                      </svg>
+                      <span className="hidden sm:inline">Nuova ricerca</span>
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div ref={scrollAnchorRef} className="scroll-mt-4" />
             </div>
@@ -1346,8 +1366,12 @@ export default function ScopriApp() {
             {/* Fuori dall'header sticky di proposito: `activeLabel` lo leggi una
                 volta, e tenerlo fisso costava ~50px di schermo per
                 un'informazione che dopo il primo secondo non serve più. Con lui
-                scendono i chip: in alto resta inchiodata la sola barra. */}
-            {activeLabel && (
+                scendono i chip: in alto resta inchiodata la sola barra.
+                `!loading`: `activeLabel` resta quello della ricerca PRECEDENTE
+                finché i risultati nuovi non arrivano (si aggiorna insieme a
+                `setResults`, non all'avvio) — senza questa guardia si vedrebbe
+                il titolo vecchio sopra il campo di vinili della ricerca nuova. */}
+            {activeLabel && !loading && (
               <h1 className="text-screen-title text-ink mt-5">{activeLabel}</h1>
             )}
 
@@ -1431,9 +1455,26 @@ export default function ScopriApp() {
               </div>
             ) : null}
 
-            {loading && <VinylLoader playing />}
+            {/* Resta montato anche un attimo dopo `loading`: ha la sua fase
+                di selezione da finire (vedi VinylLoader). Se l'utente affina
+                prima che finisca, `loading` torna true e il componente
+                stesso torna alla fase di ricerca senza essere smontato —
+                non c'è bisogno di una `key` qui: il montaggio/smontaggio
+                naturale a inizio/fine ricerca è già il reset. */}
+            {(loading || (hasResults && !revealResults)) && (
+              // sfonda i px-5 del contenuto: da qui in giù non c'è nient'altro
+              // sotto la barra del marchio, deve toccare i bordi come lei
+              // (stesso trucco di .scopri-stage-header qui sopra)
+              <div className="-mx-5 sm:-mx-6 lg:-mx-10">
+                <VinylLoader
+                  loading={loading}
+                  resultCount={results?.length || 3}
+                  onSettled={() => setRevealResults(true)}
+                />
+              </div>
+            )}
 
-            {!loading && hasResults && (
+            {revealResults && hasResults && (
               <div
                 key={`res-${viewNonce}`}
                 className="ft-rise mt-8 grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-6"

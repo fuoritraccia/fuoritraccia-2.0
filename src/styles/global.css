@@ -563,69 +563,171 @@ html[data-ft-transition="scopri-close"]::view-transition-new(main-content) {
 }
 
 /* ------------------------------------------------------------------
-   VINILE — l'attesa dei risultati dentro /scopri (sostituisce lo skeleton lì
-   soltanto). Rotazione continua = "sto cercando": risponde allo stato
-   `loading`, non è motion innescata a caso.
+   CAMPO DI VINILI — l'attesa dei risultati dentro /scopri (sostituisce lo
+   skeleton lì soltanto). Vedi VinylLoader.jsx per la geometria e per come
+   fase "ricerca"/"selezione" e loop continuo si dividono i tre livelli.
 
-   Tutto in `animation`, mai in `transition`: il loader nasce già montato
-   quando la richiesta parte, quindi non c'è nessun cambio di classe da cui far
-   partire una transizione — prima infatti il braccio nasceva già "abbassato" e
-   non si muoveva affatto. Le due rotazioni del braccio stanno su due gruppi
-   annidati perché animano la stessa proprietà e si annullerebbero a vicenda.
-
-   `transform-box: view-box` + origine in coordinate del viewBox: senza,
-   l'origine di un gruppo SVG sarebbe il suo bounding box, non il perno.
+   L'ESTERNO (`-outer`) è in `transition`, non `animation`: è l'unico modo
+   perché il passaggio "ricerca" → "selezione" — e il suo contrario, se
+   `loading` torna true a metà — riparta sempre in modo pulito da dove si
+   trova, senza dover congelare un fotogramma. I due livelli interni
+   (`-drift`, `-spin`) sono `animation infinite` e non vengono MAI toccati
+   dalla fase: è per questo che non serve "far ripartire" il loop, non si è
+   mai fermato.
    ------------------------------------------------------------------ */
-@keyframes ft-vinyl-spin {
+.ft-vinylfield {
+  display: flex;
+  flex-direction: column;
+  /* riempie tutto lo schermo vuoto sotto la barra del marchio — durante il
+     caricamento sparisce anche la barra di ricerca (vedi ScopriApp.jsx),
+     quindi qui non resta altro */
+  min-height: calc(100dvh - var(--scopri-topbar-h) - env(safe-area-inset-top));
+}
+.ft-vinylfield-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  overflow: hidden;
+}
+.ft-vinylfield-outer {
+  position: absolute;
+  pointer-events: none;
+  /* Il JS scrive solo `width` in `%`: il contenitore non è quadrato
+     (100/140), quindi la stessa percentuale su `width` e `height` darebbe
+     pixel diversi — dischi ovali, non cerchi. `aspect-ratio:1` calcola
+     l'altezza da sé, sempre uguale alla larghezza in pixel. */
+  aspect-ratio: 1 / 1;
+  transition:
+    left 0.9s var(--ease-fluid),
+    top 0.9s var(--ease-fluid),
+    width 0.9s var(--ease-fluid),
+    transform 0.9s var(--ease-fluid),
+    opacity 0.9s var(--ease-fluid),
+    filter 0.9s var(--ease-fluid);
+}
+.ft-vinylfield-drift,
+.ft-vinylfield-spin,
+.ft-vinylfield-body {
+  width: 100%;
+  height: 100%;
+}
+/* deriva: piccola ellisse lenta, verso di andamento alternato per disco via
+   `--ft-drift-dir` (1 o -1) così il campo non respira all'unisono */
+@keyframes ft-vinylfield-drift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(calc(var(--ft-drift-dir) * 6%), calc(var(--ft-drift-dir) * -5%));
+  }
+}
+.ft-vinylfield-drift {
+  animation: ft-vinylfield-drift var(--ft-drift-dur) ease-in-out var(--ft-drift-delay) infinite;
+}
+/* spin sul proprio asse, come su un piatto — durata e sfasamento per disco */
+@keyframes ft-vinylfield-spin {
   to {
     transform: rotate(360deg);
   }
 }
-/* 1.8s a giro = 33⅓ giri al minuto, la velocità vera di un LP */
-.ft-vinyl-disc {
-  transform-box: view-box;
-  transform-origin: 86px 100px;
-  animation: ft-vinyl-spin 1.8s linear infinite;
+.ft-vinylfield-spin {
+  animation: ft-vinylfield-spin var(--ft-spin-dur) linear var(--ft-spin-delay) infinite;
 }
-
-/* discesa: dal riposo fuori dal disco fino al bordo, con l'assestamento della
-   puntina che appoggia — è il micro-rimbalzo a renderla fisica */
-/* -13° = braccio sul suo appoggio, fuori dal disco (la puntina cadrebbe a
-   raggio 89, il disco ne misura 74). 0° = primo solco, raggio 66. Il
-   sorpasso a +1.2 e il ritorno sono la puntina che appoggia e si assesta. */
-@keyframes ft-tonearm-drop {
+.ft-vinylfield-body {
+  position: relative;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, #3a3026 0 2px, #2a2119 2px 4px);
+  /* Il vinile resta bruno scuro in entrambi i temi (è un'identità di
+     contenuto, non una superficie — stessa logica delle atmosfere). Sul
+     fondo scuro però si confondeva con lo sfondo: un filetto in `--ft-ink`
+     (che si capovolge da scuro a chiaro col tema, come `--ft-rule-soft`)
+     lo stacca in entrambi senza cambiargli colore. L'ombra sotto resta per
+     la profondità sul tema chiaro, dove il filetto da solo non basterebbe. */
+  box-shadow:
+    0 0 0 1px rgb(var(--ft-ink) / 0.18),
+    0 3px 10px rgba(0, 0, 0, 0.22);
+}
+/* il guizzo sui dischi scelti: un lampo breve nel momento in cui si
+   staccano dal mazzo, non un loop — riproduce una volta sola quando la
+   classe compare (fase → "selecting"), `both` ne tiene lo stato finale
+   (identico al box-shadow a riposo, sopra) senza bisogno di toglierla */
+@keyframes ft-vinylfield-pick {
   0% {
-    transform: rotate(-13deg);
+    filter: brightness(1);
+    box-shadow:
+      0 0 0 1px rgb(var(--ft-ink) / 0.18),
+      0 3px 10px rgba(0, 0, 0, 0.22);
   }
-  62% {
-    transform: rotate(1.2deg);
-  }
-  82% {
-    transform: rotate(-0.4deg);
+  40% {
+    filter: brightness(1.3);
+    box-shadow:
+      0 0 0 1px rgb(var(--ft-ink) / 0.18),
+      0 0 0 7px rgb(var(--ft-accent-ink) / 0.4),
+      0 3px 10px rgba(0, 0, 0, 0.22);
   }
   100% {
-    transform: rotate(0deg);
+    filter: brightness(1);
+    box-shadow:
+      0 0 0 1px rgb(var(--ft-ink) / 0.18),
+      0 3px 10px rgba(0, 0, 0, 0.22);
   }
 }
-/* deriva lungo il solco: lentissima, verso il CENTRO (rotazione positiva
-   avvicina la puntina all'etichetta — vedi il calcolo qui sopra) */
-@keyframes ft-tonearm-track {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(6deg);
-  }
+.ft-vinylfield-body.is-picked {
+  animation: ft-vinylfield-pick 0.6s var(--ease-fluid) 0.25s both;
 }
-.ft-tonearm-drop {
-  transform-box: view-box;
-  transform-origin: 186px 42px;
-  animation: ft-tonearm-drop 1.1s var(--ease-fluid) both;
+.ft-vinylfield-label {
+  position: absolute;
+  left: 33%;
+  top: 33%;
+  width: 34%;
+  height: 34%;
+  border-radius: 50%;
 }
-.ft-tonearm-track {
-  transform-box: view-box;
-  transform-origin: 186px 42px;
-  animation: ft-tonearm-track 26s linear 1.1s both;
+/* trattino asimmetrico sull'etichetta: senza, lo spin di un disco fatto di
+   soli anelli concentrici sarebbe invisibile — sono simmetrici per
+   rotazione (stesso motivo per cui il disco singolo aveva i due trattini) */
+.ft-vinylfield-tick {
+  position: absolute;
+  left: 20%;
+  top: 46%;
+  width: 60%;
+  height: 8%;
+  border-radius: 999px;
+  background: rgba(255, 247, 234, 0.4);
+}
+.ft-vinylfield-spindle {
+  position: absolute;
+  left: 46%;
+  top: 46%;
+  width: 8%;
+  height: 8%;
+  border-radius: 50%;
+  background: #f2e4cd;
+  opacity: 0.85;
+}
+/* la didascalia sta DENTRO il campo, non sotto: la sfumatura verso
+   --ft-paper la rende leggibile mentre i dischi le passano dietro (stesso
+   trucco della barra di ricerca sticky). z-index sopra al più alto dei
+   dischi (z massimo ~30 in fase "selecting"). */
+.ft-vinylfield-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 140px;
+  background: linear-gradient(to bottom, rgb(var(--ft-paper) / 0), rgb(var(--ft-paper)) 78%);
+  z-index: 40;
+  pointer-events: none;
+}
+.ft-vinylfield-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 28px;
+  text-align: center;
+  z-index: 41;
+  pointer-events: none;
 }
 
 /* ------------------------------------------------------------------
