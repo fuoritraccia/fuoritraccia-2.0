@@ -68,8 +68,16 @@ const stageTransition = { forwards: stageAnim, backwards: stageAnim };
   <meta property="og:description" content={description} />
   <meta name="twitter:card" content="summary_large_image" />
 
-  <link rel="icon" type="image/svg+xml" href="/fuoritraccia-favicon.svg" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon-180.png" />
+  <!-- Icone del marchio (disco con monogramma FT). Tre dichiarazioni e non una:
+       l'`.ico` copre i browser vecchi e i posti che lo cercano comunque alla
+       radice (`sizes="any"` evita che venga preferito ai PNG dove questi sono
+       migliori), i due PNG danno la misura esatta a chi sa sceglierla, e senza
+       il 16 le schede si prendono il 32 rimpicciolito, che su un disco con un
+       monogramma dentro diventa una macchia. -->
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-title" content="FUORITRACCIA" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#efe4cf" />

@@ -107,6 +107,13 @@ scripts/check-favorites.mjs    stato della tabella `favorites` (`npm run check:f
 scripts/backfill-favorite-covers.mjs  riempie le `cover_url` mancanti (`npm run backfill:covers`)
 supabase/migrations/*.sql  DDL — da eseguire manualmente nel SQL Editor Supabase, non c'è un runner
 vercel.json              config di deploy in uso · netlify.toml  eredità, Netlify ora solo redirect
+public/                  servito così com'è: le icone del marchio stanno alla RADICE
+                         (favicon.ico, favicon-16/32, apple-touch-icon, icon-192/512,
+                         mark-transparent-512/1024) perché browser e iOS cercano
+                         /favicon.ico e /apple-touch-icon.png da soli, anche senza tag
+brand/                   sorgenti del marchio (master-1024.png) — NON pubblicati:
+                         un master dentro public/ finirebbe nel deploy e sarebbe
+                         scaricabile senza che nessuna pagina lo usi. Vedi brand/README.md
 ```
 
 **Componenti card riusati ovunque:** `AlbumCover.jsx` (copertina: spazio riservato, skeleton,
