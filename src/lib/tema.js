@@ -11,9 +11,10 @@
  * qui il nome, e il fatto che l'attributo non venga più tolto cambiando pagina.
  *
  * DUE FONTI, in quest'ordine:
- *   1. `?tema=scuro|chiaro` nell'URL — override della sola SESSIONE, usato da
- *      /confronto-tema per mostrare i due temi affiancati negli iframe. Non
- *      tocca la preferenza di nessuno;
+ *   1. `?tema=scuro|chiaro` nell'URL — override della sola SESSIONE. Nato per
+ *      la pagina di confronto (poi cancellata: il confronto è stato fatto, e
+ *      il tema ora si cambia dal Profilo), resta perché è il modo più rapido
+ *      di aprire il sito nell'altro tema senza toccare le proprie preferenze;
  *   2. `settings.tema` — la scelta fatta nel Profilo, in `localStorage`;
  *   e in mancanza di entrambe, il default di `data/features.js`.
  *

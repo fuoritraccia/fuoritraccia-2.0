@@ -124,9 +124,8 @@ const stageTransition = { forwards: stageAnim, backwards: stageAnim };
         var ftTema = null;
         var ftDaUrl = new URLSearchParams(location.search).get("tema");
         if (ftDaUrl === "scuro" || ftDaUrl === "chiaro") {
-          // override della sola sessione: lo usa /confronto-tema per mostrare
-          // i due temi affiancati negli iframe, e non deve sovrascrivere la
-          // preferenza di nessuno.
+          // override della sola sessione: via rapida per aprire il sito
+          // nell'altro tema senza sovrascrivere la preferenza di nessuno.
           ftTema = ftDaUrl;
           try {
             sessionStorage.setItem("fuoritraccia_tema", ftTema);

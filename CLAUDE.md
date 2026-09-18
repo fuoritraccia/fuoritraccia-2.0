@@ -79,7 +79,7 @@ src/
   pages/*.astro          routing basato su file: index (= **Scopri**, ScopriApp — è la
                          pagina d'atterraggio, qui vive tutta la ricerca),
                          home (= le righe di prima, HomeApp), libreria, profilo,
-                         statiche, confronto-tema (strumento, vedi Roadmap).
+                         statiche.
                          Vecchie rotte → redirect nel blocco `redirects` di
                          vercel.json, `/scopri` → `/` compreso
   data/*.js              dati statici puri: atmospheres, genres, featured pool, nav,
@@ -808,6 +808,13 @@ redirect verso `fuoritracciastudio.vercel.app`.
   un nome (`... discogs`) filtra per endpoint. **Da rilanciare ogni volta che si tocca una
   function.** Attenzione: i casi live di `gemini` e `album-lookup` sono confrontati per
   *forma* (chiavi e tipi), non alla lettera — il modello varia il testo anche a temperature 0.
+- **Trappola dei test che estraggono codice dal sorgente** (`affina`, `direzioni`, `tema`,
+  `splash`): su Windows un `git checkout` o un `merge` riscrive i file con terminatori
+  **CRLF**, e un'ancora che contiene un a capo *seguito da altro testo* — per esempio la
+  chiusura di una funzione — smette di trovare qualunque cosa. Il codice è giusto e il test
+  fallisce: è successo davvero, subito dopo un merge. `test:affina` normalizza i terminatori
+  prima di estrarre; se un altro di questi test comincia a dire "non trovo X" dopo
+  un'operazione git, il sospetto è quello, non il codice.
 - `npm run test:affina` — la barra di Scopri: quando affina e quando ricomincia. Esegue il
   corpo **reale** di `submitFree` con le euristiche vere e un `album-lookup` finto. Serve
   perché sbagliare quella decisione **non rompe niente in modo visibile**: escono lo stesso
@@ -865,8 +872,14 @@ risposte delle function verificate, resa e interazioni no). Si usa `vercel dev -
 
 *Sfoltito il 2026-09-12: Home, `/scopri`, Libreria e Profilo sono stati aperti in un browser
 vero, e il flusso Spotify (collegamento → riproduzione → rinnovo del token) è stato provato
-end-to-end. Resta l'elenco qui sotto, che riguarda dettagli di resa e interazione non ancora
-guardati uno per uno — e **tutto quanto su mobile**, dove non si è ancora visto niente.*
+end-to-end.*
+
+*Aggiornato il 2026-09-17, dopo la pubblicazione su `main`: **il tema scuro è stato guardato
+e funziona** — su Scopri e sul resto del sito. Restano da vedere a occhio i **cinque modali
+della Collezione**, che sono diventati scuri per conseguenza della conversione della palette
+e non per una scelta guardata schermo per schermo (usano ancora lo shim di leggibilità in
+`global.css`), e le pagine statiche. E resta **tutto quanto su mobile**, dove non si è
+ancora visto niente.*
 - Schermate: Home, Scopri (idle e attivo), overlay dettaglio, Libreria (entrambi i tab), Profilo.
 - **Nuovo, non ancora visto a schermo**: tutto l'evento immersivo `/scopri` — transizione
   di apertura/chiusura (`ft-scopri-rise`/`-fall`, verso corretto da qualunque pagina, non
@@ -961,7 +974,11 @@ Resta da fare:
 Il tema scuro vale per **tutto il sito**, non più per la sola schermata Scopri: Home,
 Libreria, Profilo, pagine statiche e i cinque modali della Collezione. È il default; chi
 vuole il chiaro lo sceglie dal **Profilo → Tema**, e la scelta dura (`settings.tema`,
-localStorage). `?tema=` resta come override della sola **sessione**, per `/confronto-tema`.
+localStorage). **Provato in produzione e funzionante** (2026-09-17). `?tema=` resta come
+override della sola **sessione**: è la via rapida per aprire il sito nell'altro tema senza
+toccare la propria preferenza. La pagina `/confronto-tema`, che serviva a guardarli
+affiancati, **è stata cancellata**: il confronto è stato fatto, ha vinto lo scuro, e il tema
+si cambia dal Profilo.
 
 **La conversione della palette è stata fatta, ed è il lavoro che rende tutto il resto
 possibile.** `tailwind.config.cjs` non contiene più esadecimali per paper/ink/accent/blue/
@@ -1007,10 +1024,17 @@ barra del browser resta color carta sopra un sito scuro.
   buttarla = un file solo da aggiornare per funzione, e via anche `netlify.toml`,
   `public/_redirects`, `npm run test:parity`, `api/README.md`. **Da decidere, non di
   iniziativa.**
-- **`site` in `astro.config.mjs` è `https://fuoritraccia.com`**, e da lì il sitemap genera le
-  URL canoniche. Se quel dominio non punta più al sito, il sitemap sta dichiarando indirizzi
-  sbagliati: va allineato a `fuoritracciastudio.vercel.app` (o al dominio custom, se c'è).
-  Verificare prima di toccarlo.
+- ~~`site` in `astro.config.mjs`~~ **Chiuso (2026-09-17).** Era `https://fuoritraccia.com`,
+  che **non esiste ancora**: il sitemap dichiarava indirizzi morti. Ora punta a
+  `https://fuoritracciastudio.vercel.app`, che è dove il sito è davvero pubblico. Quando il
+  dominio custom arriverà, si cambia lì e basta.
+  **Resta un residuo dello stesso equivoco**: le stringhe `User-Agent` delle funzioni
+  (`api/cover.js`, `api/discogs.js`, `api/album-lookup.js` e i gemelli Netlify) si
+  presentano a MusicBrainz e Discogs come `FuoriTracciaApp/1.0 (+https://fuoritraccia.com)`.
+  Non è un problema di routing — è l'indirizzo di contatto che quelle API chiedono per
+  cortesia — ma indica un dominio che non risponde. Cambiarlo tocca **sei file** (le due
+  copie di ognuna) e richiede `npm run test:parity`: vale la pena farlo insieme, quando il
+  dominio definitivo ci sarà.
 - **Supabase → Authentication → URL Configuration**: Site URL e Redirect URLs devono puntare
   al dominio Vercel. Con i domini vecchi, il ritorno dall'OAuth finisce nel posto sbagliato.
 

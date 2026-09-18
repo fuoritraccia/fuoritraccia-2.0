@@ -18,10 +18,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const source = fs.readFileSync(
-  path.join(ROOT, "src", "components", "islands", "ScopriApp.jsx"),
-  "utf8"
-);
+// Terminatori di riga normalizzati prima di estrarre. Su Windows un
+// "git checkout" riscrive i file in CRLF, e le ancore usate qui sotto cercano
+// un a capo singolo: smettono di trovare qualunque cosa. È successo davvero,
+// subito dopo un merge — il codice era giusto e il test falliva per i
+// terminatori di riga.
+const source = fs
+  .readFileSync(path.join(ROOT, "src", "components", "islands", "ScopriApp.jsx"), "utf8")
+  .replace(new RegExp(String.fromCharCode(13) + String.fromCharCode(10), "g"), String.fromCharCode(10));
 
 function estrai(dal, al, nome) {
   const i = source.indexOf(dal);

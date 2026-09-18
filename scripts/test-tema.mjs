@@ -124,7 +124,7 @@ console.log("\n--- tema: priorità delle fonti ---\n");
     locale: { fuoritraccia_settings: JSON.stringify({ tema: "chiaro" }) },
   });
   w.applica();
-  check("?tema= batte la preferenza salvata (serve a /confronto-tema)", w.__tema() === "scuro");
+  check("?tema= batte la preferenza salvata", w.__tema() === "scuro");
 }
 
 {

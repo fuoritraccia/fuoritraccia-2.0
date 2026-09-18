@@ -61,7 +61,8 @@ export const MOSTRA_SPOTIFY = false;
  * visitatore nuovo, ed è la prima cosa che si vorrebbe poter cambiare.
  * Chi vuole il chiaro lo sceglie dal **Profilo**, e la scelta resta
  * (localStorage, `settings.tema`). `?tema=` continua a funzionare come
- * override della sola sessione: serve a `/confronto-tema`.
+ * override della sola sessione: è la via rapida per aprire il sito nell'altro
+ * tema senza cambiare la preferenza.
  */
 export const TEMA_SCURO = true;
 
