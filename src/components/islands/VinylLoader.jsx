@@ -1,251 +1,62 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
- * Attesa dei risultati nella modalità immersiva di /scopri — sostituisce il
- * vecchio disco singolo con un "campo di vinili": un mucchio di dischi
- * sparpagliati che fluttuano lenti, che poi si distaccano (di norma in tre,
- * ma `resultCount` segue il numero vero — vedi sotto) mentre gli altri
- * sfumano sullo sfondo. Geometria e logica di selezione portate da un
- * mockup statico (fotogrammi "ricerca"/"selezione", vedi Scaffale dischi
- * Scopri.pdf), adattate per essere vive: qui non sono due fotogrammi fissi
- * ma un loop continuo che si ferma quando i risultati sono pronti.
+ * Attesa dei risultati nella modalità immersiva di /scopri — sostituisce
+ * `SearchSkeleton` lì soltanto.
  *
- * Tre livelli per disco, e non è un dettaglio:
- * - l'ESTERNO porta la posizione/dimensione/opacità/blur, come inline style
- *   con una `transition` CSS — è quello che cambia quando `loading` passa da
- *   true a false (fase "ricerca" → "selezione") e viceversa;
- * - i due INTERNI (deriva + spin) portano `animation` CSS sempre in loop
- *   (`infinite`), MAI toccate dalla fase — separate perché entrambe animano
- *   `transform` e si sovrascriverebbero a vicenda su un solo livello (stesso
- *   motivo per cui il vecchio braccio del tonearm usava due gruppi annidati).
- * Questa separazione è ciò che permette al loop di durare un tempo
- * indefinito senza dover "congelare" un fotogramma per far partire la
- * transizione: la posizione esterna riparte in modo pulito da qualunque
- * punto la raggiunga, deriva e spin non si accorgono di niente.
+ * Un disco solo, ripreso dalla versione precedente al "campo di vinili"
+ * (commit 1222d33) e rimesso in servizio il 2026-09-19: il campo di N dischi
+ * fluttuanti non convinceva e su desktop costava troppo. Qui gli oggetti
+ * animati sono tre in tutto (disco, discesa del braccio, deriva sul solco),
+ * non 18×3.
  *
- * La rotazione va resa visibile con un segno asimmetrico sull'etichetta
- * (come già faceva il disco singolo): dei solchi concentrici sono
- * perfettamente simmetrici per rotazione, quindi ruotarli non si vedrebbe.
+ * Tutto in un SVG: il disco gira a 33⅓ giri (un giro in 1.8s, la velocità
+ * vera), il braccio scende dal riposo e appoggia la puntina sul bordo con un
+ * assestamento, poi deriva lentissimo verso il centro come farebbe davvero
+ * seguendo il solco. Il riflesso di luce NON ruota col disco: sta fermo, è la
+ * lampada della stanza — è quello che rende leggibile la rotazione.
  *
- * Nessuna lettura di tema qui: i toni sono `rgb(var(--ft-accent))` ecc.,
- * quindi seguono `data-ft-tema` da soli. Il reduced-motion è coperto dalla
- * regola generale in fondo a global.css (azzera ogni `animation`/
- * `transition` del sito) — non serve replicarlo qui.
+ * **Il braccio entra E esce.** Alla fine del caricamento non sparisce di
+ * colpo insieme al resto: `loading` passa a false, il braccio si solleva e
+ * torna al suo appoggio, e solo a quel punto (`EXIT_MS`) `onSettled` dice a
+ * `ScopriApp` di mostrare le card. È lo stesso patto che aveva il campo di
+ * vinili con la sua fase "selezione" — cambia l'animazione, non il contratto:
+ * il componente resta montato un attimo oltre `loading` e avvisa quando ha
+ * finito. Se l'utente affina mentre il braccio si sta alzando, `loading`
+ * torna true, la cleanup dell'effect annulla il timer e il braccio riscende
+ * senza casi speciali.
+ *
+ * Perché `animation` e non `transition` sulla discesa: il loader nasce già
+ * montato quando la richiesta parte, quindi non c'è nessun cambio di classe
+ * da cui far partire una transizione — in una versione ancora precedente il
+ * braccio nasceva già "abbassato" e non si muoveva affatto.
+ *
+ * Colori: il vinile resta bruno scuro in entrambi i temi (identità di
+ * contenuto, non superficie — stessa logica delle atmosfere), con un filetto
+ * in `--ft-ink` che lo stacca anche quando il fondo è scuro quanto lui;
+ * etichetta e foro leggono le variabili, quindi seguono `data-ft-tema` da
+ * soli. Il braccio invece è ARGENTO fisso: è metallo, non una superficie del
+ * sito, e capovolgerlo col tema lo farebbe sparire nel disco sul chiaro o nel
+ * fondo sullo scuro. Il reduced-motion è coperto dalla regola generale in
+ * fondo a global.css — non serve replicarlo qui.
  */
 
-// MENO dischi e più GRANDI, non il contrario: ogni disco costa tre livelli
-// animati (esterno in transition, deriva e spin in animation infinite), e su
-// desktop il campo è ~3,5 volte l'area di un telefono. Scendere di dieci
-// dischi e alzarne la taglia copre più superficie costando meno — che è
-// esattamente il compromesso chiesto dopo la prova dal vivo.
-const COUNT = 18;
-const SETTLE_MS = 900;
+// quanto dura l'uscita del braccio prima di cedere il posto alle card:
+// deve combaciare con `ft-tonearm-lift` in global.css
+const EXIT_MS = 720;
 
-// tre toni identitari del sito, non superfici: restano fissi in entrambi i
-// temi, come le atmosfere e i generi (vedi CLAUDE.md)
-const TONES = ["rgb(var(--ft-accent))", "rgb(var(--ft-blue))", "rgb(var(--ft-mustard))"];
+// Argento: tre toni fissi, gli stessi in tema chiaro e scuro. Il tubo è reso
+// con due tratti sovrapposti più un filo di riflesso spostato di lato — un
+// gradiente su `stroke` costerebbe una `<defs>` in più per lo stesso effetto.
+const ARGENTO_SCURO = "#9AA0A6"; // ombra / corpo della testina
+const ARGENTO = "#C8CCD0"; // tono base del metallo
+const ARGENTO_CHIARO = "#E6E9EC"; // riflesso
 
-const frac = (v) => v - Math.floor(v);
+export default function VinylLoader({ loading = true, onSettled }) {
+  // false = si cerca, il braccio è giù; true = risultati arrivati, il
+  // braccio si solleva e si allontana.
+  const [uscita, setUscita] = useState(false);
 
-// Posizioni in percentuale (0-100 su entrambi gli assi) così il campo regge
-// qualunque larghezza senza JS di resize. La PROPORZIONE verticale del
-// campo (più alto che largo) la dà solo `aspect-ratio:100/140` sul
-// contenitore in CSS — qui l'asse Y deve restare 0-100 come l'asse X, non
-// 0-140: `top:Y%` in CSS è sempre relativo a 0-100, mai alla proporzione
-// del box. Con H=140 un disco su tre nasceva già sotto il bordo (tagliato
-// da `overflow:hidden`), e quelli visibili restavano compressi nella metà
-// alta — la causa vera del "troppo ammassati" segnalato, non la densità.
-function buildField() {
-  const W = 100;
-  const H = 100;
-  const margin = -6;
-  const discs = [];
-  for (let i = 0; i < COUNT; i++) {
-    let x = margin + (W - 2 * margin) * frac(i * 0.6180339887 + 0.13);
-    let y = margin + (H - 2 * margin) * frac(i * 0.7548776662 + 0.37);
-    x += 5 * Math.sin(i * 3.13 + 1.1) + 2.2 * Math.sin(i * 7.7 + 0.4);
-    y += 5 * Math.cos(i * 2.31 + 0.7) + 2.2 * Math.cos(i * 6.1 + 0.9);
-    // dischi più piccoli di prima: con 28 invece di 18 (vedi "più
-    // sparpagliati"), la stessa taglia di prima li avrebbe fatti accavallare
-    // comunque anche a campo corretto
-    // 16-34% invece di 9-19%: con 18 dischi la taglia di prima lasciava buchi
-    // evidenti, soprattutto su desktop dove il campo è largo.
-    const d = 16 + 18 * (0.5 + 0.5 * Math.sin(i * 2.7 + 0.9)) + 2.4 * Math.sin(i * 5.2);
-    const dNorm = Math.min(1, Math.max(0, (d - 16) / 18));
-    const rot = (((i * 53) % 60) - 30) * 0.6;
-    // fase e durata proprie per spin/deriva: altrimenti il campo respira
-    // all'unisono e si legge come un unico pattern che gira, non dischi
-    // separati che fluttuano
-    const spinDur = 16 + (i % 7) * 2.1;
-    const spinDelay = -((i * 3.7) % spinDur);
-    const driftDur = 9 + (i % 5) * 1.6;
-    const driftDelay = -((i * 2.3) % driftDur);
-    const driftDir = i % 2 === 0 ? 1 : -1;
-    discs.push({
-      i,
-      x,
-      y,
-      d,
-      dNorm,
-      rot,
-      tone: TONES[i % TONES.length],
-      spinDur,
-      spinDelay,
-      driftDur,
-      driftDelay,
-      driftDir,
-    });
-  }
-  return discs;
-}
-
-// stessa idea di `discsSelect` nel mockup: i prescelti vanno ai loro target
-// fissi, gli altri si allontanano dal centro sfumando. Un layout per numero
-// di risultati — non è solo "togliere un disco dai tre target": con due
-// risultati i due dischi vanno ricentrati, non lasciati con un buco al
-// posto del terzo.
-const TARGET_SETS = {
-  1: [{ x: 50, y: 50, d: 38, rot: -3 }],
-  2: [
-    { x: 37, y: 50, d: 34, rot: -5 },
-    { x: 63, y: 50, d: 34, rot: 4 },
-  ],
-  3: [
-    { x: 32, y: 46, d: 32, rot: -6 },
-    { x: 66, y: 36, d: 35, rot: 4 },
-    { x: 50, y: 62, d: 30, rot: -3 },
-  ],
-};
-// stesse frazioni di prima per n=3 (0.2/0.55/0.85): non ammassate nel mazzo.
-// Per n=1/2 la spaziatura conta meno — sono comunque pochi indici sparsi.
-const PICK_FRACTIONS = {
-  1: [0.5],
-  2: [0.35, 0.7],
-  3: [0.2, 0.55, 0.85],
-};
-const CENTER = { x: 50, y: 50 };
-
-function buildSelection(discs, chosenIdx, targets) {
-  return discs.map((g) => {
-    const order = chosenIdx.indexOf(g.i);
-    if (order !== -1) {
-      const t = targets[order];
-      return {
-        i: g.i,
-        x: t.x,
-        y: t.y,
-        d: t.d,
-        rot: t.rot,
-        opacity: 1,
-        blur: 0,
-        z: 20 + order,
-        tone: TONES[order % TONES.length],
-      };
-    }
-    const dx = (g.x - CENTER.x) * 1.16;
-    const dy = (g.y - CENTER.y) * 1.16;
-    return {
-      i: g.i,
-      x: CENTER.x + dx,
-      y: CENTER.y + dy,
-      d: g.d * 0.82,
-      rot: g.rot,
-      opacity: 0.08 + 0.1 * g.dNorm,
-      blur: 2.2 + (1 - g.dNorm) * 1.2,
-      z: 1,
-      tone: g.tone,
-    };
-  });
-}
-
-function Disc({ base, target, phase, isChosen }) {
-  const cur = phase === "selecting" ? target : null;
-  const x = cur ? cur.x : base.x;
-  const y = cur ? cur.y : base.y;
-  const d = cur ? cur.d : base.d;
-  const rot = cur ? cur.rot : base.rot;
-  const opacity = cur ? cur.opacity : 0.55 + 0.4 * base.dNorm;
-  // In fase "ricerca" NESSUN blur: era `(1 - dNorm) * 0.55`, cioè al massimo
-  // mezzo pixel — invisibile, ma sufficiente a far creare al browser un
-  // livello di filtro per OGNI disco, per tutta la durata dell'attesa. È il
-  // costo che faceva laggare su desktop, dove il campo è molto più largo che
-  // su telefono. Il blur resta dove si vede e dura un istante: i dischi non
-  // scelti in fase "selezione". La profondità in fase "ricerca" la danno
-  // taglia e opacità, che non costano niente.
-  const blur = cur ? cur.blur : 0;
-  const z = cur ? cur.z : Math.round(base.dNorm * 10);
-  const tone = cur ? cur.tone : base.tone;
-  // il guizzo: riproduce SOLO quando la classe compare (fase → "selecting"
-  // per un disco scelto), non è un loop — se l'affinamento interrompe prima
-  // che finisca, la classe sparisce col resto e non lascia residui
-  const picked = phase === "selecting" && isChosen;
-
-  return (
-    <div
-      className="ft-vinylfield-outer"
-      style={{
-        left: `${x}%`,
-        top: `${y}%`,
-        width: `${d}%`,
-        transform: `translate(-50%, -50%) rotate(${rot}deg)`,
-        opacity,
-        filter: blur ? `blur(${blur}px)` : "none",
-        zIndex: z,
-      }}
-    >
-      <div
-        className="ft-vinylfield-drift"
-        style={{
-          "--ft-drift-dur": `${base.driftDur}s`,
-          "--ft-drift-delay": `${base.driftDelay}s`,
-          "--ft-drift-dir": base.driftDir,
-        }}
-      >
-        <div
-          className="ft-vinylfield-spin"
-          style={{
-            "--ft-spin-dur": `${base.spinDur}s`,
-            "--ft-spin-delay": `${base.spinDelay}s`,
-          }}
-        >
-          <div className={`ft-vinylfield-body${picked ? " is-picked" : ""}`}>
-            <span className="ft-vinylfield-label" style={{ background: tone }}>
-              <span className="ft-vinylfield-tick" />
-            </span>
-            <span className="ft-vinylfield-spindle" />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default function VinylLoader({ loading = true, resultCount = 3, onSettled }) {
-  // Quanti risultati arriveranno davvero — di solito 3, ma la verifica
-  // Discogs può scartarne uno o due (vedi CLAUDE.md, "riserve"): il campo
-  // deve convergere sul numero VERO, non lasciare un target vuoto o un
-  // disco di troppo. Il numero lo conosciamo nello stesso istante in cui
-  // si entra in fase "selecting" (risultati già arrivati), quindi non c'è
-  // un problema di tempismo.
-  const n = Math.min(3, Math.max(1, Math.round(resultCount) || 3));
-
-  const discs = useMemo(() => buildField(), []);
-  const chosenIdx = useMemo(() => {
-    // indici distinti, sparsi nel mazzo — non serve casualità vera: la
-    // varietà del campo la dà già la geometria, qui conta solo che i
-    // prescelti non siano ammassati
-    return PICK_FRACTIONS[n].map((f) => Math.floor(COUNT * f));
-  }, [n]);
-  const targets = TARGET_SETS[n];
-  const selection = useMemo(() => buildSelection(discs, chosenIdx, targets), [discs, chosenIdx, targets]);
-  const selectionByIdx = useMemo(() => {
-    const map = new Map();
-    selection.forEach((s) => map.set(s.i, s));
-    return map;
-  }, [selection]);
-  const chosenSet = useMemo(() => new Set(chosenIdx), [chosenIdx]);
-
-  const [phase, setPhase] = useState("search");
   const onSettledRef = useRef(onSettled);
   useEffect(() => {
     onSettledRef.current = onSettled;
@@ -253,43 +64,181 @@ export default function VinylLoader({ loading = true, resultCount = 3, onSettled
 
   useEffect(() => {
     if (loading) {
-      setPhase("search");
+      setUscita(false);
       return; // nessun timer armato in questo ramo: niente da pulire
     }
-    setPhase("selecting");
-    const t = setTimeout(() => onSettledRef.current?.(), SETTLE_MS);
-    // se `loading` torna true prima che scatti — l'utente affina mentre i
-    // dischi si stanno ancora assestando — React esegue QUESTA cleanup
-    // prima di rieseguire l'effect: il timer si annulla da solo, nessun
-    // `onSettled` in ritardo su una ricerca già ripartita.
+    setUscita(true);
+    const t = setTimeout(() => onSettledRef.current?.(), EXIT_MS);
+    // se `loading` torna true prima che scatti — l'utente affina mentre il
+    // braccio si sta alzando — React esegue QUESTA cleanup prima di
+    // rieseguire l'effect: il timer si annulla da solo, nessun `onSettled`
+    // in ritardo su una ricerca già ripartita.
     return () => clearTimeout(t);
   }, [loading]);
 
   return (
     <div
-      className="ft-rise ft-vinylfield"
+      className="ft-rise ft-vinylwait"
       aria-live="polite"
-      aria-busy="true"
+      aria-busy={loading ? "true" : "false"}
       aria-label="Sto cercando i dischi"
     >
-      <div className="ft-vinylfield-stage">
-        {discs.map((base) => (
-          <Disc
-            key={base.i}
-            base={base}
-            target={selectionByIdx.get(base.i)}
-            phase={phase}
-            isChosen={chosenSet.has(base.i)}
-          />
-        ))}
-        {/* dentro il campo, non sotto: la sfumatura verso --ft-paper la rende
-            leggibile mentre i dischi passano dietro — stesso trucco della
-            barra di ricerca sticky, e del fotogramma originale nel PDF */}
-        <div className="ft-vinylfield-fade" aria-hidden="true" />
-        <p className="ft-vinylfield-caption font-mono text-[12px] uppercase tracking-meta text-ink-muted">
-          Sto scegliendo per te…
-        </p>
-      </div>
+      <svg
+        viewBox="0 0 220 200"
+        className="w-[260px] max-w-[78vw] h-auto"
+        role="img"
+        aria-hidden="true"
+      >
+        <defs>
+          {/* riflesso: una banda chiara obliqua che attraversa il disco */}
+          <linearGradient id="ftSheen" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#fff" stopOpacity="0" />
+            <stop offset="42%" stopColor="#fff" stopOpacity="0.13" />
+            <stop offset="52%" stopColor="#fff" stopOpacity="0.18" />
+            <stop offset="62%" stopColor="#fff" stopOpacity="0.13" />
+            <stop offset="100%" stopColor="#fff" stopOpacity="0" />
+          </linearGradient>
+          <clipPath id="ftDiscClip">
+            <circle cx="86" cy="100" r="74" />
+          </clipPath>
+        </defs>
+
+        {/* --- disco ------------------------------------------------------ */}
+        <g className="ft-vinyl-disc">
+          <circle cx="86" cy="100" r="74" fill="#17120E" />
+          {/* solchi */}
+          {[68, 62, 56, 50, 44, 38].map((r) => (
+            <circle
+              key={r}
+              cx="86"
+              cy="100"
+              r={r}
+              fill="none"
+              stroke="#F2E4CD"
+              strokeOpacity="0.06"
+              strokeWidth="1"
+            />
+          ))}
+          {/* etichetta centrale: l'unico accento, come sempre nel sito */}
+          <circle cx="86" cy="100" r="27" fill="rgb(var(--ft-accent))" />
+          <circle cx="86" cy="100" r="27" fill="none" stroke="#000" strokeOpacity="0.12" />
+          {/* due trattini sull'etichetta: rendono visibile che sta girando */}
+          <rect x="82" y="79" width="8" height="2" rx="1" fill="#FFF7EA" fillOpacity="0.45" />
+          <rect x="82" y="119" width="8" height="2" rx="1" fill="#FFF7EA" fillOpacity="0.25" />
+          {/* foro */}
+          <circle cx="86" cy="100" r="3.2" fill="rgb(var(--ft-paper))" />
+        </g>
+
+        {/* Il filetto che stacca il disco dal fondo scuro sta FUORI dal gruppo
+            che ruota: è un cerchio, ruotarlo non si vedrebbe, e tenerlo fermo
+            evita un nodo in più dentro l'animazione. */}
+        <circle
+          cx="86"
+          cy="100"
+          r="74"
+          fill="none"
+          stroke="rgb(var(--ft-ink) / 0.18)"
+          strokeWidth="1"
+        />
+
+        {/* riflesso fermo, sopra il disco che ruota */}
+        <g clipPath="url(#ftDiscClip)">
+          <rect x="12" y="26" width="148" height="148" fill="url(#ftSheen)" />
+        </g>
+
+        {/* --- braccio ----------------------------------------------------- */}
+        {/* Due rotazioni annidate attorno allo stesso perno: la discesa (o la
+            risalita, in uscita) e la deriva lungo il solco. Separate, così
+            non si sovrascrivono. */}
+        <g className={`ft-tonearm-drop${uscita ? " is-leaving" : ""}`}>
+          <g className="ft-tonearm-track">
+            {/* Asta: perno (186,42) → testina (140,138). A rotate(0) la puntina
+                cade a raggio 66 dal centro del disco, cioè appena dentro il
+                bordo (74) — l'inizio del primo solco. La deriva positiva la
+                porta verso il centro; a riposo (-13°) è fuori dal disco.
+                Tre tratti sovrapposti = tubo metallico: scuro sotto, argento
+                sopra, e il filo di luce spostato di un pixel in perpendicolare
+                all'asse. */}
+            <line
+              x1="186"
+              y1="42"
+              x2="140"
+              y2="138"
+              stroke={ARGENTO_SCURO}
+              strokeWidth="4.2"
+              strokeLinecap="round"
+            />
+            <line
+              x1="186"
+              y1="42"
+              x2="140"
+              y2="138"
+              stroke={ARGENTO}
+              strokeWidth="2.6"
+              strokeLinecap="round"
+            />
+            <line
+              x1="185.1"
+              y1="41.6"
+              x2="139.1"
+              y2="137.6"
+              stroke={ARGENTO_CHIARO}
+              strokeWidth="0.9"
+              strokeLinecap="round"
+              strokeOpacity="0.9"
+            />
+            {/* testina: allineata all'asse dell'asta (115.6°), con la puntina */}
+            <g transform="translate(140 138) rotate(116)">
+              <rect x="-3" y="-4.5" width="16" height="9" rx="2" fill={ARGENTO_SCURO} />
+              <rect
+                x="-1.8"
+                y="-3.3"
+                width="13.6"
+                height="3.4"
+                rx="1.4"
+                fill={ARGENTO_CHIARO}
+                fillOpacity="0.55"
+              />
+              <path
+                d="M12 0 L15.5 0"
+                stroke={ARGENTO_CHIARO}
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </g>
+            {/* contrappeso dietro il perno */}
+            <line
+              x1="186"
+              y1="42"
+              x2="198"
+              y2="27"
+              stroke={ARGENTO_SCURO}
+              strokeWidth="4.2"
+              strokeLinecap="round"
+            />
+            <line
+              x1="186"
+              y1="42"
+              x2="198"
+              y2="27"
+              stroke={ARGENTO}
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+            <circle cx="200" cy="25" r="6" fill={ARGENTO_SCURO} />
+            <circle cx="200" cy="25" r="6" fill="none" stroke={ARGENTO_CHIARO} strokeWidth="1.2" />
+          </g>
+        </g>
+
+        {/* perno: fermo, il braccio ruota attorno a lui */}
+        <circle cx="186" cy="42" r="8.5" fill={ARGENTO} />
+        <circle cx="186" cy="42" r="8.5" fill="none" stroke={ARGENTO_SCURO} strokeWidth="1.2" />
+        <circle cx="186" cy="42" r="2.4" fill={ARGENTO_SCURO} />
+      </svg>
+
+      <p className="font-mono text-[12px] uppercase tracking-meta text-ink-muted">
+        Sto scegliendo per te…
+      </p>
     </div>
   );
 }

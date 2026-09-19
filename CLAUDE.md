@@ -125,9 +125,10 @@ dissolvenza; le prime non aspettano, le altre scaglionate — vedi Convenzioni),
 dettaglio globale: cover, salva, ascolta, pannello IA + chat), `PlatformIcon.jsx` (i glifi
 delle piattaforme di ascolto — disegnati in casa, non i marchi ufficiali: vedi il file).
 
-**Solo nell'evento `/scopri`:** `VinylLoader.jsx` (attesa risultati: "campo di vinili" — un
-mucchio di dischi sparpagliati che ruotano e fluttuano in loop indefinito, poi ne convergono
-tanti quanti saranno i risultati veri (1-3) mentre gli altri sfumano — non uno skeleton),
+**Solo nell'evento `/scopri`:** `VinylLoader.jsx` (attesa risultati: un disco che gira a
+schermo pieno, con la puntina del giradischi che scende all'inizio e si solleva quando i
+risultati sono pronti — non uno skeleton. Il "campo di vinili" a N dischi fluttuanti che
+stava qui per un giorno è stato tolto, vedi Convenzioni),
 `ScopriResultCard.jsx` (risultato: copertina grande,
 poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimensione).
 
@@ -219,8 +220,8 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
   **Il ritorno in cima a una ricerca nuova è `stage.scrollTo({top:0})`**, non più uno
   `scrollIntoView` su un'ancora. L'ancora viveva dentro l'header `sticky`, e portarla "a
   inizio scrollport" scrollava finché l'header raggiungeva la sua posizione *naturale* —
-  più in basso del necessario. Col campo di vinili, che occupa tutto lo schermo sotto la
-  barra del marchio, quello spingeva il loader fuori vista e obbligava a risalire a mano
+  più in basso del necessario. Col loader, che occupa tutto lo schermo sotto la
+  barra del marchio, quello spingeva il disco fuori vista e obbligava a risalire a mano
   quando arrivavano i risultati. `scrollTop = 0` fa la cosa utile (se eri in fondo alla
   griglia delle atmosfere torni su) e non può spingere niente oltre il bordo.
   Su telefono la riga della barra **non** va a capo (`flex-1 min-w-0` sulla barra, `shrink-0`
@@ -545,7 +546,7 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   il suo contenuto, cioè i chip dei sottofiltri che stanno proprio lì in fondo.
 - **Una campitura piatta contro una granulosa dello stesso colore si vede.** È lo stesso
   difetto sotto tre sintomi diversi, e conviene riconoscerlo al primo colpo: la fascia in
-  fondo al campo di vinili mostrava "una riga netta", la barra di ricerca sembrava "una
+  fondo al vecchio campo di vinili mostrava "una riga netta", la barra di ricerca sembrava "una
   striscia marrone più scura", e fra header e loader si vedeva "una cesura". In nessuno dei
   tre casi il colore era sbagliato — usavano già `--ft-paper`. Era che la pagina ha la grana
   (`body::before`, che sta *sotto* il contenuto e quindi non traspare da una superficie
@@ -750,67 +751,74 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   avere la forma dell'elemento che sostituisce (`rounded` per le cover, `rounded-pill`
   per le righe di testo). `--sk-delay` su un antenato sfasa lo shimmer. Mai spinner,
   mai "Caricamento…" nudo. **Eccezione dichiarata**: l'attesa risultati dentro l'evento
-  `/scopri` è `VinylLoader.jsx` (2026-09-18: dal disco singolo con braccio a un "campo di
-  vinili" — vedi Convenzioni sotto), non uno skeleton — coerente col resto (risponde allo
-  stato `loading`, non è motion a caso), ma è l'unico punto del sito con un'attesa
-  figurativa invece che una forma-fantasma.
-- **`VinylLoader` — il "campo di vinili" (2026-09-18).** Geometria portata da un mockup
-  statico (`Scaffale dischi Scopri.pdf`: due fotogrammi "ricerca"/"selezione"), resa viva.
-  Ogni disco ha **tre livelli**, e non è un dettaglio: l'ESTERNO porta posizione/dimensione/
-  opacità/blur come inline style in `transition` (900ms) — è quello che cambia quando
-  `loading` passa da `true` a `false` e viceversa; i due INTERNI (deriva + spin) sono
-  `animation infinite` e non vengono **mai** toccati dalla fase, separati fra loro perché
-  entrambi animano `transform` e si sovrascriverebbero su un solo livello. Questa
-  separazione è ciò che permette al loop di durare un tempo indefinito (non sappiamo mai
-  quanto impiegherà Gemini+Discogs) senza dover congelare un fotogramma per far partire la
-  transizione, e ciò che fa "riprendere" il loop senza bisogno di codice apposta se
-  l'utente affina mentre i dischi si stanno ancora assestando — la posizione esterna
-  riparte in modo pulito da dove si trova, lo spin interno non si è mai fermato. Il timer
-  che segnala "assestamento finito" (`onSettled`, 900ms) si annulla da solo nello stesso
-  caso, con la normale cleanup di un `useEffect` su `[loading]` — nessun ref o guardia in
-  più. `resultCount` (di norma 3, ma le riserve Discogs possono scartare fino a due
-  risultati — vedi "Si chiedono CINQUE album, se ne mostrano tre") sceglie **quanti** dischi
-  convergono e con quale disposizione (`TARGET_SETS`): un layout dedicato per 1/2/3, non
-  "togliere un disco dai tre target fissi" — con due risultati i due vanno ricentrati, non
-  lasciati con un buco al posto del terzo. Il numero si conosce nello stesso istante in cui
-  si entra in fase "selecting" (i risultati sono già arrivati), quindi non c'è un problema
-  di tempismo. Rotazione resa visibile con un segno asimmetrico sull'etichetta (dischi fatti
-  di soli anelli concentrici sono simmetrici per rotazione: ruotarli non si vedrebbe). Il
-  disco resta bruno scuro in entrambi i temi (identità di contenuto, non superficie — stessa
-  logica delle atmosfere), ma un filetto in `--ft-ink` (si capovolge da scuro a chiaro col
-  tema, come `--ft-rule-soft`) lo stacca dal fondo anche quando il fondo è scuro quanto lui.
-  I tre prescelti hanno anche un guizzo — un lampo breve in `--ft-accent-ink` quando si
-  staccano dal mazzo (`.is-picked`, `animation ... both`, riproduce una volta sola quando la
-  classe compare, si azzera da sé se la fase torna indietro). Nessuna lettura di tema o di
-  `prefers-reduced-motion` nel componente: i toni sono `rgb(var(--ft-accent))` ecc., quindi
-  seguono `data-ft-tema` da soli, e la regola generale in fondo a questo file azzera ogni
-  `animation`/`transition` del sito.
-  **Le coordinate del campo sono 0-100 su ENTRAMBI gli assi**, mai la proporzione del
-  contenitore: `top:Y%`/`left:X%` in CSS sono sempre relativi a 0-100, a prescindere da
-  quanto il box sia più alto che largo — quella proporzione (100:140, un rettangolo
-  verticale) la dà solo `aspect-ratio` sul contenitore in CSS, mai la formula che genera le
-  coordinate. Una prima versione usava `H=140` nella stessa formula che poi scriveva
-  `top:Y%`: un disco su tre nasceva già oltre il bordo inferiore (tagliato da
-  `overflow:hidden` sul campo) e quelli visibili restavano compressi nella metà alta — si
-  leggeva come dischi ammassati, ma la causa non era la densità, era la metà del campo
-  inutilizzata. `COUNT=28` (dal 2026-09-18, era 18: "non dà l'idea di pescare tra tanti") e
-  dischi più piccoli (raggio 9-18 invece di 13-30) vanno insieme al fix: più dischi alla
-  stessa taglia di prima, anche a campo corretto, si sarebbero accavallati lo stesso.
-  **Durante il caricamento sparisce tutto tranne la barra del marchio** (stesso 2026-09-18):
-  il campo riempie `100dvh` meno l'altezza della barra (`.ft-vinylfield`, `min-height:
-  calc(100dvh - var(--ft-topbar-h) - env(safe-area-inset-top))`) e sfonda i `px-5` del
-  contenuto con lo stesso margine negativo di `.scopri-stage-header`, così tocca i bordi
-  come la barra sopra di lui — senza, si vedeva una cucitura verticale dove il campo
-  incontrava il padding della pagina. La didascalia "Sto scegliendo per te..." è dentro lo
-  stage, non più una riga sotto: sovrapposta ai dischi con una sfumatura verso `--ft-paper`
-  che la rende leggibile mentre le passano dietro (stesso trucco della barra di ricerca
-  sticky, e del fotogramma originale nel PDF). `scopri-stage-header` resta
-  montato anche durante il caricamento, ma **svuotato**. Quello che sparisce è il suo
-  contenuto — barra di ricerca, "Nuova
-  ricerca" — dietro `{!loading && (...)}`, non il contenitore. Stesso trattamento per
-  `activeLabel` (il titolo tipo "Malinconico"): si aggiorna insieme a `setResults`, non
-  all'avvio della ricerca, quindi senza una guardia `!loading` in più si vedrebbe il titolo
-  della ricerca PRECEDENTE sopra il campo di quella nuova.
+  `/scopri` è `VinylLoader.jsx` (il disco singolo col braccio — vedi Convenzioni sotto),
+  non uno skeleton — coerente col resto (risponde allo stato `loading`, non è motion a
+  caso), ma è l'unico punto del sito con un'attesa figurativa invece che una
+  forma-fantasma.
+- **`VinylLoader` — il disco singolo con la puntina (2026-09-19).** Per un giorno qui c'è
+  stato un "campo di vinili": 18 dischi sparpagliati che fluttuavano in loop e poi
+  convergevano in 1-3. **È stato tolto** — non convinceva, e ogni disco costava tre livelli
+  animati su un campo largo quanto lo schermo, che su desktop si sentiva. Al suo posto è
+  tornata la versione precedente (commit `1222d33`), un disco solo con il braccio del
+  giradischi: tre elementi animati in tutto invece di 18×3, quindi il problema di
+  prestazioni non si ripresenta per costruzione. Il codice del campo (scatter, `TARGET_SETS`,
+  keyframes di deriva) è stato **rimosso**, non spento con un flag: non era una funzione da
+  poter riaccendere, era un disegno scartato, e le sue regole CSS non le condivideva nessuno.
+  Com'è fatto: tutto in un SVG, il disco gira in 1.8s a giro (33⅓ giri, la velocità vera),
+  il braccio **scende** dal suo appoggio e appoggia la puntina sul bordo con un micro-
+  rimbalzo che la rende fisica, poi deriva lentissimo verso il centro seguendo il solco. Il
+  riflesso di luce **non** ruota col disco: sta fermo, è la lampada della stanza, ed è quello
+  che rende leggibile la rotazione (i trattini sull'etichetta fanno il resto: un disco di soli
+  anelli concentrici è simmetrico per rotazione, ruotarlo non si vedrebbe).
+  Le due rotazioni del braccio stanno su **due gruppi annidati** attorno allo stesso perno
+  perché animano la stessa proprietà e si annullerebbero a vicenda; `transform-box: view-box`
+  più un'origine in coordinate del viewBox, o l'origine sarebbe il bounding box del gruppo e
+  non il perno. Tutto in `animation`, mai in `transition`: il loader nasce già montato quando
+  la richiesta parte, quindi non c'è nessun cambio di classe da cui far partire una
+  transizione — in una versione ancora precedente il braccio nasceva già "abbassato" e non si
+  muoveva affatto.
+  **Il braccio entra E esce, ed è il motivo per cui il componente ha ancora `onSettled`.**
+  Alla fine del caricamento non sparisce di colpo col resto: `loading` passa a false, la
+  classe `is-leaving` sostituisce la discesa con `ft-tonearm-lift` (il braccio si solleva a
+  -16°, un filo oltre il riposo, così si legge come un gesto e non come un ritorno esatto sui
+  propri passi), e solo dopo `EXIT_MS` (720ms, **deve combaciare con la durata in
+  `global.css`**) `onSettled` dice a `ScopriApp` di mostrare le card. È lo stesso patto che
+  aveva il campo di vinili con la sua fase "selezione": cambia l'animazione, non il
+  contratto — il loader resta montato un attimo oltre `loading` e avvisa quando ha finito.
+  Se l'utente affina mentre il braccio si sta alzando, `loading` torna true, la cleanup
+  dell'`useEffect` su `[loading]` annulla il timer e — togliendo la classe — la regola della
+  discesa torna in vigore e il browser la fa ripartire da sola: nessun ref, nessuna guardia,
+  nessun `onSettled` in ritardo su una ricerca già ripartita. `resultCount` **non esiste
+  più**: serviva a scegliere su quanti target convergere, e un disco solo non ha target.
+  **Colori.** Il vinile resta bruno scuro in entrambi i temi (identità di contenuto, non
+  superficie — stessa logica delle atmosfere), con un filetto in `--ft-ink` (che si capovolge
+  col tema, come `--ft-rule-soft`) che lo stacca dal fondo anche quando il fondo è scuro
+  quanto lui; quel filetto sta **fuori** dal gruppo che ruota, perché è un cerchio e ruotarlo
+  non si vedrebbe. Etichetta e foro leggono `rgb(var(--ft-accent))` e `rgb(var(--ft-paper))`,
+  quindi seguono `data-ft-tema` da soli. **Il braccio invece è argento fisso**
+  (`#9AA0A6`/`#C8CCD0`/`#E6E9EC`, tre costanti in cima al file): è metallo, non una superficie
+  del sito, e capovolgerlo col tema lo farebbe sparire dentro il disco sul chiaro o dentro il
+  fondo sullo scuro. Prima ereditava i bruni del disco e non si distingueva da lui. L'effetto
+  metallico sono **tre tratti sovrapposti** sullo stesso asse — scuro largo, argento sopra,
+  e un filo di luce spostato di un pixel in perpendicolare — invece di un gradiente su
+  `stroke`, che avrebbe voluto una `<defs>` in più per lo stesso risultato.
+  Nessuna lettura di tema o di `prefers-reduced-motion` nel componente: la regola generale in
+  fondo a `global.css` azzera ogni `animation`/`transition` del sito.
+  **Durante il caricamento sparisce tutto tranne la barra del marchio**: il contenitore
+  (`.ft-vinylwait`) riempie `100dvh` meno l'altezza della barra e centra disco e didascalia.
+  **Non ha un fondo suo**, e questa è la parte da non disfare: carta e grana sono quelle
+  della pagina, che passano sotto il disco senza cuciture. Il campo di vinili aveva invece una
+  sfumatura opaca in fondo per rendere leggibile la didascalia sopra i dischi che le passavano
+  dietro, e quella campitura piatta contro la grana della pagina è esattamente il difetto
+  descritto più su ("una campitura piatta contro una granulosa dello stesso colore si vede") —
+  andava raccordata a mano. Con un disco solo dietro la didascalia non passa niente, quindi la
+  sfumatura non serve e il problema non esiste: **non reintrodurla.**
+  `scopri-stage-header` resta montato anche durante il caricamento, ma **svuotato**: quello
+  che sparisce è il suo contenuto — barra di ricerca, "Nuova ricerca" — dietro
+  `{!loading && (...)}`, non il contenitore. Stesso trattamento per `activeLabel` (il titolo
+  tipo "Malinconico"): si aggiorna insieme a `setResults`, non all'avvio della ricerca, quindi
+  senza una guardia `!loading` in più si vedrebbe il titolo della ricerca PRECEDENTE sopra il
+  disco di quella nuova.
 - **Transizioni di pagina**: `<main transition:name="main-content">` in `BaseLayout`,
   animazioni `ft-slide-in`/`ft-slide-out`. La **direzione** è calcolata dallo script
   inline prima dello swap (ordine di `NAV_LINKS`; pagina fuori nav = più a fondo;
@@ -885,7 +893,7 @@ Reduced-motion centralizzato in fondo al file (copre anche `::view-transition-*`
 `--ft-grana` (l'immagine della grana di stampa) e `--ft-velo` (quanta se ne vede: è per
 tema), `--bottom-nav-h`, `--ft-topbar-h` (la usano in tre: la barra del marchio — su ogni
 pagina —, l'offset `top` della barra di ricerca sticky di Scopri, che le si ferma sotto, e
-il campo di vinili, che occupa lo schermo meno lei), `--ease-fluid`, `--ease-out`
+il loader di Scopri, che occupa lo schermo meno lei), `--ease-fluid`, `--ease-out`
 (riusare questi easing, non inventarne).
 Impostate a runtime, non in `:root`: `--ft-slide-in-x` / `--ft-slide-out-x` (verso della
 transizione di pagina, scritte su `<html>` da `BaseLayout`) e `--sk-delay` (sfasamento
@@ -1015,10 +1023,14 @@ ancora visto niente.*
   (`ft-scopri-rise`/`-fall`, verso corretto da qualunque pagina, non solo da Home), i
   sottofiltri sticky in alto. Costruito e verificato solo in build/JS-DOM
   (`npm run test:overlay`), non a occhio in un browser reale.
-  *`VinylLoader` (il "campo di vinili", vedi Convenzioni) e i tre risultati in griglia sono
-  stati guardati a schermo con `vercel dev` il 2026-09-18, tema chiaro e scuro, desktop e
-  mobile (375px) — inclusa la corsa in cui l'utente affina mentre i dischi si stanno ancora
-  assestando.*
+  *I tre risultati in griglia sono stati guardati a schermo con `vercel dev` il
+  2026-09-18, tema chiaro e scuro, desktop e mobile (375px).*
+  **Nuovo (2026-09-19): `VinylLoader` è tornato al disco singolo con la puntina** (vedi
+  Convenzioni) e va riguardato a occhio: il braccio argento su entrambi i temi, la discesa
+  all'avvio, e soprattutto **l'uscita** — la puntina deve sollevarsi prima che le card
+  compaiano, e se si affina mentre si sta alzando deve riscendere senza strappi. Guardato
+  finora solo come fotogrammi fissi renderizzati fuori dal sito (component reale + CSS
+  buildato, tema chiaro e scuro), mai nel flusso vero.
 - `ScopriApp`: ricerca/history con `?r=`, `?mood=`, `?atmo=`, `?source=favorites`
   (back/forward, reload), overlay che non fa ripartire la ricerca sotto.
   *Fatto su desktop: la chiusura dell'overlay (click fuori) non ricarica più — vedi la
@@ -1144,6 +1156,12 @@ le vuole così, e senza canali `<alpha-value>` non funziona). Conseguenze da sap
    erano `shadow-[...rgba(36,28,21,0.22)]` e sul fondo scuro sparivano; il perno della
    puntina in `VinylLoader` era `stroke="#241C15"`. Ora leggono `var(--ft-ink)` e
    `currentColor`. Se ne aggiungi altri, stessa regola.
+   **L'eccezione, dichiarata:** il braccio del giradischi in `VinylLoader` è argento
+   *cablato* (2026-09-19), e deve restarlo. Non è una svista dello stesso tipo: quello è
+   metallo, cioè contenuto, non una superficie del sito — legarlo al tema lo farebbe sparire
+   dentro il disco sul chiaro o dentro il fondo sullo scuro. Stessa logica delle atmosfere e
+   dei toni dei generi. La regola vera non è "mai colori fissi", è **"le superfici seguono il
+   tema, le identità no"**.
 
 **Il tema si applica PRIMA del primo paint**, da uno script inline in `<head>` di
 `BaseLayout`, e **va riapplicato a ogni navigazione**. Non è una precauzione: allo swap il
@@ -1183,15 +1201,15 @@ barra del browser resta color carta sopra un sito scuro.
 - I 5 modali Collezione (ora coperti solo dallo shim `global.css`) e le pagine statiche
   (chi-siamo, contatti, privacy, 404).
 - `AlbumChat.jsx` è codice morto: decidere se rimuoverlo.
-- **`VinylLoader` — morph verso le card vere, non ancora fatto.** Oggi il passaggio dalla
-  fase "selezione" ai tre `ScopriResultCard` è un taglio netto: il campo di vinili si
-  smonta, la griglia entra con `.ft-rise` (fade-up). L'idea futura è che il disco scelto
-  scivoli/si allarghi fino a diventare la copertina vera nella sua posizione finale, invece
-  di sparire e farla ricomparire altrove. Non banale: bisogna far combaciare le coordinate
-  virtuali del campo (100×140, vedi Convenzioni) con la posizione reale di ogni card nella
-  griglia — che cambia per 1/2/3 colonne e mobile/desktop — quindi serve misurare il DOM
-  reale (`getBoundingClientRect` sulle card) prima di poter animare l'uno nell'altro. Voluto
-  esplicitamente per dopo (2026-09-18), non è stato scartato.
+- **`VinylLoader` — morph verso le card vere, non ancora fatto.** Oggi il passaggio dal
+  loader ai tre `ScopriResultCard` è un taglio netto: sollevata la puntina il disco si
+  smonta, la griglia entra con `.ft-rise` (fade-up). L'idea futura è che il disco scivoli/si
+  allarghi fino a diventare la copertina vera nella sua posizione finale, invece di sparire e
+  farla ricomparire altrove. Non banale: serve misurare il DOM reale
+  (`getBoundingClientRect` sulle card, la cui posizione cambia per 1/2/3 colonne e
+  mobile/desktop) prima di poter animare l'uno nell'altro. Con un disco solo il problema è
+  però più semplice di prima, quando i dischi da far combaciare erano tre e vivevano in un
+  sistema di coordinate virtuale tutto suo. Voluto esplicitamente per dopo, non scartato.
 
 ### In corso adesso
 - **Sloggamento periodico — diagnosi ancora aperta, registro da tenere.** Non è stato

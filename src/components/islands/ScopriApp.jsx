@@ -371,9 +371,9 @@ export default function ScopriApp() {
   const [avvisoVincoli, setAvvisoVincoli] = useState(""); // tetto raggiunto / doppione
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
-  // Il campo di vinili resta a schermo anche un attimo dopo che `loading`
-  // torna false: ha la sua fase "selezione" da finire. Diventa true solo
-  // quando VinylLoader chiama `onSettled` — non appena i risultati arrivano.
+  // Il disco resta a schermo anche un attimo dopo che `loading` torna false:
+  // la puntina deve uscire di scena. Diventa true solo quando VinylLoader
+  // chiama `onSettled` — non appena i risultati arrivano.
   const [revealResults, setRevealResults] = useState(false);
   // Parte da false: il primo markup e' quello delle visite successive, cosi'
   // non si vede un lampo di testo lungo prima che il localStorage si legga.
@@ -945,7 +945,7 @@ export default function ScopriApp() {
   // indietro.
   //
   // Prima era uno `scrollIntoView` sull'ancora dentro l'header sticky, e con il
-  // campo di vinili diventava un difetto: l'ancora vive in un elemento
+  // loader a schermo pieno diventava un difetto: l'ancora vive in un elemento
   // `sticky`, quindi portarla "a inizio scrollport" scrolla finché l'header
   // raggiunge la sua posizione NATURALE — più in basso di quanto serva. Il
   // loader, che occupa tutto lo schermo sotto la barra del marchio, finiva
@@ -1291,7 +1291,7 @@ export default function ScopriApp() {
         {searchActive ? (
           <>
             {/* Il contenitore resta montato anche durante il caricamento, ma
-                svuotato: il campo di vinili deve occupare tutto lo schermo. */}
+                svuotato: il loader deve occupare tutto lo schermo. */}
             <div
               className={`scopri-stage-header -mx-5 sm:-mx-6 lg:-mx-10 px-5 sm:px-6 lg:px-10 ${loading ? "" : "pb-4"}`}
             >
@@ -1400,7 +1400,7 @@ export default function ScopriApp() {
                 `!loading`: `activeLabel` resta quello della ricerca PRECEDENTE
                 finché i risultati nuovi non arrivano (si aggiorna insieme a
                 `setResults`, non all'avvio) — senza questa guardia si vedrebbe
-                il titolo vecchio sopra il campo di vinili della ricerca nuova. */}
+                il titolo vecchio sopra il disco della ricerca nuova. */}
             {activeLabel && !loading && (
               <h1 className="text-screen-title text-ink mt-5">{activeLabel}</h1>
             )}
@@ -1485,10 +1485,10 @@ export default function ScopriApp() {
               </div>
             ) : null}
 
-            {/* Resta montato anche un attimo dopo `loading`: ha la sua fase
-                di selezione da finire (vedi VinylLoader). Se l'utente affina
+            {/* Resta montato anche un attimo dopo `loading`: ha la puntina da
+                far uscire di scena (vedi VinylLoader). Se l'utente affina
                 prima che finisca, `loading` torna true e il componente
-                stesso torna alla fase di ricerca senza essere smontato —
+                stesso rimette giù il braccio senza essere smontato —
                 non c'è bisogno di una `key` qui: il montaggio/smontaggio
                 naturale a inizio/fine ricerca è già il reset. */}
             {(loading || (hasResults && !revealResults)) && (
@@ -1496,11 +1496,7 @@ export default function ScopriApp() {
               // sotto la barra del marchio, deve toccare i bordi come lei
               // (stesso trucco di .scopri-stage-header qui sopra)
               <div className="-mx-5 sm:-mx-6 lg:-mx-10">
-                <VinylLoader
-                  loading={loading}
-                  resultCount={results?.length || 3}
-                  onSettled={() => setRevealResults(true)}
-                />
+                <VinylLoader loading={loading} onSettled={() => setRevealResults(true)} />
               </div>
             )}
 
