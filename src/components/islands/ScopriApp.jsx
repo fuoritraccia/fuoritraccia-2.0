@@ -7,6 +7,7 @@ import { pickMonoliti } from "../../data/genres";
 import { MOSTRA_TOGGLE_SORGENTE } from "../../data/features";
 import { listFavorites } from "../../lib/library";
 import { getAuthState } from "../../lib/auth";
+import { readCover, writeCover } from "../../lib/coverCache";
 import { ATMOSPHERES, SURPRISE_PROMPT, getAtmosphere, pickAtmospherePrompt } from "../../data/atmospheres";
 
 /**
@@ -273,6 +274,57 @@ function moodHref(text) {
   return `/?mood=${encodeURIComponent(text)}`;
 }
 
+/**
+ * Precarica le copertine dei risultati MENTRE il disco gira, cosi' quando la
+ * card si rivela il bitmap e' gia' nella cache del browser e non solo l'URL
+ * e' noto. Senza, `AlbumCover` partiva al proprio mount — che coincide con
+ * l'istante in cui testo/titolo sono gia' a schermo — e per un attimo il
+ * riquadro restava vuoto in attesa della rete.
+ *
+ * Scrive nella STESSA cache di modulo che legge `AlbumCover`
+ * (`readCover`/`writeCover`): quando la card monta, la trova gia' risolta e
+ * non rifa' la richiesta. Se una copertina non risponde in tempo, il
+ * `timeoutMs` la lascia al meccanismo esistente di `AlbumCover` (skeleton +
+ * fade-in): questa funzione non introduce un fallback nuovo, e' solo un
+ * anticipo di uno che c'e' gia'.
+ */
+function precaricaCopertine(albums, timeoutMs = 2500) {
+  return Promise.all(
+    (albums || []).map((a) => precaricaUnaCopertina(a?.artist, a?.title, timeoutMs))
+  );
+}
+
+function precaricaUnaCopertina(artist, title, timeoutMs) {
+  if (!artist || !title) return Promise.resolve();
+  if (readCover(artist, title) !== undefined) return Promise.resolve(); // già nota
+
+  return new Promise((resolve) => {
+    let fatto = false;
+    const timer = setTimeout(finisci, timeoutMs);
+    function finisci() {
+      if (fatto) return;
+      fatto = true;
+      clearTimeout(timer);
+      resolve();
+    }
+    const url = `/.netlify/functions/cover?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`;
+    fetch(url)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const found = (d && d.cover_url) || null;
+        writeCover(artist, title, found);
+        if (!found) return finisci();
+        // Non solo l'URL: anche la cache HTTP del browser, cosi' l'<img>
+        // vera che `AlbumCover` monterà al reveal la trova già scaricata.
+        const img = new Image();
+        img.onload = finisci;
+        img.onerror = finisci;
+        img.src = found;
+      })
+      .catch(finisci);
+  });
+}
+
 // Riga di chip a scorrimento orizzontale — stesso pattern di CardRow (fade sul
 // bordo destro per far capire che continua). Usata sia per i sottofiltri IA
 // (modalità web) sia per le atmosfere (modalità "dai tuoi salvati").
@@ -385,6 +437,9 @@ export default function ScopriApp() {
   const recognitionRef = useRef(null);
   const scrollPendingRef = useRef(false);
   const stageRef = useRef(null); // contenitore scrollabile — anche perno dello swipe-to-close
+  // Promise del precaricamento copertine in corso: `VinylLoader.onSettled`
+  // la attende prima di rivelare le card (vedi `precaricaCopertine`).
+  const coverPreloadRef = useRef(Promise.resolve());
 
   const hasResults = Array.isArray(results) && results.length > 0;
   const rimastiVincoli = MAX_VINCOLI - activeFilters.length;
@@ -413,6 +468,7 @@ export default function ScopriApp() {
     reqIdRef.current++;
     baseIntentRef.current = ft.intent || ft.promptText || "";
     const filters = Array.isArray(ft.activeFilters) ? ft.activeFilters : [];
+    coverPreloadRef.current = precaricaCopertine(ft.albums);
     setLoading(false);
     setError("");
     setResults(ft.albums && ft.albums.length ? ft.albums : null);
@@ -454,6 +510,7 @@ export default function ScopriApp() {
 
   function commitView({ promptText, label, albums, subs, url, histMode, intent, extra = {} }) {
     if (intent != null) baseIntentRef.current = intent;
+    coverPreloadRef.current = precaricaCopertine(albums);
     setResults(albums);
     setSubfilters(subs);
     setActiveLabel(label);
@@ -1291,17 +1348,26 @@ export default function ScopriApp() {
         {searchActive ? (
           <>
             {/* Il contenitore resta montato anche durante il caricamento, ma
-                svuotato: il loader deve occupare tutto lo schermo. */}
+                svuotato: il loader deve occupare tutto lo schermo.
+                Gated su `revealResults`, non su `!loading`: `VinylLoader`
+                resta a schermo (col braccio che si solleva) per un attimo
+                anche DOPO che `loading` è già `false` (vedi `VinylLoader`,
+                `EXIT_MS`). Con `!loading` questa barra spuntava mentre il
+                disco era ancora lì, a schermo intero, e lo schiacciava di
+                scatto per farle posto. Aspettando `revealResults` — lo
+                stesso segnale che rivela le card — il disco sparisce del
+                tutto PRIMA che barra/chip/titolo compaiano: mai
+                compresenza, quindi mai un ridimensionamento a metà. */}
             <div
               className={`scopri-stage-header -mx-5 sm:-mx-6 lg:-mx-10 px-5 sm:px-6 lg:px-10 ${loading ? "" : "pb-4"}`}
             >
-              {!loading && (
+              {revealResults && (
                 /* Niente `flex-wrap` qui: su un telefono stretto la barra si
                    prende tutta la riga e il pulsante finirebbe a capo, cioè una
                    seconda riga fissa rubata ai risultati. La barra è `flex-1
                    min-w-0` e si stringe, il pulsante `shrink-0` e sotto `sm`
                    resta la sola icona — il testo torna dove c'è spazio. */
-                <div className="flex items-center gap-2">
+                <div className="ft-rise flex items-center gap-2">
                   {searchBar}
                   {/* Senza questo si resta dentro lo stesso thread per sempre:
                       la barra affina, e l'unico modo di ripartire puliti sarebbe
@@ -1332,7 +1398,7 @@ export default function ScopriApp() {
                 (selezionati, si tolgono col tap), poi le proposte del modello,
                 infine l'unica leva fissa — e fuori dalla zona fissa, che è
                 tornata a contenere la sola barra. */}
-            {hasResults && source !== "favorites" && (
+            {revealResults && hasResults && source !== "favorites" && (
               <ChipRow>
                 {activeFilters.map((f) => (
                   <Chip
@@ -1364,7 +1430,7 @@ export default function ScopriApp() {
 
             {/* In modalità "dai tuoi salvati" le pill delle atmosfere fanno il
                 lavoro dei sottofiltri: stesso posto, stesso ruolo. */}
-            {hasResults && source === "favorites" && (
+            {revealResults && hasResults && source === "favorites" && (
               <ChipRow>
                 {ATMOSPHERES.map((a) => (
                   <Chip
@@ -1381,7 +1447,7 @@ export default function ScopriApp() {
 
             {/* Il tetto si vede ARRIVARE, non si scopre sbattendoci contro:
                 la riga compare quando ne resta uno solo. */}
-            {hasResults && source !== "favorites" && (avvisoVincoli || rimastiVincoli <= 1) && (
+            {revealResults && hasResults && source !== "favorites" && (avvisoVincoli || rimastiVincoli <= 1) && (
               <p
                 aria-live="polite"
                 className={`text-[12px] mt-2 ${avvisoVincoli ? "text-accent-text" : "text-ink-muted"}`}
@@ -1397,12 +1463,17 @@ export default function ScopriApp() {
                 volta, e tenerlo fisso costava ~50px di schermo per
                 un'informazione che dopo il primo secondo non serve più. Con lui
                 scendono i chip: in alto resta inchiodata la sola barra.
-                `!loading`: `activeLabel` resta quello della ricerca PRECEDENTE
-                finché i risultati nuovi non arrivano (si aggiorna insieme a
-                `setResults`, non all'avvio) — senza questa guardia si vedrebbe
-                il titolo vecchio sopra il disco della ricerca nuova. */}
-            {activeLabel && !loading && (
-              <h1 className="text-screen-title text-ink mt-5">{activeLabel}</h1>
+                `revealResults`: `activeLabel` resta quello della ricerca
+                PRECEDENTE finché i risultati nuovi non arrivano (si aggiorna
+                insieme a `setResults`, non all'avvio) — senza questa guardia
+                si vedrebbe il titolo vecchio sopra il disco della ricerca
+                nuova. Non basta più `!loading`: `VinylLoader` resta a
+                schermo (braccio che si solleva) un attimo anche dopo che
+                `loading` è già `false` — aspettare `revealResults` (lo
+                stesso segnale delle card) evita che il titolo compaia
+                mentre il disco è ancora lì, a schermo intero. */}
+            {activeLabel && revealResults && (
+              <h1 className="ft-rise text-screen-title text-ink mt-5">{activeLabel}</h1>
             )}
 
             {/* Il toggle è spento da `MOSTRA_TOGGLE_SORGENTE`: "Dai tuoi salvati"
@@ -1496,7 +1567,19 @@ export default function ScopriApp() {
               // sotto la barra del marchio, deve toccare i bordi come lei
               // (stesso trucco di .scopri-stage-header qui sopra)
               <div className="-mx-5 sm:-mx-6 lg:-mx-10">
-                <VinylLoader loading={loading} onSettled={() => setRevealResults(true)} />
+                <VinylLoader
+                  loading={loading}
+                  onSettled={() => {
+                    // Bug delle copertine vuote: il braccio ha finito di
+                    // sollevarsi, ma le card non si rivelano finché anche
+                    // il precaricamento (avviato quando gli album sono
+                    // diventati noti, vedi `commitView`/`applyState`) non è
+                    // a sua volta concluso — `precaricaCopertine` ha già il
+                    // suo timeout di sicurezza, quindi questo `.then` non
+                    // resta mai appeso.
+                    coverPreloadRef.current.then(() => setRevealResults(true));
+                  }}
+                />
               </div>
             )}
 

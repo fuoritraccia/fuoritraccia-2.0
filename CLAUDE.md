@@ -790,6 +790,31 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   discesa torna in vigore e il browser la fa ripartire da sola: nessun ref, nessuna guardia,
   nessun `onSettled` in ritardo su una ricerca già ripartita. `resultCount` **non esiste
   più**: serviva a scegliere su quanti target convergere, e un disco solo non ha target.
+  **`onSettled` non basta più da solo a rivelare le card (2026-09-20).** Barra/chip/titolo
+  e le tre `ScopriResultCard` erano gated su `!loading`/`hasResults`, che diventano veri
+  nello stesso istante in cui arrivano i dati — non quando il braccio ha finito di sollevarsi.
+  Per `EXIT_MS` il disco (ancora a schermo intero, ancora animato) si ritrovava ad avere
+  sopra di sé una barra e dei chip appena comparsi, che gli rubavano spazio: sembrava
+  rimpicciolirsi di scatto a metà animazione. Ora barra, "Nuova ricerca", chip e `activeLabel`
+  sono gated su `revealResults` (lo stesso segnale delle card), non su `!loading`/`hasResults`:
+  il disco resta SEMPRE a schermo intero per tutta la sua vita — mai compresenza con altro —
+  e quando sparisce, tutto il resto compare insieme, nello stesso frame. Vale anche per un
+  affinamento su una ricerca già viva: prima i chip restavano visibili (dati vecchi) per
+  tutto il caricamento e solo barra/titolo sparivano e ripopavano a scatto; ora tutto si
+  nasconde durante il caricamento e riappare insieme, come al primo avvio.
+  **Le copertine vuote per un attimo erano un bug distinto, stesso momento.** Le tre card
+  hanno sempre `index < 3`, quindi `priority` sempre vera: `AlbumCover` partiva a scaricare
+  la copertina solo al MONTAGGIO, che coincideva con l'istante di reveal — testo già a
+  schermo, immagine no. `precaricaCopertine`/`precaricaUnaCopertina` in `ScopriApp.jsx`
+  avviano il fetch (stessa funzione `cover`, stessa cache `coverCache.js`) appena gli album
+  sono noti — cioè mentre il disco gira ancora — e scaldano anche la cache HTTP del browser
+  con `new Image()`, non solo l'URL. `VinylLoader.onSettled` attende quella promise (con un
+  timeout di sicurezza di 2500ms) prima di rivelare le card: se il precaricamento è già
+  concluso (il caso comune, dato che `EXIT_MS` è 720ms e una copertina iTunes gira sugli
+  80ms) `AlbumCover` trova la cache già scritta e monta l'immagine vera al primo render,
+  senza passare dallo skeleton. Se scade il timeout, `AlbumCover` fa comunque il suo
+  fallback esistente (skeleton + fade-in): non è stato aggiunto nessuno stato nuovo, solo un
+  anticipo di uno che c'era già.
   **Colori.** Il vinile resta bruno scuro in entrambi i temi (identità di contenuto, non
   superficie — stessa logica delle atmosfere), con un filetto in `--ft-ink` (che si capovolge
   col tema, come `--ft-rule-soft`) che lo stacca dal fondo anche quando il fondo è scuro
@@ -1031,6 +1056,14 @@ ancora visto niente.*
   compaiano, e se si affina mentre si sta alzando deve riscendere senza strappi. Guardato
   finora solo come fotogrammi fissi renderizzati fuori dal sito (component reale + CSS
   buildato, tema chiaro e scuro), mai nel flusso vero.
+  **Nuovo (2026-09-20), da uno screen recording ma non ancora riguardato dal vivo**: due
+  correzioni al reveal di `ScopriApp` — barra/chip/titolo ora aspettano `revealResults`
+  invece di `!loading`/`hasResults` (il disco non deve più convivere un attimo con loro a
+  schermo intero), e le copertine dei tre risultati vengono precaricate mentre il disco gira
+  (`precaricaCopertine` in `ScopriApp.jsx`) invece di partire al montaggio della card. Scritte
+  e ragionate sul codice reale, mai viste in `vercel dev`: da guardare in particolare il primo
+  caricamento dopo un'atmosfera, un affinamento su una ricerca già viva, e — con throttling di
+  rete — la finestra fra reveal del testo e comparsa della copertina.
 - `ScopriApp`: ricerca/history con `?r=`, `?mood=`, `?atmo=`, `?source=favorites`
   (back/forward, reload), overlay che non fa ripartire la ricerca sotto.
   *Fatto su desktop: la chiusura dell'overlay (click fuori) non ricarica più — vedi la
