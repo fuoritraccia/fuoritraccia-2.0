@@ -624,9 +624,21 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   **direzioni musicali** (`DIRECTIONS_SYSTEM`), se ne pescano **tre a caso** e la chiamata
   vera chiede un album per ciascuna. La diversità diventa un vincolo scritto nella domanda
   invece di una speranza affidata al prompt.
-  Le direzioni di ogni atmosfera stanno in `direzioniCache` (livello di modulo, come
-  `coverCache`): dal secondo tap in poi la chiamata in più sparisce, e la varietà resta
-  perché la casualità sta in **quali tre** si pescano.
+  Le direzioni di ogni atmosfera stanno in **`src/lib/direzioniCache.js`**: dal secondo tap
+  in poi la chiamata in più sparisce, e la varietà resta perché la casualità sta in **quali
+  tre** si pescano — non nel richiederne sei ogni volta.
+  **Dal 2026-09-21 sopravvive ai reload, non solo ai cambi pagina** (era una `Map` a livello
+  di modulo, come `coverCache`). La differenza non è teorica: `/scopri` fa reload VERI —
+  "Nuova ricerca" è `location.href = "/"` — quindi quella Map si svuotava di continuo e
+  quasi ogni ricerca ripagava il round trip della fase 1, che sta **prima** della ricerca
+  vera e quindi si somma tutto all'attesa. **Misurato** (backend finto: direzioni 1,8s,
+  album 2,2s, copertine lente): 5309ms a cache fredda → **3297ms a cache calda**.
+  Si persistono **solo le otto atmosfere** (`atmo:<key>`), non le ricerche digitate: le
+  atmosfere si ripetono e sono otto, una frase scritta a mano quasi mai è identica due
+  volte — così lo spazio è limitato per costruzione invece che da una potatura da
+  mantenere. C'è una `VERSIONE` nel file: cambiarla invalida tutto il salvato, ed è quello
+  che va fatto se si riscrive `DIRECTIONS_SYSTEM`, o si continueranno a servire direzioni
+  generate col prompt vecchio per trenta giorni.
   **Si attivano solo se la richiesta è VAGA** — un'atmosfera, o un mood scritto a mano. Se
   l'utente nomina un artista o un disco preciso, la direzione l'ha già data lui e aggiungerne
   tre a caso fa uscire dischi che non c'entrano niente. Fuori gioco anche con
@@ -843,12 +855,20 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   avviano il fetch (stessa funzione `cover`, stessa cache `coverCache.js`) appena gli album
   sono noti — cioè mentre il disco gira ancora — e scaldano anche la cache HTTP del browser
   con `new Image()`, non solo l'URL. `VinylLoader.onSettled` attende quella promise (con un
-  timeout di sicurezza di 2500ms) prima di rivelare le card: se il precaricamento è già
-  concluso (il caso comune, dato che `EXIT_MS` è 720ms e una copertina iTunes gira sugli
-  80ms) `AlbumCover` trova la cache già scritta e monta l'immagine vera al primo render,
-  senza passare dallo skeleton. Se scade il timeout, `AlbumCover` fa comunque il suo
-  fallback esistente (skeleton + fade-in): non è stato aggiunto nessuno stato nuovo, solo un
-  anticipo di uno che c'era già.
+  timeout di sicurezza, `COVER_PRELOAD_TIMEOUT_MS`) prima di rivelare le card: se il
+  precaricamento è già concluso `AlbumCover` trova la cache già scritta e monta l'immagine
+  vera al primo render, senza passare dallo skeleton. Se scade il timeout, `AlbumCover` fa
+  comunque il suo fallback esistente (skeleton + fade-in): non è stato aggiunto nessuno
+  stato nuovo, solo un anticipo di uno che c'era già.
+  **Quel tetto è 600ms, e deve restare sotto `EXIT_MS` (720ms) — 2026-09-21.** È la durata
+  della risalita della puntina, che avviene comunque: finché l'attesa delle copertine ci sta
+  dentro, **non costa un millisecondo**, è nascosta da un'animazione già dovuta. Era 2500ms,
+  ed era sbagliato su entrambi i fronti: in produzione le copertine ci mettono molto di più
+  (caso peggiore osservato: 19 secondi), quindi quel tetto si spendeva **per intero e senza
+  risultato** — due secondi e mezzo di disco che gira in più, e il riquadro vuoto lo stesso.
+  Il peggio dei due mondi. **Misurato** sullo stesso banco di prova: 6925ms → 5309ms al
+  primo tap, solo per questa riga. Chi lo rialza sopra `EXIT_MS` rimette in conto tempo che
+  l'utente aspetta davvero.
   **Irrobustimento di `precaricaCopertine` (2026-09-21), che NON era la causa del blocco.**
   La promise per copertina non chiama mai `reject`, ma un throw dentro l'executor di una
   `new Promise` diventa un rifiuto automatico — e `coverPreloadRef.current.then(...)` non

@@ -8,6 +8,7 @@ import { MOSTRA_TOGGLE_SORGENTE } from "../../data/features";
 import { listFavorites } from "../../lib/library";
 import { getAuthState } from "../../lib/auth";
 import { readCover, writeCover } from "../../lib/coverCache";
+import { leggiDirezioni, scriviDirezioni } from "../../lib/direzioniCache";
 import { ATMOSPHERES, SURPRISE_PROMPT, getAtmosphere, pickAtmospherePrompt } from "../../data/atmospheres";
 
 /**
@@ -156,9 +157,11 @@ Usa nomi che un ascoltatore normale riconosce (reggae, bossa nova, cantautorato 
 Etichette brevi (1-3 parole), minuscole. Niente nomi di artisti, niente titoli di album.
 Rispondi solo con JSON: {"direzioni":["...","..."]}`;
 
-// Cache a livello di MODULO, come coverCache: sopravvive ai cambi pagina
-// perche' le view transition rimontano le isole ma non ricaricano il contesto JS.
-const direzioniCache = new Map();
+// La cache delle direzioni vive in `lib/direzioniCache.js`: era una Map a
+// livello di modulo (sopravviveva ai cambi pagina ma non a un reload, e qui i
+// reload veri capitano — "Nuova ricerca" fa `location.href = "/"`), quindi
+// quasi ogni ricerca ripagava il round trip della fase 1. Ora le otto
+// atmosfere restano in localStorage; vedi il file per il perché solo quelle.
 
 function chiaveRicerca(atmoKey, promptText) {
   return atmoKey ? `atmo:${atmoKey}` : `q:${String(promptText).trim().toLowerCase()}`;
@@ -300,7 +303,23 @@ function moodHref(text) {
  * fade-in): questa funzione non introduce un fallback nuovo, e' solo un
  * anticipo di uno che c'e' gia'.
  */
-function precaricaCopertine(albums, timeoutMs = 2500) {
+/**
+ * Quanto il reveal aspetta le copertine prima di mostrare le card comunque.
+ *
+ * **600ms non è un numero a caso: è meno di `EXIT_MS` (720ms), la durata della
+ * risalita della puntina.** Quel gesto deve avvenire in ogni caso, quindi
+ * finché l'attesa delle copertine ci sta dentro **non costa un millisecondo**:
+ * è interamente nascosta da un'animazione che sarebbe successa lo stesso.
+ * Era 2500ms, ed era la scelta sbagliata su entrambi i fronti: in produzione le
+ * copertine ci mettono molto di più (nel caso peggiore osservato, 19 secondi),
+ * quindi quel tetto si spendeva **per intero e senza risultato** — due secondi e
+ * mezzo di disco che gira in più, e il riquadro della copertina vuoto lo stesso.
+ * Il peggio dei due mondi. Chi lo rialza si assicuri che resti sotto `EXIT_MS`,
+ * o torna a essere tempo che l'utente aspetta davvero.
+ */
+const COVER_PRELOAD_TIMEOUT_MS = 600;
+
+function precaricaCopertine(albums, timeoutMs = COVER_PRELOAD_TIMEOUT_MS) {
   // `.catch(() => {})` non e' decorazione: questa promise governa `revealResults`
   // (vedi `onSettled` piu' sotto), e un singolo rifiuto — anche per una causa
   // impossibile da prevedere, come un carattere malformato in un titolo che fa
@@ -693,12 +712,12 @@ export default function ScopriApp() {
     // barra di ricerca — solo toccando le 8 atmosfere, che hanno `atmoKey`.
     const richiestaVaga = !artistOnly && (Boolean(atmoKey) || vaga);
     if (!fromFavorites && !filtersActive.length && !pin && !exclude && richiestaVaga) {
-      let tutte = direzioniCache.get(chiaveV);
+      let tutte = leggiDirezioni(chiaveV);
       if (!tutte) {
         try {
           tutte = await fetchDirections(promptText);
           if (reqId !== reqIdRef.current) return;
-          if (tutte.length >= 3) direzioniCache.set(chiaveV, tutte);
+          if (tutte.length >= 3) scriviDirezioni(chiaveV, tutte);
         } catch {
           tutte = [];
         }
