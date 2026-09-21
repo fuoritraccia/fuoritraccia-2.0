@@ -1584,9 +1584,14 @@ export default function ScopriApp() {
             )}
 
             {revealResults && hasResults && (
+              // Lista impilata, non più griglia a tre colonne: le card sono
+              // ora righe orizzontali (cover piccola + testo, vedi
+              // ScopriResultCard), e una riga stretta dentro una colonna di
+              // griglia sarebbe stata schiacciata. Una sotto l'altra a ogni
+              // larghezza, come già succedeva solo su mobile.
               <div
                 key={`res-${viewNonce}`}
-                className="ft-rise mt-8 grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-6"
+                className="ft-rise mt-8 flex flex-col gap-3"
               >
                 {results.map((album, i) => (
                   <ScopriResultCard key={`${album.artist}-${album.title}`} album={album} index={i} />

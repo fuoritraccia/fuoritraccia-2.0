@@ -129,8 +129,9 @@ delle piattaforme di ascolto — disegnati in casa, non i marchi ufficiali: vedi
 schermo pieno, con la puntina del giradischi che scende all'inizio e si solleva quando i
 risultati sono pronti — non uno skeleton. Il "campo di vinili" a N dischi fluttuanti che
 stava qui per un giorno è stato tolto, vedi Convenzioni),
-`ScopriResultCard.jsx` (risultato: copertina grande,
-poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimensione).
+`ScopriResultCard.jsx` (risultato: riga orizzontale compatta — copertina piccola a sinistra,
+anno · genere in `font-mono` poi titolo, artista, descrizione a destra. Tutte della stessa
+dimensione — 2026-09-21, era copertina grande sopra e testo sotto, vedi Convenzioni).
 
 ## Stato attuale
 
@@ -182,8 +183,9 @@ poi anno · genere in `font-mono`, titolo, artista. Tutte della stessa dimension
   (arrivo con `?mood=`/`?atmo=`/`?r=`/`?source=` già in URL — tap su un'atmosfera/genere in
   Home, "I monoliti", la barra di Home — oppure dopo una ricerca fatta qui): in alto resta
   **fissa solo la barra**; titolo e chip scorrono via, `VinylLoader` durante l'attesa, e i
-  tre `ScopriResultCard` in griglia —
-  **tutti della stessa dimensione**, tre in riga da `sm` in su, uno sotto l'altro su mobile.
+  tre `ScopriResultCard` in lista —
+  **tutti della stessa dimensione**, impilati uno sotto l'altro a ogni larghezza (non più tre
+  in griglia da `sm` in su, vedi Convenzioni: "Card risultato — formato compatto").
   Nessuna card "principale" più grande: sono tre proposte pari. Il fondo è la stessa carta
   del resto del sito: a distinguere l'evento sono lo schermo pieno senza chrome e la
   transizione con cui ci si entra, non un tema diverso.
@@ -401,6 +403,16 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   `window.dispatchEvent(new CustomEvent("ft:open-album", { detail:{ album } }))`.
   L'accordion in-place delle card è stato rimosso. `.card-accordion` in `global.css` resta
   **solo** per il "Chiedi a FUORITRACCIA" dentro `AlbumInfoPanel`.
+- **Card risultato — formato compatto (2026-09-21).** `ScopriResultCard` era copertina grande
+  sopra e testo sotto, in griglia a tre colonne da `sm` in su. Ora è una riga orizzontale —
+  copertina piccola (`w-20`/`w-24`) a sinistra, testo a destra, tutto dentro un'unica
+  `.card.card-interactive.ft-carta` (stesso trattamento di `MediaCard`, non solo sulla
+  copertina come nel formato precedente) — impilata verticalmente a ogni larghezza, non più a
+  tre colonne: una riga stretta dentro una cella di griglia sarebbe stata schiacciata. Il
+  motivo: un tap apre comunque l'overlay di dettaglio, quindi una copertina enorme costava
+  scroll (specie su mobile, tre card una sotto l'altra) senza portare interazione in più. La
+  descrizione va in `line-clamp-2` — a questa larghezza non c'è spazio per il testo intero,
+  e comunque lo si legge nell'overlay dopo il tap.
 - **Preferiti = account, mai il browser.** Sorgente unica `src/lib/library.js`: store a
   livello di modulo (stesso schema di `auth.js`) sopra la tabella `favorites`, letto dalle
   isole con `useFavorites()`. Lo store è agganciato a `subscribeAuth`: al logout `items` si
@@ -1056,14 +1068,33 @@ ancora visto niente.*
   compaiano, e se si affina mentre si sta alzando deve riscendere senza strappi. Guardato
   finora solo come fotogrammi fissi renderizzati fuori dal sito (component reale + CSS
   buildato, tema chiaro e scuro), mai nel flusso vero.
-  **Nuovo (2026-09-20), da uno screen recording ma non ancora riguardato dal vivo**: due
-  correzioni al reveal di `ScopriApp` — barra/chip/titolo ora aspettano `revealResults`
-  invece di `!loading`/`hasResults` (il disco non deve più convivere un attimo con loro a
-  schermo intero), e le copertine dei tre risultati vengono precaricate mentre il disco gira
-  (`precaricaCopertine` in `ScopriApp.jsx`) invece di partire al montaggio della card. Scritte
-  e ragionate sul codice reale, mai viste in `vercel dev`: da guardare in particolare il primo
-  caricamento dopo un'atmosfera, un affinamento su una ricerca già viva, e — con throttling di
-  rete — la finestra fra reveal del testo e comparsa della copertina.
+  **(2026-09-20) Sincronizzazione del reveal con `revealResults` — verificata da uno screen
+  recording reale del 2026-09-21, estraendo i fotogrammi.** Confermato: il disco ora sparisce
+  del tutto in un frame e barra/chip/titolo/card compaiono nel frame successivo con
+  `ft-rise` (fade-up ~400ms) — nessun ridimensionamento a metà animazione, il difetto
+  originale è chiuso. La sensazione di "non perfettamente fluido" riferita insieme al video è
+  probabilmente il taglio netto disco→contenuto in sé (nessuna dissolvenza incrociata fra i
+  due), non un residuo del vecchio bug: da confermare, non ancora deciso se migliorarlo.
+  **Il precaricamento copertine (`precaricaCopertine`), invece, nello stesso video non basta**:
+  la copertina di un album è rimasta un riquadro piatto per tutti i 19+ secondi della
+  registrazione, ben oltre il timeout di sicurezza di 2500ms. Causa probabile isolata da
+  `api/cover.js` (non verificabile dal vivo dall'ambiente di sviluppo remoto, che non ha
+  accesso in uscita a iTunes/MusicBrainz/Last.fm): il titolo ufficiale su Apple Music ha un
+  prefisso di catalogo ("Ambient 1: Music for Airports" contro "Music for Airports" chiesto),
+  e `matchOk()` lo scarta — Dice sotto soglia e il controllo mutuo delle parole fallisce
+  (le parole in più stanno nel candidato, non nella richiesta) — quindi iTunes, la fonte
+  veloce, salta e la risoluzione cade sul ramo lento MusicBrainz/Cover Art Archive (con
+  retry su 429/503), da cui **non torna entro la finestra della registrazione**. Fix proposto
+  e non ancora scritto: un terzo criterio in `matchOk()` che accetta quando le parole
+  richieste combaciano con la **coda** delle parole del candidato (prefisso di catalogo
+  davanti al titolo vero) senza toccare il caso che il controllo mutuo protegge apposta
+  ("OK Computer" non deve pescare "OK Computer OKNOTOK", dove le parole in più sono un
+  suffisso, non un prefisso — posizione diversa, stesso principio). Va in entrambe le copie
+  (`api/cover.js` e `netlify/functions/cover.js`) e verificato su dischi veri prima di
+  fidarsene, come le altre funzioni di matching del progetto.
+  **Stesso video, terza cosa cambiata**: `ScopriResultCard` è passata a riga orizzontale
+  compatta (vedi Convenzioni, "Card risultato — formato compatto") — scritta subito dopo,
+  mai vista a schermo.
 - `ScopriApp`: ricerca/history con `?r=`, `?mood=`, `?atmo=`, `?source=favorites`
   (back/forward, reload), overlay che non fa ripartire la ricerca sotto.
   *Fatto su desktop: la chiusura dell'overlay (click fuori) non ricarica più — vedi la
