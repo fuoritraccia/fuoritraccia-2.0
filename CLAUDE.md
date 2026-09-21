@@ -649,6 +649,28 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   modello vero: "giornata di sole in spiaggia" → reggae · bossa nova · afrobeat · surf rock ·
   dub · smooth jazz; "post punk inglese anni 80" → gothic rock · cold wave · new wave ·
   positive punk · indie rock · synth pop.
+- **Ogni fetch del percorso di caricamento ha un timeout — e la prima della fila è quella
+  che conta (2026-09-21).** Il sito si è bloccato in produzione: disco che gira, nessun
+  risultato dopo 30 secondi, **nessun errore a schermo**. La causa era `fetchDirections`
+  (fase 1, le direzioni musicali): l'unica `fetch` del flusso senza `AbortController`.
+  È la **prima** chiamata di rete di ogni ricerca vaga, e se la function `gemini` non
+  risponde quell'`await` non si risolve mai: non si arriva nemmeno alla ricerca vera — che
+  un tetto ce l'ha, 28s — quindi `loading` resta `true` per sempre. La rete di sicurezza
+  esisteva ma era installata **dopo** la chiamata che si piantava, il che è peggio di non
+  averla: dà l'impressione che il caso sia coperto.
+  La regola che ne esce: **in `runSearch` ogni `await` che sta PRIMA del `try` principale è
+  un punto in cui il caricamento può restare appeso per sempre**, perché lì nessuno chiama
+  `setLoading(false)`. Oggi sono due e sono entrambi protetti: `fetchDirections`
+  (`DIRECTIONS_TIMEOUT_MS`, 8s — più basso dei 28s della ricerca vera, perché è un di più
+  sulla varietà: se tarda si salta e si cerca lo stesso) e `listFavorites()` (try/catch che
+  mostra un errore). Chi ne aggiunge un terzo lo protegga allo stesso modo.
+  **Come si riproduce senza il backend vero** (è così che è stato trovato, dopo che una
+  prima ipotesi sbagliata era già stata deployata a vuoto): `npm run build`, poi servire
+  `dist/` con un server finto che implementa `/.netlify/functions/*` e sa ritardare a
+  comando ogni singola funzione, e pilotarlo con Playwright campionando lo stato del DOM
+  ogni secondo (loader presente? card? titolo? errore?). Con la finta chiamata "direzioni"
+  che non risponde il difetto si vede subito: 35 secondi di loader immobile. Vale più di
+  qualunque rilettura del codice — la diagnosi fatta "a mente" era stata sbagliata.
 - **Una ricerca in testo libero ha un percorso solo: `avviaRicercaLibera`.** Vale sia per la
   barra di `/scopri` sia per gli arrivi da URL (`?mood=` dalla barra e dai generi della Home,
   `?r=` a un reload). Prima l'avvio da URL chiamava `runSearch` diretto, saltando la
@@ -827,26 +849,16 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   senza passare dallo skeleton. Se scade il timeout, `AlbumCover` fa comunque il suo
   fallback esistente (skeleton + fade-in): non è stato aggiunto nessuno stato nuovo, solo un
   anticipo di uno che c'era già.
-  **Bug grave scoperto in produzione (2026-09-21): la ricerca poteva restare bloccata per
-  sempre, non solo per il timeout.** `precaricaCopertine` costruiva una `new Promise` che non
-  chiamava mai `reject` esplicitamente — ma se `encodeURIComponent(artist)`/`(title)`
-  incontrava un surrogato UTF-16 spaiato (testo generato male da Gemini), lanciava
-  un'eccezione **dentro l'executor**, che JavaScript converte automaticamente in un rifiuto
-  della promise. Il punto debole era `coverPreloadRef.current.then(() => setRevealResults(true))`
-  in `ScopriApp.jsx`: **nessun gestore di rifiuto**. Un solo rifiuto su tre copertine bastava
-  a far sì che `setRevealResults(true)` non scattasse mai — non dopo 2500ms, mai — con
-  `loading` già `false` da un pezzo ma la UI ferma per sempre, senza nessun errore visibile.
-  Corretto su due livelli: `precaricaCopertine` ora ha un `.catch(() => {})` finale (la
-  promise che governa il reveal non si rifiuta più, qualunque cosa succeda dentro), e
-  `precaricaUnaCopertina` incapsula in try/catch sia `readCover` sia la costruzione dell'URL,
-  trattando un errore come "copertina non trovata" invece di propagarlo. Aggiunta anche una
-  seconda rete nel punto d'uso (`.then(onSuccess, onError)` invece di un `.then` nudo), per
-  non ripetere l'errore se in futuro qualcos'altro nella catena tornasse a rifiutarsi. **Non
-  verificato dal vivo** (l'ambiente di sviluppo qui non ha accesso in uscita al sito in
-  produzione): diagnosi dedotta rileggendo il codice, coerente con il sintomo riportato
-  (caricamento che non finisce mai, nessun errore a schermo) ma da confermare — se il
-  problema persiste dopo questo fix, il sospetto successivo è un guasto lato backend
-  (Gemini/Discogs), non più questo.
+  **Irrobustimento di `precaricaCopertine` (2026-09-21), che NON era la causa del blocco.**
+  La promise per copertina non chiama mai `reject`, ma un throw dentro l'executor di una
+  `new Promise` diventa un rifiuto automatico — e `coverPreloadRef.current.then(...)` non
+  aveva un gestore di rifiuto, quindi in teoria un rifiuto avrebbe bloccato `revealResults`
+  per sempre. Chiuso comunque su tre livelli (`.catch()` finale su `precaricaCopertine`,
+  try/catch attorno a `readCover` e alla costruzione dell'URL, `.then(onOk, onErr)` nel punto
+  d'uso), ma **va detto chiaro perché non si perda tempo la prossima volta: non era questo il
+  difetto che bloccava il sito.** Ipotesi plausibile, deployata, e il blocco è rimasto
+  identico. La causa vera era `fetchDirections` senza timeout — vedi la convenzione
+  "Ogni fetch del percorso di caricamento ha un timeout".
   **Colori.** Il vinile resta bruno scuro in entrambi i temi (identità di contenuto, non
   superficie — stessa logica delle atmosfere), con un filetto in `--ft-ink` (che si capovolge
   col tema, come `--ft-rule-soft`) che lo stacca dal fondo anche quando il fondo è scuro

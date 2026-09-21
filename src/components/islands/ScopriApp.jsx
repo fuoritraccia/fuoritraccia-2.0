@@ -137,6 +137,18 @@ const LEVA_FISSA = "meno conosciuti";
  */
 const DIRECTIONS_COUNT = 6;
 
+/**
+ * Quanto si aspetta la fase 1 prima di rinunciarci e cercare lo stesso.
+ *
+ * Basso di proposito, e più basso del tetto della ricerca vera (28s): le
+ * direzioni sono un di più sulla varietà, non il risultato. Il modello qui
+ * risponde di norma in 1-2 secondi perché gli si chiedono sei etichette, non
+ * sei dischi verificati; se ci mette otto secondi vuol dire che la function è
+ * in difficoltà, e in quel caso l'utente è servito meglio da tre album un po'
+ * più ovvi che da un disco che gira a vuoto.
+ */
+const DIRECTIONS_TIMEOUT_MS = 8000;
+
 const DIRECTIONS_SYSTEM = `Data una richiesta dell'utente, elenca ${DIRECTIONS_COUNT} generi o sotto-generi musicali DIVERSI TRA LORO che potrebbero risponderle bene.
 Se la richiesta nomina GIA' un genere, una scena, un artista o un'epoca precisa, la direzione l'ha data l'utente: le sei direzioni devono restare DENTRO quel perimetro (sotto-generi, scene, filoni, annate di quel genere) e non allargarsi altrove.
 Solo se la richiesta e' generica (un'atmosfera, un momento della giornata, un contesto d'ascolto) allarga il campo: includi opzioni meno ovvie ma comunque coerenti (per dire: reggae, dub, afrobeat, bossa nova, jazz, folk, musiche popolari di altri paesi), NON limitarti ai generi che il linguaggio comune associa per primi alla richiesta, e copri famiglie sonore lontane tra loro — se una e' elettronica, un'altra sia acustica; se una e' anglosassone, un'altra non lo sia; varia anche le epoche.
@@ -546,22 +558,45 @@ export default function ScopriApp() {
     else window.history.pushState(entry, "", url);
   }
 
-  /** FASE 1: solo etichette. Nessun album, quindi niente verifica Discogs. */
+  /**
+   * FASE 1: solo etichette. Nessun album, quindi niente verifica Discogs.
+   *
+   * **Ha un timeout SUO, ed è la riga che tiene in piedi tutto il resto.**
+   * Questa è la PRIMA chiamata di rete di ogni ricerca vaga, e per un mese è
+   * stata l'unica senza `AbortController`: se la function `gemini` non
+   * rispondeva, l'`await` non si risolveva mai, non si arrivava nemmeno alla
+   * ricerca vera (che un timeout ce l'ha, 28s) e `loading` restava `true` per
+   * sempre — disco che gira all'infinito, nessun errore a schermo, nessun
+   * risultato. Riprodotto in locale con la function finta che non risponde:
+   * 35 secondi di caricamento immobile.
+   * Il tetto è basso apposta (`DIRECTIONS_TIMEOUT_MS`): questa fase è un
+   * miglioramento della varietà, non la ricerca. Se non risponde in fretta si
+   * salta e si cerca lo stesso — chi ha chiesto tre dischi preferisce tre
+   * dischi un po' più ovvi che una schermata bloccata.
+   */
   async function fetchDirections(promptText) {
-    const res = await fetch("/.netlify/functions/gemini", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: GEMINI_MODEL,
-        verifyAlbums: false,
-        payload: {
-          systemInstruction: { parts: [{ text: DIRECTIONS_SYSTEM }] },
-          contents: [{ parts: [{ text: `Richiesta dell'utente: "${promptText}".` }] }],
-          // Alta di proposito: qui serve ventaglio, non la risposta "giusta".
-          generationConfig: { responseMimeType: "application/json", temperature: 0.95 },
-        },
-      }),
-    });
+    const ctrl = new AbortController();
+    const killer = setTimeout(() => ctrl.abort(), DIRECTIONS_TIMEOUT_MS);
+    let res;
+    try {
+      res = await fetch("/.netlify/functions/gemini", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          model: GEMINI_MODEL,
+          verifyAlbums: false,
+          payload: {
+            systemInstruction: { parts: [{ text: DIRECTIONS_SYSTEM }] },
+            contents: [{ parts: [{ text: `Richiesta dell'utente: "${promptText}".` }] }],
+            // Alta di proposito: qui serve ventaglio, non la risposta "giusta".
+            generationConfig: { responseMimeType: "application/json", temperature: 0.95 },
+          },
+        }),
+      });
+    } finally {
+      clearTimeout(killer);
+    }
     const data = await res.json();
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!raw) throw new Error("Risposta vuota");
@@ -613,7 +648,17 @@ export default function ScopriApp() {
     if (fromFavorites) {
       // I preferiti stanno sull'account: da sloggati non c'è nessun pool da
       // cui pescare, e lo diciamo invece di mostrare "non hai ancora salvati".
-      library = await listFavorites();
+      // Il try/catch è della stessa famiglia del timeout su `fetchDirections`:
+      // ogni `await` prima del try principale, se scoppia, lascia `loading` a
+      // true e il disco a girare per sempre. Qui un errore diventa un
+      // messaggio, non una schermata bloccata.
+      try {
+        library = await listFavorites();
+      } catch {
+        setLoading(false);
+        setError("Non riesco a leggere i tuoi salvati. Riprova tra poco.");
+        return;
+      }
       if (library.length === 0) {
         if (intent != null) baseIntentRef.current = intent;
         setResults(null);
