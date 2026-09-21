@@ -97,7 +97,11 @@ module.exports = {
       fontFamily: {
         // Inter 800 SOLO per il logotipo FUORITRACCIA
         logo: ["Inter", "system-ui", "sans-serif"],
-        sans: ["Archivo", "system-ui", "sans-serif"], // titoli, UI, corpo
+        // 2026-09-21: era Archivo. Variable font con asse opsz (non solo wght):
+        // `font-optical-sizing: auto` su `body` (vedi global.css) fa scegliere al
+        // browser il taglio ottico giusto per la dimensione resa, senza bisogno
+        // di regole manuali per titolo/corpo/etichette.
+        sans: ['"Bricolage Grotesque"', "system-ui", "sans-serif"], // titoli, UI, corpo
         mono: ['"Courier Prime"', "ui-monospace", "monospace"], // solo dati catalogo reali
       },
       fontSize: {

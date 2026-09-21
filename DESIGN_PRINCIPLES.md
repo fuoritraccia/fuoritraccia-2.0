@@ -57,7 +57,10 @@ Assegnata per indice via `toneForIndex(i)`, mai a caso.
 ## Tipografia
 
 - **Inter 800** (`font-logo`) — solo il logotipo "FUORITRACCIA".
-- **Archivo** (`font-sans`) — tutto il resto. Scala calma (niente display da poster):
+- **Bricolage Grotesque** (`font-sans`) — tutto il resto (era Archivo, cambiato 2026-09-21).
+  Variable font con asse `opsz` oltre a `wght`: `font-optical-sizing: auto` su `body` lascia
+  scegliere al browser il taglio ottico giusto per la dimensione resa, senza regole per ogni
+  breakpoint. Scala calma (niente display da poster):
   `text-screen-title` (30px) / `text-screen-title-lg` (40px) per il titolo schermata,
   `text-row-title` (20px) per il titolo di una riga, `text-card-title` (15px) per il
   titolo card, 14px per corpo e sottotitoli.

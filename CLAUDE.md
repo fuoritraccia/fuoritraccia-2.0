@@ -883,6 +883,22 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
 - **Metadati catalogo** (anno, etichetta, formato, numero di catalogo): `font-mono`
   (Courier Prime), sentence case o `tracking-meta` (.08em) — mai il tracking pesante di
   prima, mai come stile decorativo per etichette generiche.
+- **`font-sans` è Bricolage Grotesque, non più Archivo (2026-09-21).** Confrontati prima a
+  schermo (mock statico, stesso markup/CSS del sito, font veri) su titolo grande e testo
+  piccolo, in entrambi i temi: Bricolage ha forme più tonde/morbide di Archivo, percepibile
+  soprattutto nel titolo — una scelta di tono, non solo tecnica, decisa guardandoli
+  affiancati. **`font-mono` (Courier Prime, metadati catalogo) e `font-logo` (Inter 800,
+  solo il logotipo) restano invariati**: hanno la propria dichiarazione di `font-family` e
+  vincono sempre su quella ereditata da `body`, qualunque cosa dica `body` — non serve
+  escluderli a mano. Bricolage è un variable font con asse `opsz` oltre a `wght` (Archivo
+  aveva `wdth`+`wght`): `font-optical-sizing: auto` su `body` (`global.css`) lascia scegliere
+  al browser il taglio ottico giusto per la dimensione resa — più sostenuto su tag/chip
+  piccoli, più espressivo sui titoli — senza bisogno di `font-variation-settings` manuali per
+  breakpoint. Tre punti dove il nome del font è cablato, tutti aggiornati insieme: il
+  `<link>` Google Fonts in `BaseLayout.astro` (sintassi a intervallo `opsz,wght@12..96,200..800`,
+  non pesi fissi — serve a scaricare l'intero range interpolabile), `fontFamily.sans` in
+  `tailwind.config.cjs`, e `body{font-family}` in `global.css` (la fonte che conta per il
+  fallback prima che Google Fonts risponda — gli altri due sono config/CDN, non CSS servito).
 - **Raggio**: sempre `rounded` (14px). `rounded-pill` solo barra ricerca + chip.
 - **Profondità**: contrasto di superficie (`paper` < `paper-card` "sopra", `paper-sunk`
   "sotto"). Nessuna ombra a riposo; solo `.card-interactive` su hover/tap.
@@ -903,7 +919,9 @@ da ombre/bordi/texture.
 `genre.{rust,ochre,avocado,teal,plum,brick}` = tile categoria (Scopri) — via `toneForIndex(i)`.
 `mustard` + `bg-surprise-tape` = **solo** striscia "Sorprendimi".
 
-**Font**: `font-logo` Inter 800 (solo logotipo) · `font-sans` Archivo (tutto il resto) ·
+**Font**: `font-logo` Inter 800 (solo logotipo) · `font-sans` Bricolage Grotesque (tutto il
+resto — 2026-09-21, era Archivo: variable font con asse `opsz` oltre a `wght`,
+`font-optical-sizing: auto` su `body` sceglie il taglio ottico per la dimensione resa) ·
 `font-mono` Courier Prime (solo dati catalogo reali).
 
 **Scala tipografica** (`fontSize` in config): `text-screen-title` 30px / `text-screen-title-lg`
@@ -1119,6 +1137,14 @@ ancora visto niente.*
   delle atmosfere.
 - Skeleton (forma e shimmer) e transizioni slide (verso corretto in tutte le direzioni).
 - Zoom iOS sui campi: deve essere sparito ovunque.
+- **Nuovo (2026-09-21): `font-sans` è Bricolage Grotesque.** Confrontata con Archivo solo su
+  un mock statico (fuori dal sito, CSS reale ma font-face locali) prima di decidere —
+  mai vista nel sito vero con `vercel dev`. Da controllare: il `<link>` Google Fonts
+  risponde davvero con l'intervallo `opsz,wght@12..96,200..800` (non pesi fissi), il peso
+  scaricato non è peggiorato rispetto ad Archivo (era comunque un variable font, `wdth`+`wght`
+  — non un salto da "pesi statici" come si potrebbe pensare), e — soprattutto — che il taglio
+  ottico cambi visibilmente fra un titolo da 40px e un tag da 11-13px (`font-optical-sizing:
+  auto` che non fa nulla passerebbe inosservato). Tema chiaro e scuro, Chrome/Safari/Firefox.
 - Benvenuto prima visita / saluto col nome.
 
 ### Spotify — fatto, e cosa resta

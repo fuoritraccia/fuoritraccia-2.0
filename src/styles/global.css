@@ -80,7 +80,15 @@ html {
 }
 
 body {
-  font-family: "Archivo", system-ui, sans-serif;
+  /* 2026-09-21: era Archivo. Bricolage Grotesque e' un variable font con
+     asse opsz oltre a wght: `font-optical-sizing: auto` lascia scegliere al
+     browser il taglio ottico giusto per la dimensione resa (piu' sostenuto
+     sui tag piccoli, piu' espressivo sui titoli grandi) senza regole per
+     ogni breakpoint. `.font-mono`/`.font-logo` restano fuori: dichiarano il
+     proprio font-family e vincono sempre sull'ereditato, qualunque cosa dica
+     `body`. */
+  font-family: "Bricolage Grotesque", system-ui, sans-serif;
+  font-optical-sizing: auto;
   background-color: rgb(var(--ft-paper));
   color: rgb(var(--ft-ink));
   position: relative;
