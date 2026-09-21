@@ -289,14 +289,24 @@ function moodHref(text) {
  * anticipo di uno che c'e' gia'.
  */
 function precaricaCopertine(albums, timeoutMs = 2500) {
+  // `.catch(() => {})` non e' decorazione: questa promise governa `revealResults`
+  // (vedi `onSettled` piu' sotto), e un singolo rifiuto — anche per una causa
+  // impossibile da prevedere, come un carattere malformato in un titolo che fa
+  // esplodere `encodeURIComponent` — bloccherebbe la rivelazione delle card PER
+  // SEMPRE, non solo per il tempo del timeout. Meglio una copertina mancata che
+  // un sito che non finisce mai di caricare.
   return Promise.all(
     (albums || []).map((a) => precaricaUnaCopertina(a?.artist, a?.title, timeoutMs))
-  );
+  ).catch(() => {});
 }
 
 function precaricaUnaCopertina(artist, title, timeoutMs) {
   if (!artist || !title) return Promise.resolve();
-  if (readCover(artist, title) !== undefined) return Promise.resolve(); // già nota
+  try {
+    if (readCover(artist, title) !== undefined) return Promise.resolve(); // già nota
+  } catch {
+    return Promise.resolve();
+  }
 
   return new Promise((resolve) => {
     let fatto = false;
@@ -307,7 +317,17 @@ function precaricaUnaCopertina(artist, title, timeoutMs) {
       clearTimeout(timer);
       resolve();
     }
-    const url = `/.netlify/functions/cover?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`;
+    // `encodeURIComponent` puo' lanciare (URIError) su un surrogato UTF-16
+    // spaiato — capita con testo generato male. Qui siamo dentro l'executor
+    // della Promise: un throw non catturato diventerebbe un rifiuto silenzioso
+    // che il `.then` piu' sotto (in ScopriApp) non gestisce, bloccando
+    // `revealResults` per sempre. Si intercetta e si tratta come "non trovata".
+    let url;
+    try {
+      url = `/.netlify/functions/cover?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`;
+    } catch {
+      return finisci();
+    }
     fetch(url)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -1575,9 +1595,15 @@ export default function ScopriApp() {
                     // il precaricamento (avviato quando gli album sono
                     // diventati noti, vedi `commitView`/`applyState`) non è
                     // a sua volta concluso — `precaricaCopertine` ha già il
-                    // suo timeout di sicurezza, quindi questo `.then` non
-                    // resta mai appeso.
-                    coverPreloadRef.current.then(() => setRevealResults(true));
+                    // suo timeout di sicurezza e non si rifiuta mai (vedi il
+                    // `.catch` lì), quindi questo `.then` non resta mai
+                    // appeso. Il `.catch` qui è una seconda rete, non la
+                    // prima: se un giorno smettesse di essere vero, le card
+                    // devono comunque comparire invece di sparire per sempre.
+                    coverPreloadRef.current.then(
+                      () => setRevealResults(true),
+                      () => setRevealResults(true)
+                    );
                   }}
                 />
               </div>

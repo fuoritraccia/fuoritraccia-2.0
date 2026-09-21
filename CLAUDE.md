@@ -827,6 +827,26 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   senza passare dallo skeleton. Se scade il timeout, `AlbumCover` fa comunque il suo
   fallback esistente (skeleton + fade-in): non è stato aggiunto nessuno stato nuovo, solo un
   anticipo di uno che c'era già.
+  **Bug grave scoperto in produzione (2026-09-21): la ricerca poteva restare bloccata per
+  sempre, non solo per il timeout.** `precaricaCopertine` costruiva una `new Promise` che non
+  chiamava mai `reject` esplicitamente — ma se `encodeURIComponent(artist)`/`(title)`
+  incontrava un surrogato UTF-16 spaiato (testo generato male da Gemini), lanciava
+  un'eccezione **dentro l'executor**, che JavaScript converte automaticamente in un rifiuto
+  della promise. Il punto debole era `coverPreloadRef.current.then(() => setRevealResults(true))`
+  in `ScopriApp.jsx`: **nessun gestore di rifiuto**. Un solo rifiuto su tre copertine bastava
+  a far sì che `setRevealResults(true)` non scattasse mai — non dopo 2500ms, mai — con
+  `loading` già `false` da un pezzo ma la UI ferma per sempre, senza nessun errore visibile.
+  Corretto su due livelli: `precaricaCopertine` ora ha un `.catch(() => {})` finale (la
+  promise che governa il reveal non si rifiuta più, qualunque cosa succeda dentro), e
+  `precaricaUnaCopertina` incapsula in try/catch sia `readCover` sia la costruzione dell'URL,
+  trattando un errore come "copertina non trovata" invece di propagarlo. Aggiunta anche una
+  seconda rete nel punto d'uso (`.then(onSuccess, onError)` invece di un `.then` nudo), per
+  non ripetere l'errore se in futuro qualcos'altro nella catena tornasse a rifiutarsi. **Non
+  verificato dal vivo** (l'ambiente di sviluppo qui non ha accesso in uscita al sito in
+  produzione): diagnosi dedotta rileggendo il codice, coerente con il sintomo riportato
+  (caricamento che non finisce mai, nessun errore a schermo) ma da confermare — se il
+  problema persiste dopo questo fix, il sospetto successivo è un guasto lato backend
+  (Gemini/Discogs), non più questo.
   **Colori.** Il vinile resta bruno scuro in entrambi i temi (identità di contenuto, non
   superficie — stessa logica delle atmosfere), con un filetto in `--ft-ink` (che si capovolge
   col tema, come `--ft-rule-soft`) che lo stacca dal fondo anche quando il fondo è scuro
