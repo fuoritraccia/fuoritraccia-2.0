@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { REGOLA_VOCE } from "../../data/voce";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
@@ -46,7 +47,9 @@ export default function AlbumChatThread({ album, greeting, variant = "inline" })
 
     const prompt = `Sei l'assistente IA esperto di musica di FUORITRACCIA. Rispondi in lingua italiana riguardante l'album/EP "${album.title}" di "${album.artist}".
 Domanda utente: "${msg}"
-Rispondi in modo conciso e utile (massimo 2-3 frasi).`;
+Rispondi in modo conciso e utile (massimo 2-3 frasi).
+
+${REGOLA_VOCE}`;
 
     try {
       const res = await fetch("/.netlify/functions/gemini", {

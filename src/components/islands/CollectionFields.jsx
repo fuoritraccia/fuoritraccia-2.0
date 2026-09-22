@@ -39,7 +39,7 @@ export default function CollectionFields({ f, set }) {
       <div>
         <label className={lbl}>Formato</label>
         <select className={field} value={f.format} onChange={(e) => set("format", e.target.value)}>
-          <option value="">—</option>
+          <option value="">Non indicato</option>
           {FORMATS.map((x) => <option key={x} value={x}>{x}</option>)}
         </select>
       </div>
@@ -70,14 +70,14 @@ export default function CollectionFields({ f, set }) {
       <div>
         <label className={lbl}>Condizione disco</label>
         <select className={field} value={f.media_condition} onChange={(e) => set("media_condition", e.target.value)}>
-          <option value="">—</option>
+          <option value="">Non indicato</option>
           {CONDITIONS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
       </div>
       <div>
         <label className={lbl}>Condizione copertina</label>
         <select className={field} value={f.sleeve_condition} onChange={(e) => set("sleeve_condition", e.target.value)}>
-          <option value="">—</option>
+          <option value="">Non indicato</option>
           {CONDITIONS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
       </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import AlbumChatThread from "./AlbumChatThread";
+import { REGOLA_VOCE } from "../../data/voce";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
@@ -32,7 +33,9 @@ export default function AlbumInfoPanel({ album, open }) {
     setError("");
     const ctx = [album.genre, album.year].filter(Boolean).join(", ");
     const prompt = `Sei l'assistente musicale di FUORITRACCIA. In 2-3 frasi (massimo ~55 parole), spiega cosa rende speciale l'album "${album.title}" di ${album.artist}${ctx ? ` (${ctx})` : ""}: il suo carattere e il suo sound, e perché vale la pena ascoltarlo.
-Tono appassionato ma diretto, in italiano. Niente elenchi, niente formattazione markdown (nessun asterisco o underscore).`;
+Tono appassionato ma diretto, in italiano. Niente elenchi, niente formattazione markdown (nessun asterisco o underscore).
+
+${REGOLA_VOCE}`;
 
     try {
       const res = await fetch("/.netlify/functions/gemini", {

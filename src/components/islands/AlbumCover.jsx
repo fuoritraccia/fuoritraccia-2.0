@@ -187,7 +187,7 @@ export default function AlbumCover({
           src={src}
           srcSet={coverSrcSet(src)}
           sizes={coverSrcSet(src) ? COVER_SIZES : undefined}
-          alt={`Copertina di ${title} — ${artist}`}
+          alt={`Copertina di ${title}, ${artist}`}
           loading={priority ? "eager" : "lazy"}
           fetchpriority={priority ? "high" : undefined}
           decoding="async"

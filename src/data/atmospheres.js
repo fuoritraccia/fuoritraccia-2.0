@@ -123,4 +123,4 @@ export function pickAtmospherePrompt(key) {
 
 /** Pick casuale "Fidati della puntina" — striscia in cima a /scopri. */
 export const SURPRISE_PROMPT =
-  "Sorprendimi con un genere o un'epoca inaspettata, lontana dal mainstream. Qualcosa di eclettico, imprevedibile, fuori dagli schemi soliti — un disco che difficilmente avrei scoperto da solo.";
+  "Sorprendimi con un genere o un'epoca inaspettata, lontana dal mainstream. Qualcosa di eclettico, imprevedibile, fuori dagli schemi soliti. Un disco che difficilmente avrei scoperto da solo.";

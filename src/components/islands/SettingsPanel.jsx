@@ -37,7 +37,7 @@ export default function SettingsPanel() {
       const { profile: p, count } = await linkDiscogs(dgInput);
       setProfile(p);
       setDgInput("");
-      setDgMsg(count != null ? `Collegato — ${count} dischi trovati su Discogs.` : "Collegato.");
+      setDgMsg(count != null ? `Collegato: ${count} dischi trovati su Discogs.` : "Collegato.");
     } catch (err) {
       setDgMsg(err.message || "Collegamento non riuscito.");
     } finally {

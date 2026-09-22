@@ -1006,6 +1006,31 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
 - **Icone**: `<svg>` di linea inline (`currentColor`, 24×24) per nav e controlli ridisegnati.
   Font Awesome resta caricato solo per i modali Collezione — non aggiungerne usi nuovi.
 - **Lingua**: tutto in italiano (copy UI e commenti nel codice).
+- **Niente trattino lungo nel testo del sito** (2026-09-22). L'inciso fra lineette
+  (`—`, `–`) è la punteggiatura più riconoscibile dei testi scritti da un'IA, e basta a
+  far suonare artificiale una frase per il resto giusta: FUORITRACCIA deve leggersi come
+  qualcuno che di dischi ne capisce, non come un assistente. Al suo posto una virgola, i
+  due punti, o due frasi separate. **Si riscrive la frase, non si sostituisce solo il
+  segno.**
+  La parte che conta però non è il copy statico: **gran parte della prosa che si legge
+  sul sito la scrive Gemini**, non il codice. Le descrizioni sotto ogni album, il
+  pannello "note di copertina", le risposte delle due chat. Correggere le nostre frasi e
+  lasciare i prompt com'erano avrebbe sistemato le poche e nessuna di quelle che l'utente
+  legge davvero. Per questo la regola vive in **`src/data/voce.js`** (`REGOLA_VOCE`) ed è
+  agganciata a **tutti e quattro** i prompt che producono testo per lo schermo:
+  `RESPONSE_SCHEMA_HINT` in `ScopriApp`, `AlbumInfoPanel`, `AlbumChatThread` e il
+  `SYSTEM` di `MusicChat`. Chi ne aggiunge un quinto la agganci lì, o quella superficie
+  tornerà a parlare come le altre non parlano più.
+  Tolto anche dagli esempi che il modello legge: l'elenco dei dischi già visti passava
+  come `- Artista — Titolo`, cioè gli insegnava proprio quello stile; ora è
+  `- "Titolo" di Artista`.
+  Due note su dove NON è stato tolto, per non rifare il giro a vuoto: i **commenti del
+  codice** lo usano ovunque e restano così (non sono "il sito"); fa eccezione quelli
+  dentro lo script inline di `BaseLayout`, che Astro **serve nell'HTML** e quindi
+  finiscono davvero nel file, pur senza comparire a schermo. E un `—` resta dentro
+  `supabase-js`, che è libreria di terzi nel bundle. Il controllo che vale è
+  `grep -o "—" dist/ --include=*.html --include=*.js`: se compare qualcosa fuori da
+  quei due casi, è copy da riscrivere.
 - **Metadati catalogo** (anno, etichetta, formato, numero di catalogo): `font-mono`
   (Courier Prime), sentence case o `tracking-meta` (.08em) — mai il tracking pesante di
   prima, mai come stile decorativo per etichette generiche.

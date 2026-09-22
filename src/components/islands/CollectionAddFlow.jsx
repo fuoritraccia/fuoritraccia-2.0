@@ -171,7 +171,7 @@ export default function CollectionAddFlow({ onClose, onSaved }) {
                           </p>
                           {(hit.label || hit.catno) && (
                             <p className="text-[11px] text-zinc-500 truncate">
-                              {[hit.label, hit.catno].filter(Boolean).join(" — ")}
+                              {[hit.label, hit.catno].filter(Boolean).join(" · ")}
                             </p>
                           )}
                         </div>
@@ -196,7 +196,7 @@ export default function CollectionAddFlow({ onClose, onSaved }) {
                 onClick={enterManual}
                 className="text-sm font-medium bg-white/5 border border-white/10 hover:border-accent/30 hover:text-accent rounded-lg px-4 py-2.5 transition"
               >
-                {results && results.length > 0 ? "Nessuno di questi — a mano" : "Inserisci a mano"}
+                {results && results.length > 0 ? "Nessuno di questi, inserisco a mano" : "Inserisci a mano"}
               </button>
             </div>
           </>
@@ -210,8 +210,8 @@ export default function CollectionAddFlow({ onClose, onSaved }) {
                 <div className="flex items-center gap-3 mb-4 ft-rise">
                   <img src={f.cover_url} alt="" className="w-16 h-16 rounded-lg object-cover border border-white/10" />
                   <div className="min-w-0">
-                    <p className="text-sm font-bold truncate">{f.title || "—"}</p>
-                    <p className="text-sm text-accent truncate">{f.artist || "—"}</p>
+                    <p className="text-sm font-bold truncate">{f.title || ""}</p>
+                    <p className="text-sm text-accent truncate">{f.artist || ""}</p>
                   </div>
                 </div>
               )}

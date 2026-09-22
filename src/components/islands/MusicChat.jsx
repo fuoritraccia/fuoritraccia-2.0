@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import ScopriResultCard from "./ScopriResultCard";
+import { REGOLA_VOCE } from "../../data/voce";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
@@ -32,7 +33,9 @@ Regole sugli album, da rispettare alla lettera:
 - al massimo 3 album per risposta, e SOLO se la domanda chiede o suggerisce
   un ascolto. A una domanda di pura storia o definizione, "albums" resta [];
 - solo album realmente esistenti, con l'artista giusto e l'anno giusto;
-- "description" è una riga sola sul perché quel disco sta lì.`;
+- "description" è una riga sola sul perché quel disco sta lì.
+
+${REGOLA_VOCE}`;
 
 function estraiJson(raw) {
   const clean = String(raw || "").replace(/```json/gi, "").replace(/```/g, "").trim();
@@ -193,7 +196,7 @@ export default function MusicChat({ open, onClose }) {
           <div className="min-w-0">
             <p className="text-[15px] font-bold text-ink leading-tight">Chiedi di musica</p>
             <p className="text-[12px] text-ink-muted leading-tight">
-              Artisti, generi, scene, dischi — verificati
+              Artisti, generi, scene, dischi verificati
             </p>
           </div>
         </div>
@@ -206,8 +209,8 @@ export default function MusicChat({ open, onClose }) {
             <div className="pt-1 pb-6">
               <p className="text-[15px] leading-relaxed text-ink-body max-w-prose">
                 Chiedici di un artista, di un genere, di una scena o di un anno.
-                Se la risposta porta a dei dischi, te li mostriamo qui sotto — e
-                sono dischi che esistono davvero, verificati uno per uno.
+                Se la risposta porta a dei dischi, te li mostriamo qui sotto, e sono
+                dischi che esistono davvero, verificati uno per uno.
               </p>
               <div className="mt-4 flex flex-col items-start gap-2">
                 {[

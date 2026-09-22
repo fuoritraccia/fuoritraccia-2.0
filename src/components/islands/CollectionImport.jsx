@@ -109,9 +109,9 @@ export default function CollectionImport({ onClose, onImported }) {
         onProgress: (done, total) => setProgress({ done, total }),
       });
       inserted = res.inserted;
-      failed = res.failed.map((f) => ({ line: "—", reason: f.message }));
+      failed = res.failed.map((f) => ({ line: "", reason: f.message }));
     } catch (err) {
-      failed = [{ line: "—", reason: err.message || "Errore di inserimento" }];
+      failed = [{ line: "", reason: err.message || "Errore di inserimento" }];
     }
 
     setReport({
@@ -163,7 +163,7 @@ export default function CollectionImport({ onClose, onImported }) {
             <>
               <p className="text-sm text-zinc-400 mb-4">
                 <i className="fa-solid fa-file-lines text-accent mr-1.5"></i>
-                <span className="font-semibold text-zinc-200">{fileName}</span> — {rows.length} righe,{" "}
+                <span className="font-semibold text-zinc-200">{fileName}</span>: {rows.length} righe,{" "}
                 {headers.length} colonne. Associa le colonne del file ai campi della collezione:
               </p>
 
@@ -211,7 +211,7 @@ export default function CollectionImport({ onClose, onImported }) {
                         {mappedFields.map((f) => (
                           <td key={f.key} className="px-2.5 py-1.5 text-zinc-300">
                             {p.row[f.key] === null || p.row[f.key] === undefined
-                              ? <span className="text-zinc-600">—</span>
+                              ? <span className="text-zinc-600" />
                               : String(p.row[f.key])}
                           </td>
                         ))}

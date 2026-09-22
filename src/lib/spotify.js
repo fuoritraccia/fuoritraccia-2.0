@@ -47,7 +47,7 @@ export async function getSpotifyConnection() {
         .eq("user_id", uid)
         .maybeSingle();
       if (error) {
-        console.warn("spotify_accounts: lettura fallita —", error.message, error.code || "");
+        console.warn("spotify_accounts: lettura fallita:", error.message, error.code || "");
         return SCOLLEGATO;
       }
       const esito = data

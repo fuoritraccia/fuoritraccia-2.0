@@ -6,6 +6,7 @@ import AuthButton from "./AuthButton";
 import MusicChat from "./MusicChat";
 import { pickMonoliti } from "../../data/genres";
 import { MOSTRA_TOGGLE_SORGENTE, MOSTRA_CHAT_MUSICA } from "../../data/features";
+import { REGOLA_VOCE } from "../../data/voce";
 import { listFavorites } from "../../lib/library";
 import { getAuthState } from "../../lib/auth";
 import { readCover, writeCover } from "../../lib/coverCache";
@@ -101,7 +102,9 @@ const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel for
   NON propormi spostamenti generici lungo una dimensione ("più ruvido", "più strumentale", "meno conosciuti", "più recenti"): quelli l'utente li scrive da sé nella barra, e scrivendoli è più preciso di un'etichetta.
   Etichette brevi (1-3 parole), minuscole, diverse tra loro,
   niente aggettivi generici, niente nomi di artisti o album, niente cose già vere di tutti e 3 gli album qui sopra.
-  Dammi solo leve davvero pertinenti: meglio 4 calzanti che 6 forzate.`;
+  Dammi solo leve davvero pertinenti: meglio 4 calzanti che 6 forzate.
+
+${REGOLA_VOCE}`;
 
 /**
  * L'unica leva NON contestuale rimasta, e l'unica scritta da noi.
@@ -153,7 +156,7 @@ const DIRECTIONS_TIMEOUT_MS = 8000;
 
 const DIRECTIONS_SYSTEM = `Data una richiesta dell'utente, elenca ${DIRECTIONS_COUNT} generi o sotto-generi musicali DIVERSI TRA LORO che potrebbero risponderle bene.
 Se la richiesta nomina GIA' un genere, una scena, un artista o un'epoca precisa, la direzione l'ha data l'utente: le sei direzioni devono restare DENTRO quel perimetro (sotto-generi, scene, filoni, annate di quel genere) e non allargarsi altrove.
-Solo se la richiesta e' generica (un'atmosfera, un momento della giornata, un contesto d'ascolto) allarga il campo: includi opzioni meno ovvie ma comunque coerenti (per dire: reggae, dub, afrobeat, bossa nova, jazz, folk, musiche popolari di altri paesi), NON limitarti ai generi che il linguaggio comune associa per primi alla richiesta, e copri famiglie sonore lontane tra loro — se una e' elettronica, un'altra sia acustica; se una e' anglosassone, un'altra non lo sia; varia anche le epoche.
+Solo se la richiesta e' generica (un'atmosfera, un momento della giornata, un contesto d'ascolto) allarga il campo: includi opzioni meno ovvie ma comunque coerenti (per dire: reggae, dub, afrobeat, bossa nova, jazz, folk, musiche popolari di altri paesi), NON limitarti ai generi che il linguaggio comune associa per primi alla richiesta, e copri famiglie sonore lontane tra loro: se una e' elettronica, un'altra sia acustica; se una e' anglosassone, un'altra non lo sia; varia anche le epoche.
 Usa nomi che un ascoltatore normale riconosce (reggae, bossa nova, cantautorato italiano, soul, folk...): niente micro-generi da specialisti.
 Etichette brevi (1-3 parole), minuscole. Niente nomi di artisti, niente titoli di album.
 Rispondi solo con JSON: {"direzioni":["...","..."]}`;
@@ -220,7 +223,7 @@ function favoritesPrompt(moodText, library, filters = []) {
     .slice(0, 120)
     .map(
       (a) =>
-        `- ${a.artist} — ${a.title}${a.genre ? ` (${a.genre})` : ""}${a.year ? `, ${a.year}` : ""}`
+        `- "${a.title}" di ${a.artist}${a.genre ? ` (${a.genre})` : ""}${a.year ? `, ${a.year}` : ""}`
     )
     .join("\n");
   return (
