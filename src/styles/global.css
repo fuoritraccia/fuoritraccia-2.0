@@ -63,10 +63,13 @@
      di Scopri (che le si ferma sotto) e il loader di Scopri, che occupa lo
      schermo meno lei. */
   --ft-topbar-h: 52px;
-  /* Fondo della barra del marchio: un velo CON alpha, perché lì il vetro
-     serve — scorrendo si deve intravedere cosa passa sotto. Tutte le altre
-     superfici del sito sono carta piena. */
-  --ft-topbar-bg: rgba(239, 228, 207, 0.72);
+  /* Quanto velo di carta sta sopra la grana nelle BARRE del sito (barra del
+     marchio, barra di ricerca di Scopri). Non è `--ft-velo`, che è il velo
+     delle card: lì la grana è volutamente più discreta, qui invece deve venire
+     **identica a quella del fondo pagina** (`body::before`, opacità 0.08),
+     o la barra si legge come una fascia di materiale diverso. 1 − 0.92 = 0.08.
+     Se si tocca l'opacità di `body::before`, si tocca anche questa. */
+  --ft-velo-barre: 0.92;
 
   /* altezza della bottom nav su mobile (barra + safe area) */
   --bottom-nav-h: calc(60px + env(safe-area-inset-bottom));
@@ -434,41 +437,48 @@ html.ft-splash-off .ft-splash {
   gap: 10px;
   height: calc(var(--ft-topbar-h) + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
-  /* Vetro come il resto della schermata: il contenuto che le passa sotto si
-     intravede sfocato invece di sparire sotto una fascia piena, e l'alone di
-     fondo continua attraverso la barra invece di essere tagliato. */
-  /* L'UNICO vetro rimasto nel sito, ed è voluto: scorrendo si deve intravedere
-     sfocato quello che passa sotto il marchio. Qui il blur ha davvero qualcosa
-     da sfocare, ed è l'effetto che si vuole vedere. */
-  background: var(--ft-topbar-bg);
-  /* Niente `saturate()`. Il velo è già il colore della pagina, quindi su un
-     fondo fermo la barra dovrebbe sparire — e infatti l'unica cosa che le
-     dava un tono diverso era la saturazione applicata al backdrop. Si vedeva
-     come una cesura fra l'header e il loader sotto, due scuri quasi
-     uguali ma non identici. Il blur resta: serve a intravedere quello che
-     scorre sotto, ed è l'effetto voluto. */
-  --ft-blur: blur(14px);
-  backdrop-filter: var(--ft-blur);
+  /* CARTA PIENA, non più vetro (2026-09-22). Era l'ultima superficie a vetro
+     del sito, e continuava a disegnare una fascia visibile sotto il logotipo:
+     il velo al 55-72% lasciava passare il fondo SFOCATO — grana compresa — e
+     sopra ci si rimetteva la grana a piena forza, quindi nella barra il rumore
+     valeva quasi una volta e mezzo quello della pagina. Su un fondo fermo
+     esce come una striscia più chiara col bordo netto, che è esattamente il
+     difetto già visto fra header e loader ("una campitura piatta contro una
+     granulosa dello stesso colore si vede", vedi CLAUDE.md).
+     La ragione per cui il vetro stava qui era che dietro passava un alone di
+     fondo da lasciar intravedere: quell'alone è stato tolto col vetro delle
+     card, quindi il blur sfocava una campitura piatta — costo senza effetto.
+     Adesso la barra è la stessa carta del resto: stesso colore, stessa grana
+     alla stessa forza, ancorata al viewport come quella del fondo. Nessuna
+     riga, nessuna ombra, nessun bordo: un solo fondo continuo. */
+  background-color: rgb(var(--ft-paper));
 }
-/* La grana, che il blur toglierebbe. È il difetto che rendeva la barra una
-   fascia più piatta del resto: il `backdrop-filter` sfoca anche la grana del
-   fondo, e su una superficie uniforme si legge come una striscia di materiale
-   diverso. Qui la grana viene RIMESSA sopra il vetro, alla stessa forza del
-   fondo e ancorata al viewport come quella (`body::before` è `fixed`), così le
-   due trame restano in fase e il bordo della barra non si vede.
+/* La grana della barra. La barra è opaca, quindi quella del fondo
+   (`body::before`) non ci traspare: senza questo livello resterebbe una
+   campitura liscia contro una granulosa dello stesso colore, che è il modo
+   più affidabile di disegnare una riga dove non la si vuole (vedi CLAUDE.md).
+   Due condizioni perché sparisca davvero, e vanno rispettate insieme: stessa
+   OPACITÀ del fondo (0.08, 0.1 sullo scuro) e stesso ANCORAGGIO al viewport,
+   o le due trame vanno fuori fase e la giuntura si vede lo stesso.
    Sta in uno pseudo-elemento con `z-index: -1` e non in un livello di
-   `background-image`: lì sarebbe finita SOTTO il velo translucido, che l'avrebbe
-   di nuovo spenta. `backdrop-filter` crea un contesto di impilamento, quindi il
-   -1 resta dentro la barra — sopra il suo fondo, sotto logotipo e icone. */
+   `background-image` della barra: lì andrebbe sotto il colore di fondo, che
+   essendo opaco la spegnerebbe del tutto. */
 .ft-topbar::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
+  /* stessa opacità di `body::before` — è la condizione perché la barra e il
+     fondo siano indistinguibili. Il tema scuro le alza tutt'e due insieme,
+     nella stessa regola più in basso. */
   opacity: 0.08;
   background-image: var(--ft-grana);
   background-size: 140px 140px;
+  /* ancorata al viewport come quella del fondo (`body::before` è `fixed`), o
+     le due trame vanno fuori fase e la giuntura si vede. Ora funziona davvero:
+     finché sulla barra c'era un `backdrop-filter`, quello creava un blocco di
+     contenimento e `fixed` si ancorava alla BARRA, non al viewport. */
   background-attachment: fixed;
 }
 /* Il passo orizzontale NON è qui: la barra porta le stesse utility del
@@ -511,9 +521,14 @@ html.ft-splash-off .ft-splash {
      abbastanza da leggersi come una macchia. È la lezione: lo stesso effetto è
      accettabile su una fascia sottile e diventa una macchia su una alta. */
   background-color: rgb(var(--ft-paper));
+  /* `--ft-velo-barre`, non `--ft-velo`: il velo delle card lascia passare meno
+     grana di quanta ne abbia il fondo pagina, e su una barra larga quanto lo
+     schermo quella differenza si legge come una seconda fascia appena più
+     liscia sotto la prima. Qui la grana deve venire IDENTICA a `body::before`.
+     Stessa correzione fatta sulla barra del marchio il 2026-09-22. */
   background-image: linear-gradient(
-      rgb(var(--ft-paper) / var(--ft-velo)),
-      rgb(var(--ft-paper) / var(--ft-velo))
+      rgb(var(--ft-paper) / var(--ft-velo-barre)),
+      rgb(var(--ft-paper) / var(--ft-velo-barre))
     ),
     var(--ft-grana);
   background-size: auto, 140px 140px;
@@ -993,7 +1008,8 @@ html[data-ft-tema="scuro"] {
      scuro serve il suo contrario, un'ambra che si accende */
   --ft-accent-text: 226 129 74;
   --ft-rule-soft: rgb(var(--ft-ink) / 0.16);
-  --ft-topbar-bg: rgba(23, 18, 14, 0.55);
+  /* la grana del fondo sale a 0.1 sullo scuro: il velo delle barre la segue */
+  --ft-velo-barre: 0.9;
   --hover-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
 }
 
@@ -1043,25 +1059,16 @@ html[data-ft-tema="scuro"] {
 
 
 
-/* --- il prefisso -webkit- per il vetro, che il build toglieva -----------
-   Il minificatore CSS elimina i prefissi che ritiene inutili per i target
-   moderni, e con `backdrop-filter` si sbaglia in un caso preciso: Safari lo
-   supporta SOLO come `-webkit-backdrop-filter` fino a iOS 17 (l'unprefixed
-   arriva con Safari 18). Su quegli iPhone il vetro non è né vetro né ripiego
-   opaco — il blocco `@supports not (...)` non scatta, perché il prefisso È
-   supportato — ma un velo translucido non sfocato, il peggiore dei tre esiti.
-   Qui la dichiarazione prefissata sta dentro un `@supports` che interroga
-   proprio il prefisso: il minificatore non può dichiararla ridondante, perché
-   il blocco ha senso solo dove quella condizione è vera. Verificato guardando
-   il CSS compilato in dist/, non dato per scontato: nel sorgente il prefisso
-   c'era già, scritto accanto a ogni `backdrop-filter`, e spariva lo stesso.
-   Il valore NON è ripetuto qui: ogni regola di vetro dichiara il proprio
-   `--ft-blur` e sia la versione moderna sia questa lo rileggono. */
-@supports (-webkit-backdrop-filter: blur(1px)) {
-  .ft-topbar {
-    -webkit-backdrop-filter: var(--ft-blur);
-  }
-}
+/* --- non c'è più vetro nel sito, e con lui se n'è andata una trappola -----
+   Qui viveva un `@supports (-webkit-backdrop-filter: …)` che difendeva il
+   prefisso dal minificatore: Safari supporta `backdrop-filter` SOLO prefissato
+   fino a iOS 17, il build toglieva il prefisso credendolo ridondante, e su
+   quegli iPhone restava un velo translucido non sfocato — il peggiore dei tre
+   esiti. Serviva alla barra del marchio, l'ultima superficie a vetro rimasta.
+   Dal 2026-09-22 la barra è carta piena (vedi `.ft-topbar`), quindi non c'è
+   più nessun `backdrop-filter` nel foglio e la trappola non esiste più.
+   **Se un giorno si rimette del vetro da qualche parte, questo blocco va
+   riscritto insieme**, o il difetto torna silenzioso e solo su iOS. */
 
 /* ======================================================================
    CARTA STAMPATA — le superfici delle card.

@@ -484,7 +484,8 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   diventa `translateY(100%)` di ~1800px invece di uno schermo, che a occhio sembra uno
   scroll qualunque. Coperto da `npm run test:stage`.
 - **La barra del marchio è la STESSA su ogni pagina** (dal 2026-09-18). Una sola regola,
-  `.ft-topbar`, usata da `topBar` in `ScopriApp.jsx` e da `Header.astro`: vetro, altezza
+  `.ft-topbar`, usata da `topBar` in `ScopriApp.jsx` e da `Header.astro`: carta piena
+  (era vetro fino al 2026-09-22), altezza
   `--ft-topbar-h`, stesso logotipo, stesso passo orizzontale. Prima erano due barre
   diverse — Scopri vetro alto 52px, il resto del sito carta piena un po' più alta col
   logotipo di un gradino più grande — e passando da Scopri alla Libreria il marchio
@@ -515,17 +516,23 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
      era stato aggiunto un alone dietro la pagina, cioè **decorazione aggiunta per
      giustificare una tecnica** — il segnale che la tecnica fosse di troppo. L'alone è
      sparito insieme al vetro.
-     **Ne è rimasta UNA sola: `.ft-topbar`**, la barra del marchio — che dal 2026-09-18
-     è quella di **ogni** pagina, non solo di Scopri — dove scorrendo si intravede
-     sfocato quello che passa sotto il logotipo. La barra SOTTO
-     (`.scopri-stage-header`, titolo + ricerca) è invece tornata carta, e il perché è la
-     lezione da tenere: **lo stesso effetto è accettabile su una fascia sottile e diventa
-     una macchia su una alta.** Lì il blur spianava la grana su un'area grande abbastanza
-     da leggersi come una striscia piatta, più satura e più scura. Stessa cura anche per le
-     altre barre del sito (bottom nav, intestazione della scheda): opache, senza blur.
-     La top bar mobile era in questa lista e ne è uscita: non è più una barra a sé, è
-     `.ft-topbar` — stessa fascia sottile, stesso vetro, stessa grana rimessa sopra il
-     blur. Le tende dei modali usano `bg-scrim/60`, non più un nero cablato;
+     **Dal 2026-09-22 non ne resta nessuna: nel sito non c'è più un solo
+     `backdrop-filter`.** L'ultima era `.ft-topbar`, la barra del marchio, tenuta a
+     vetro perché "su una fascia sottile l'effetto è accettabile, su una alta diventa
+     una macchia" — ed era vero, ma la conclusione era quella sbagliata: la fascia
+     sottile non era accettabile, era **meno evidente**. Con un velo al 55-72% il
+     fondo passava sotto SFOCATO, grana compresa, e sopra ci si rimetteva la grana a
+     piena forza: nella barra il rumore valeva quasi una volta e mezzo quello della
+     pagina, e su un fondo fermo usciva come una striscia più chiara col bordo netto
+     sotto il logotipo. **Misurato** sul build vero, tema scuro, 390px: al bordo della
+     barra il salto era di 7 livelli su 255 (34,5 → 27,4 — la barra il 26% più chiara),
+     contro gli 0,6 di rumore che restano adesso. Il vetro era anche già rimasto senza
+     il suo motivo: stava lì per lasciar intravedere l'alone dietro lo stage, e
+     quell'alone è stato tolto insieme al vetro delle card — quindi sfocava una
+     campitura piatta, costo senza effetto. Ora la barra è la stessa carta del resto —
+     `rgb(var(--ft-paper))` più la grana alla stessa forza del fondo — come già
+     facevano la barra sotto (`.scopri-stage-header`), la bottom nav e l'intestazione
+     della scheda. Le tende dei modali usano `bg-scrim/60`, non più un nero cablato;
   2. **era la lingua sbagliata.** Bordo chiaro sottile, luce speculare in alto
      (`inset 0 1px 0 rgba(255,255,255,…)`) e `saturate()` sono glassmorphism iOS; la carta
      vintage è opaca e non ha riflessi. Su fondo scuro quel filo bianco si legge come un
@@ -544,18 +551,41 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   bisogno di più presenza, non di meno** — il rumore su scuro si legge meno. Era proprio
   questo l'errore di partenza: la grana c'era ma era a `0.03` sullo scuro e viveva su
   `body::before`, cioè dietro card piene, quindi si vedeva solo nei margini. Se serve
-  ritoccarla: `--ft-velo` per le superfici, l'opacità di `body::before` per il fondo.
+  ritoccarla: `--ft-velo` per le card, `--ft-velo-barre` per le barre (barra del marchio e
+  barra di ricerca di Scopri) e l'opacità di `body::before` per il fondo. Gli ultimi due
+  vanno **insieme**: sono due modi di scrivere lo stesso numero, e appena divergono il
+  bordo della barra si vede.
 - **La tinta arriva dalla classe di sfondo.** `bg-atmo-*`, `bg-genre-*` e `bg-blue` portano
   ognuna il proprio `--ft-tinta` (terna di canali), che `.ft-carta-tinta` rilegge: aggiungere
   un'atmosfera è **una riga di CSS**, senza toccare né il componente né i dati. `GenreTile`
   non ha più un prop per scegliere il trattamento — la risposta era la stessa ovunque.
-- **Niente fondi opachi sulla barra del marchio e su quella di Scopri.** `.ft-topbar` e
-  `.scopri-stage-header`
-  usano `--ft-chrome-bg` (un colore CON alpha) più il blur, non `--ft-paper`. Con un fondo
-  pieno ritagliavano una striscia piatta sopra l'alone dietro lo stage: si vedeva come una
-  riga scura incollata sotto il logotipo. La dissolvenza in basso dell'header sta in un
-  **pseudo-elemento**, non sulla regola: una `mask-image` sull'elemento vero sfumerebbe anche
-  il suo contenuto, cioè i chip dei sottofiltri che stanno proprio lì in fondo.
+- **Le barre hanno il fondo OPACO della pagina, e la sua stessa grana** (2026-09-22 —
+  è il contrario di quel che diceva questa riga fino a ieri, e il contrario è il punto).
+  `.ft-topbar` e `.scopri-stage-header` sono `rgb(var(--ft-paper))` pieno. Un fondo con
+  alpha aveva senso finché dietro lo stage passava un alone da lasciar intravedere;
+  tolto quello, l'unico effetto dell'alpha era far arrivare nella barra la grana del
+  fondo **in aggiunta** alla sua, cioè disegnare una fascia più chiara col bordo netto.
+  Perché la barra sparisca davvero servono **due** cose insieme, e vanno tenute
+  allineate a mano: stesso colore, e grana alla stessa **forza** del fondo — che è
+  `--ft-velo-barre` (0,92 chiaro / 0,90 scuro = 0,08 / 0,10 di grana visibile), NON
+  `--ft-velo`, che è il velo delle card e lascia passare meno grana. Se si tocca
+  l'opacità di `body::before`, si tocca anche `--ft-velo-barre`. La dissolvenza in
+  basso dell'header sta in un **pseudo-elemento**, non sulla regola: una `mask-image`
+  sull'elemento vero sfumerebbe anche il suo contenuto, cioè i chip dei sottofiltri che
+  stanno proprio lì in fondo.
+- **Il respiro sotto la barra del marchio è `pt-4 sm:pt-8`, su tutte le schermate, e su
+  /scopri NON sta sul contenitore condiviso** (2026-09-22). Home, Libreria e Profilo lo
+  avevano già; Scopri stava a `pt-2 sm:pt-4` — 8px su telefono fra il logotipo e la barra
+  di ricerca — e la parte alta si leggeva compressa. Il motivo per cui era stretto è però
+  reale e non va disfatto: quel padding stava sul `<div>` che avvolge **sia** i risultati
+  **sia** il `VinylLoader`, e il loader è alto `100dvh` meno la barra del marchio, quindi
+  ogni pixel messo lì diventa scroll in più proprio mentre il disco gira. Perciò il
+  contenitore non ha più `pt`, e il respiro se lo prendono i due rami per conto loro:
+  `.scopri-stage-header` (che lo aggiunge solo con `!loading`, insieme a `pb-4`, cioè
+  quando la barra di ricerca c'è davvero) e il `<div>` che avvolge lo stato idle. Chi
+  rimette un `pt` sul contenitore riapre l'overflow durante il caricamento. Misurato dopo
+  la modifica, 390×844: `scrollHeight === clientHeight` sia col loader a schermo sia coi
+  tre risultati — nessuno scroll in più.
 - **Una campitura piatta contro una granulosa dello stesso colore si vede.** È lo stesso
   difetto sotto tre sintomi diversi, e conviene riconoscerlo al primo colpo: la fascia in
   fondo al vecchio campo di vinili mostrava "una riga netta", la barra di ricerca sembrava "una
@@ -566,20 +596,25 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   superficie la **stessa grana**, ancorata al viewport (`background-attachment: fixed`) o le
   due trame vanno fuori fase, e spostare l'eventuale dissolvenza dal `background` alla
   **maschera**, così sfuma anche la grana invece di comparire di colpo.
-  Col vetro c'è un colpevole in più: `saturate()`, che sposta il tono del backdrop. Sulla
-  barra del marchio è stato tolto — il blur resta, perché serve a intravedere quello che
-  scorre sotto.
-- **`backdrop-filter`: il prefisso `-webkit-` va difeso dal build.** Il minificatore CSS
-  toglie i prefissi che ritiene inutili per i target moderni, e qui sbaglia: Safari supporta
-  `backdrop-filter` **solo** come `-webkit-backdrop-filter` fino a iOS 17 (l'unprefixed
-  arriva con Safari 18). Su quegli iPhone il vetro non è né vetro né ripiego opaco — il
-  `@supports not (...)` non scatta, perché il prefisso *è* supportato — ma un velo
-  translucido non sfocato, il peggiore dei tre esiti. La dichiarazione prefissata vive perciò
-  dentro un `@supports (-webkit-backdrop-filter: blur(1px))`, che il minificatore non può
-  dichiarare ridondante. Il valore non è duplicato: ogni regola di vetro dichiara il proprio
-  `--ft-blur` e le due versioni lo rileggono. **Verificare in `dist/` dopo aver toccato il
-  vetro**, non fidarsi del sorgente: nel sorgente il prefisso c'era già, ed è sparito lo
-  stesso.
+  **Quarto sintomo, stessa malattia (2026-09-22): la fascia sotto il logotipo.** Lì il
+  colore era di nuovo quello giusto — il difetto era la grana, che nella barra a vetro
+  arrivava due volte (quella del fondo, sfocata e vista attraverso il velo, più la sua).
+  È la variante da riconoscere: non solo "liscio contro granuloso", anche **granuloso di
+  una forza diversa**. Il metro è numerico e va usato: si campiona una colonna di pixel
+  vuota attraverso il bordo, e se il salto supera il rumore (qui ~1 livello su 255) è
+  una riga che si vede.
+- **`backdrop-filter`: la trappola del prefisso `-webkit-`, che oggi non ha più soggetto
+  ma va riletta prima di rimettere del vetro.** Il minificatore CSS toglie i prefissi che
+  ritiene inutili per i target moderni, e lì sbaglia: Safari supporta `backdrop-filter`
+  **solo** come `-webkit-backdrop-filter` fino a iOS 17 (l'unprefixed arriva con Safari 18).
+  Su quegli iPhone il vetro non è né vetro né ripiego opaco — il `@supports not (...)` non
+  scatta, perché il prefisso *è* supportato — ma un velo translucido non sfocato, il
+  peggiore dei tre esiti. La difesa era un `@supports (-webkit-backdrop-filter: blur(1px))`,
+  che il minificatore non può dichiarare ridondante. **Dal 2026-09-22 quel blocco è stato
+  tolto**: non c'è più un solo `backdrop-filter` nel foglio (vedi la convenzione sulle
+  barre), quindi difendeva il nulla. Chi rimette del vetro da qualche parte lo riscriva
+  insieme, o il difetto torna silenzioso e solo su iOS. E **verifichi in `dist/`**, non nel
+  sorgente: nel sorgente il prefisso c'era già, ed è sparito lo stesso.
 - **La pagina sotto durante l'apertura di `/scopri`**: deve restare **ferma** (è la
   custodia), non scivolare di lato con lo slide generico. `transition:animate` è statico per
   pagina e non sa dove stai andando, quindi lo script di shell in `BaseLayout` marca `<html>`
@@ -991,14 +1026,15 @@ per menu/overlay flottanti.
 `.detail-panel`/`.detail-backdrop` (overlay), `.card-accordion` (solo chat IA),
 `.skeleton` / `.skeleton-on-blue` + `.ft-img-in` (attese), `.ft-searchfield`,
 `.ft-topbar` (barra del
-marchio, la stessa su ogni pagina — l'unica superficie rimasta a vetro), `.ft-carta` (card con
+marchio, la stessa su ogni pagina — carta piena e grana del fondo, nessun vetro), `.ft-carta` (card con
 copertina), `.ft-carta-tinta` (tile colorate, striscia "a sorpresa", "I monoliti") e
 `.ft-pill-carta` (pulsanti "Ascolta su") — vedi Convenzioni: sono carta stampata, non vetro.
 Reduced-motion centralizzato in fondo al file (copre anche `::view-transition-*`).
 
 **Variabili CSS** `:root`: `--ft-*` colori, `--radius`, `--radius-pill`, `--hover-shadow`,
-`--ft-grana` (l'immagine della grana di stampa) e `--ft-velo` (quanta se ne vede: è per
-tema), `--bottom-nav-h`, `--ft-topbar-h` (la usano in tre: la barra del marchio — su ogni
+`--ft-grana` (l'immagine della grana di stampa), `--ft-velo` (quanta se ne vede sulle
+CARD: è per tema) e `--ft-velo-barre` (quanta se ne vede sulle BARRE — deve corrispondere
+all'opacità di `body::before`, o la barra si stacca dal fondo), `--bottom-nav-h`, `--ft-topbar-h` (la usano in tre: la barra del marchio — su ogni
 pagina —, l'offset `top` della barra di ricerca sticky di Scopri, che le si ferma sotto, e
 il loader di Scopri, che occupa lo schermo meno lei), `--ease-fluid`, `--ease-out`
 (riusare questi easing, non inventarne).
@@ -1180,9 +1216,11 @@ ancora visto niente.*
   (sono disegnati in casa: è il punto in cui si decide se convincono), la riga che scorre su
   mobile, e un album senza match — dove devono restare meno pulsanti, non un buco.
 - **Nuovo (2026-09-18), costruito e verificato solo in build/test, mai visto a schermo**:
-  la barra del marchio unificata su Home/Libreria/Profilo/statiche — da guardare che il
-  vetro e la grana reggano anche lì (sotto quelle barre scorre contenuto, quindi il blur
-  ha di che lavorare, ma il fondo è diverso da quello di Scopri), che il marchio non
+  la barra del marchio unificata su Home/Libreria/Profilo/statiche — da guardare che la
+  grana regga anche lì (il vetro non c'è più dal 2026-09-22: la barra è carta piena, e il
+  bordo è stato verificato campionando i pixel del build vero su Scopri, Home, Libreria e
+  Profilo, chiaro e scuro — ma a occhio su un telefono vero non è ancora stata vista),
+  che il marchio non
   salti passando da Scopri alle altre pagine, e la safe area su iPhone. Insieme a lei:
   l'intro di prima visita su Scopri (localStorage pulito → testo lungo; ricarica →
   sottotitolo breve), che alla prima visita fa scendere di un paio di righe la griglia

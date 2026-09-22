@@ -1428,7 +1428,14 @@ export default function ScopriApp() {
     <div ref={stageRef} className="scopri-stage max-w-content mx-auto">
       {topBar}
 
-      <div className="px-5 sm:px-6 lg:px-10 pt-2 sm:pt-4 pb-16">
+      {/* Nessun `pt` qui: questo contenitore è condiviso con il loader, che
+          occupa 100dvh meno la barra del marchio — ogni pixel di padding in
+          cima diventa scroll in più proprio mentre il disco gira. Il respiro
+          sotto la barra lo prende ciascun ramo per conto suo (vedi sotto),
+          così la schermata dei risultati e quella idle respirano quanto il
+          resto del sito (`pt-4 sm:pt-8`, come Home/Libreria/Profilo) senza
+          far debordare il caricamento. */}
+      <div className="px-5 sm:px-6 lg:px-10 pb-16">
         {searchActive ? (
           <>
             {/* Il contenitore resta montato anche durante il caricamento, ma
@@ -1443,7 +1450,7 @@ export default function ScopriApp() {
                 tutto PRIMA che barra/chip/titolo compaiano: mai
                 compresenza, quindi mai un ridimensionamento a metà. */}
             <div
-              className={`scopri-stage-header -mx-5 sm:-mx-6 lg:-mx-10 px-5 sm:px-6 lg:px-10 ${loading ? "" : "pb-4"}`}
+              className={`scopri-stage-header -mx-5 sm:-mx-6 lg:-mx-10 px-5 sm:px-6 lg:px-10 ${loading ? "" : "pt-4 sm:pt-8 pb-4"}`}
             >
               {revealResults && (
                 /* Niente `flex-wrap` qui: su un telefono stretto la barra si
@@ -1690,7 +1697,7 @@ export default function ScopriApp() {
             )}
           </>
         ) : (
-          <>
+          <div className="pt-4 sm:pt-8">
             <h1 className="text-screen-title sm:text-screen-title-lg text-ink">
               Scegli la tua atmosfera
             </h1>
@@ -1759,7 +1766,7 @@ export default function ScopriApp() {
                 </span>
               </span>
             </a>
-          </>
+          </div>
         )}
       </div>
     </div>
