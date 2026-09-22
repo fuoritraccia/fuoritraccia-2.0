@@ -88,3 +88,19 @@ export const TEMA_SCURO = true;
  * funzione decisa contro, non rimandata.
  */
 export const LINK_DIRETTI_ALBUM = false;
+
+/**
+ * SEZIONE 2 di `/scopri`: la chat libera su temi musicali (`MusicChat.jsx`),
+ * che si apre dall'icona nella barra del marchio.
+ *
+ * Acceso: è una funzione richiesta, non un esperimento. Il flag c'è perché è
+ * la prima versione minima di una superficie nuova — se dovesse dare fastidio
+ * o costare troppo in chiamate al modello, si spegne da qui senza togliere
+ * niente, e senza lasciare un file orfano che nessuno compila più.
+ *
+ * Da spento sparisce l'unico punto d'ingresso (l'icona), e con lui la chat:
+ * la Sezione 1 — atmosfera, tre album, "Affina" — non se ne accorge, perché
+ * la chat vive in un overlay sopra lo stage e non ne tocca né il layout né
+ * lo stato.
+ */
+export const MOSTRA_CHAT_MUSICA = true;

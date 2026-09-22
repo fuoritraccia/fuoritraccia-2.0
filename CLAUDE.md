@@ -129,7 +129,8 @@ delle piattaforme di ascolto — disegnati in casa, non i marchi ufficiali: vedi
 schermo pieno, con la puntina del giradischi che scende all'inizio e si solleva quando i
 risultati sono pronti — non uno skeleton. Il "campo di vinili" a N dischi fluttuanti che
 stava qui per un giorno è stato tolto, vedi Convenzioni),
-`ScopriResultCard.jsx` (risultato: riga orizzontale compatta — copertina piccola a sinistra,
+`MusicChat.jsx` (SEZIONE 2: la chat libera su temi musicali, in overlay — vedi
+"Stato attuale"), `ScopriResultCard.jsx` (risultato: riga orizzontale compatta — copertina piccola a sinistra,
 anno · genere in `font-mono` poi titolo, artista, descrizione a destra. Tutte della stessa
 dimensione — 2026-09-21, era copertina grande sopra e testo sotto, vedi Convenzioni).
 
@@ -189,6 +190,43 @@ dimensione — 2026-09-21, era copertina grande sopra e testo sotto, vedi Conven
   Nessuna card "principale" più grande: sono tre proposte pari. Il fondo è la stessa carta
   del resto del sito: a distinguere l'evento sono lo schermo pieno senza chrome e la
   transizione con cui ci si entra, non un tema diverso.
+- **Scopri ha due sezioni, e la 2 è nuova (2026-09-22).** La **Sezione 1** è tutto
+  quello descritto qui sopra: atmosfera o testo libero → tre album → "Affina". La
+  **Sezione 2** (`MusicChat.jsx`) è una chat libera su temi musicali — artisti, generi,
+  scene, storia — per le domande a cui prima si rispondeva aprendo un'altra IA. Si apre
+  dall'icona a fumetto nella barra del marchio di `/scopri` (`MOSTRA_CHAT_MUSICA` in
+  `features.js`), vive in un **overlay a `z-[50]`** e **non tocca la Sezione 1**: non ne
+  cambia il layout, non rimonta `ScopriApp`, non ne condivide lo stato.
+  Tre cose da non perdere:
+  1. **La verifica Discogs qui non è costata niente**, ed è il perno di tutto il
+     disegno. `api/gemini.js` verifica quando la risposta è JSON, `verifyAlbums` non è
+     `false` e c'è un array `albums` di primo livello: filtra quell'array e
+     **ri-serializza l'oggetto intero**, quindi le altre chiavi passano intatte. Basta
+     chiedere al modello `{"risposta": …, "albums": […]}` e la garanzia "mai un album
+     inventato" è la stessa della Sezione 1 — zero righe di backend, nessun gemello
+     Netlify da allineare, nessun `test:parity` da rifare. **Se un giorno serve una
+     terza superficie che consiglia dischi, si passa di qui.**
+  2. **Le mini-card sono `ScopriResultCard` così com'è**, senza un prop in più: è già il
+     formato compatto, e un tap apre la scheda di dettaglio — che sta a `z-[60]`, cioè
+     **sopra** la chat e non dietro.
+  3. **Il tasto indietro con due overlay impilati.** Chat e scheda spingono ognuna la
+     propria voce `{ftOverlay:true}`, e un "indietro" ne deve consumare **una sola**. Il
+     listener della chat salta il pop quando `window.__ftAlbumOpen` è ancora `true`
+     (`AlbumDetailOverlay` lo libera solo in un `setTimeout(…, 0)`, quindi durante il
+     giro sincrono dei listener è la prova che quel pop è suo). Senza quella riga un
+     indietro chiudeva scheda **e** chat insieme — misurato con Playwright, non
+     ipotizzato. Per la stessa ragione la guardia in `ScopriApp.onPop` è ora
+     `__ftAlbumOpen || __ftChatOpen`: senza, tornando indietro si rileggeva `ftSearch` e
+     si rifaceva il rendering dei risultati sotto.
+  **Limite dichiarato di questa prima versione**: il filtro Discogs avviene sul server,
+  prima che il client veda la risposta, quindi dalla chat **non si distingue** "zero
+  album perché non ne ha citati" da "zero perché li ha scartati tutti". Chiuderlo
+  vorrebbe dire far tornare alla function quanti ne ha buttati, cioè toccare entrambe le
+  copie e rifare `test:parity`. Per ora la mitigazione sta nel prompt: i consigli vanno
+  in `albums`, la prosa non fa elenchi di titoli.
+  Non riusa `AlbumChatThread.jsx` (che resta vivo, per l'overlay): quello ha un album
+  cablato nel prompt, risponde in testo semplice e non verifica niente. Condividono il
+  linguaggio visivo (`.chat-bubble-*`), che è la parte che deve restare uguale.
 - **Strumento atmosfere / sorgente dei risultati** (dentro `ScopriApp.jsx`): ogni ricerca ha
   una `source` — `web` (default: Gemini genera album nuovi, verifica Discogs) o `favorites`
   (Gemini sceglie **solo dai preferiti salvati**, `verifyAlbums:false`, enforcement client che
@@ -335,6 +373,7 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
 - **Nascondere una funzione = un flag, non cancellare il codice.**
   `src/data/features.js` tiene gli interruttori di visibilità (oggi:
   `MOSTRA_TOGGLE_SORGENTE`, `MOSTRA_SPOTIFY` e `LINK_DIRETTI_ALBUM` a `false`,
+  `MOSTRA_CHAT_MUSICA` a **`true`**,
   `TEMA_SCOPRI_SCURO` a **`true`**). `TEMA_SCOPRI_SCURO` non nasconde niente: è il
   default di una preferenza vera, che l'utente cambia dal Profilo. **Un flag per
   funzione, non per bottone**: Spotify ne ha uno solo che copre sia il play
@@ -1225,6 +1264,15 @@ ancora visto niente.*
   l'intro di prima visita su Scopri (localStorage pulito → testo lungo; ricarica →
   sottotitolo breve), che alla prima visita fa scendere di un paio di righe la griglia
   delle atmosfere.
+- **Nuovo (2026-09-22): la Sezione 2 di Scopri, la chat musicale.** Prima versione
+  minima, guidata con Playwright su un backend finto e mai vista con `vercel dev`
+  contro Gemini vero. Da guardare a occhio: quanto è buona davvero la risposta del
+  modello col system prompt scritto (è la parte che il banco di prova NON può dire,
+  perché lì le risposte sono finte), quanto spesso un disco citato viene scartato da
+  Discogs lasciando la prosa a promettere ascolti che non compaiono, e la tastiera di
+  iOS sopra il campo (il pannello è `h-[100dvh]` su mobile). Già verificati in build:
+  la scheda si apre sopra la chat, l'indietro consuma un overlay per volta, un album
+  non verificabile non produce nessuna card.
 - Skeleton (forma e shimmer) e transizioni slide (verso corretto in tutte le direzioni).
 - Zoom iOS sui campi: deve essere sparito ovunque.
 - **Nuovo (2026-09-21): `font-sans` è Bricolage Grotesque.** Confrontata con Archivo solo su

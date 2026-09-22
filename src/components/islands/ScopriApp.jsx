@@ -3,8 +3,9 @@ import VinylLoader from "./VinylLoader";
 import ScopriResultCard from "./ScopriResultCard";
 import GenreTile from "./GenreTile";
 import AuthButton from "./AuthButton";
+import MusicChat from "./MusicChat";
 import { pickMonoliti } from "../../data/genres";
-import { MOSTRA_TOGGLE_SORGENTE } from "../../data/features";
+import { MOSTRA_TOGGLE_SORGENTE, MOSTRA_CHAT_MUSICA } from "../../data/features";
 import { listFavorites } from "../../lib/library";
 import { getAuthState } from "../../lib/auth";
 import { readCover, writeCover } from "../../lib/coverCache";
@@ -481,6 +482,12 @@ export default function ScopriApp() {
   // Parte da false: il primo markup e' quello delle visite successive, cosi'
   // non si vede un lampo di testo lungo prima che il localStorage si legga.
   const [introPrimaVisita, setIntroPrimaVisita] = useState(false);
+
+  // SEZIONE 2: la chat libera su temi musicali (`MusicChat.jsx`), in un
+  // overlay sopra lo stage. Qui c'è solo l'aperto/chiuso e la voce di history
+  // che lo accompagna: la Sezione 1 non condivide con lei nessuno stato.
+  const [chatAperta, setChatAperta] = useState(false);
+  const chatPushedRef = useRef(false);
 
   const baseIntentRef = useRef(""); // intento originale dell'utente (non cresce col drill-down)
   const lastSearchRef = useRef(null); // { promptText, label, intent, atmoKey } — per rieseguire cambiando sorgente
@@ -1149,12 +1156,78 @@ export default function ScopriApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // --- SEZIONE 2: apertura e chiusura della chat ------------------------
+  // Stesso patto dell'overlay dettaglio: all'apertura si spinge una voce
+  // sentinella, così il tasto indietro chiude la chat invece di uscire dal
+  // sito. `window.__ftChatOpen` è la guardia che dice all'effetto qui sotto
+  // di ignorare QUEL popstate: senza, tornando indietro si rileggerebbe lo
+  // stato `ftSearch` e si rifarebbe il rendering dei risultati sotto.
+  const apriChat = useCallback(() => {
+    window.__ftChatOpen = true;
+    setChatAperta(true);
+    try {
+      window.history.pushState({ ftOverlay: true }, "");
+      chatPushedRef.current = true;
+    } catch {
+      chatPushedRef.current = false;
+    }
+  }, []);
+
+  const smontaChat = useCallback(() => {
+    chatPushedRef.current = false;
+    setChatAperta(false);
+    // Come per l'overlay dettaglio: il flag cade solo dopo che TUTTI i
+    // listener di questo popstate hanno girato — l'ordine fra isole non è
+    // garantito, e se cadesse prima l'effetto qui sotto lo vedrebbe già false.
+    setTimeout(() => {
+      window.__ftChatOpen = false;
+    }, 0);
+  }, []);
+
+  const chiudiChat = useCallback(() => {
+    if (chatPushedRef.current) {
+      try {
+        window.history.back(); // → popstate → smontaChat
+        return;
+      } catch {
+        /* noop */
+      }
+    }
+    smontaChat();
+  }, [smontaChat]);
+
+  useEffect(() => {
+    if (!chatAperta) return undefined;
+    function onPop() {
+      // Con la scheda di un disco aperta SOPRA la chat ci sono due voci di
+      // history impilate, e il tasto indietro deve consumarne una sola: la
+      // sua. `AlbumDetailOverlay` libera `__ftAlbumOpen` solo in un
+      // `setTimeout(…, 0)`, quindi durante il giro sincrono dei listener è
+      // ancora `true` ed è la prova che quel pop è suo. Senza questa riga un
+      // "indietro" chiudeva scheda e chat insieme (misurato, non ipotizzato).
+      if (window.__ftAlbumOpen) return;
+      smontaChat();
+    }
+    function onKey(e) {
+      if (e.key === "Escape") chiudiChat();
+    }
+    window.addEventListener("ft:popstate", onPop);
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("ft:popstate", onPop);
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [chatAperta, smontaChat, chiudiChat]);
+
   // Tasto indietro/avanti del browser
   useEffect(() => {
     function onPop(e) {
-      // L'overlay dettaglio si sta chiudendo: consuma la sua voce di history
-      // ma i risultati a schermo sono già quelli giusti — non rifare nulla.
-      if (window.__ftAlbumOpen) return;
+      // L'overlay dettaglio o la chat si stanno chiudendo: consumano la loro
+      // voce di history ma i risultati a schermo sono già quelli giusti —
+      // non rifare nulla.
+      if (window.__ftAlbumOpen || window.__ftChatOpen) return;
       // I popstate della stessa pagina arrivano come `ft:popstate` dallo script
       // di shell in BaseLayout, che li intercetta prima del router di Astro
       // (vedi commento lì): lo stato viaggia in `detail` invece che in `state`.
@@ -1406,6 +1479,26 @@ export default function ScopriApp() {
       </a>
 
       <div className="ml-auto flex items-center gap-1.5">
+        {/* SEZIONE 2. Sta qui e non sotto la barra di ricerca per due motivi:
+            nella barra del marchio è presente sia nello stato idle sia in
+            quello attivo, senza doverla duplicare in due rami; e non costa
+            un pixel di spazio verticale, che su /scopri è la risorsa scarsa
+            (vedi la convenzione sul respiro sotto la barra). */}
+        {MOSTRA_CHAT_MUSICA && (
+          <button
+            type="button"
+            onClick={apriChat}
+            aria-label="Chiedi di musica"
+            title="Chiedi di musica"
+            className="tap w-9 h-9 rounded-full text-ink-muted hover:text-ink flex items-center justify-center"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="w-[19px] h-[19px]" aria-hidden="true">
+              <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.3-.6L3 21l1.8-5A8.3 8.3 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5Z" />
+              <path d="M9.6 9.4a2.4 2.4 0 1 1 3.3 2.2v1.3" />
+              <path d="M12.9 16.1h.01" />
+            </svg>
+          </button>
+        )}
         <a
           href="/libreria"
           aria-label="Libreria"
@@ -1769,6 +1862,11 @@ export default function ScopriApp() {
           </div>
         )}
       </div>
+
+      {/* Overlay a `z-[50]`, cioè SOTTO l'overlay di dettaglio (`z-[60]`):
+          un tap su una mini-card dentro la chat apre la scheda del disco
+          sopra la chat, non dietro. */}
+      {MOSTRA_CHAT_MUSICA && <MusicChat open={chatAperta} onClose={chiudiChat} />}
     </div>
   );
 }
