@@ -20,4 +20,16 @@
  * aggiunga lì, o quella superficie tornerà a parlare come le altre non parlano
  * più.
  */
-export const REGOLA_VOCE = `Come si scrive su FUORITRACCIA: non usare MAI il trattino lungo (— o –), né per un inciso né per introdurre una precisazione. Al suo posto una virgola, i due punti, oppure due frasi separate. Niente elenchi puntati e niente markdown.`;
+export const REGOLA_VOCE = `Come si scrive su FUORITRACCIA: non usare MAI il trattino lungo (— o –), né per un inciso né per introdurre una precisazione. Al suo posto una virgola, i due punti, oppure due frasi separate.`;
+
+/*
+ * NOTA (2026-09-23): qui c'era anche "Niente elenchi puntati e niente markdown",
+ * ed è stata tolta. Due motivi:
+ * - è ridondante: `AlbumInfoPanel` lo chiede già per conto suo, nel suo prompt;
+ * - è rischiosa dove serve meno: questa regola viene agganciata anche al prompt
+ *   della ricerca, che chiede un JSON fatto di ARRAY con
+ *   `responseMimeType: "application/json"`. "Niente elenchi" dentro una richiesta
+ *   il cui formato È un elenco è un'istruzione che contraddice il formato.
+ * La regola deve fare una cosa sola: il trattino. Tutto il resto lo dice il
+ * prompt che la ospita, che conosce il proprio formato.
+ */

@@ -6,6 +6,7 @@ import AuthButton from "./AuthButton";
 import MusicChat from "./MusicChat";
 import { pickMonoliti } from "../../data/genres";
 import { MOSTRA_TOGGLE_SORGENTE, MOSTRA_CHAT_MUSICA } from "../../data/features";
+import { REGOLA_VOCE } from "../../data/voce";
 import { listFavorites } from "../../lib/library";
 import { getAuthState } from "../../lib/auth";
 import { readCover, writeCover } from "../../lib/coverCache";
@@ -101,22 +102,17 @@ const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel for
   NON propormi spostamenti generici lungo una dimensione ("più ruvido", "più strumentale", "meno conosciuti", "più recenti"): quelli l'utente li scrive da sé nella barra, e scrivendoli è più preciso di un'etichetta.
   Etichette brevi (1-3 parole), minuscole, diverse tra loro,
   niente aggettivi generici, niente nomi di artisti o album, niente cose già vere di tutti e 3 gli album qui sopra.
-  Dammi solo leve davvero pertinenti: meglio 4 calzanti che 6 forzate.`;
-// NOTA (2026-09-23): qui NON c'e' `REGOLA_VOCE`, ed e' una scelta, non una
-// dimenticanza. C'era, aggiunta col giro sui trattini lunghi, ed e' stata
-// tolta quando la ricerca in produzione ha cominciato a tornare vuota. Non e'
-// dimostrato che fosse lei — dall'ambiente di sviluppo non si raggiunge Gemini,
-// quindi non si e' potuto misurare — ma e' l'UNICA modifica entrata nel
-// percorso di ricerca, e la regola conteneva "niente elenchi puntati e niente
-// markdown" dentro un prompt che chiede un JSON fatto di array: un'istruzione
-// che contraddice il formato richiesto, in una chiamata con
-// `responseMimeType: "application/json"`. Con il sito rotto non si tengono in
-// piedi le ipotesi: si toglie e si rimette solo dopo averla provata contro il
-// modello vero.
-// La regola resta dove non tocca la ricerca e dove la prosa si vede di piu':
-// `AlbumInfoPanel`, `AlbumChatThread` e la chat della Sezione 2.
-// Conseguenza accettata per ora: le descrizioni sotto gli album possono
-// tornare ad avere qualche trattino lungo.
+  Dammi solo leve davvero pertinenti: meglio 4 calzanti che 6 forzate.
+
+${REGOLA_VOCE}`;
+// `REGOLA_VOCE` e' tornata qui il 2026-09-23. Era stata tolta due giorni prima
+// sospettando che svuotasse i risultati: i log di Vercel hanno poi mostrato la
+// causa vera, un 503 "high demand" di Google, che col prompt non c'entrava
+// niente. Chi rilegge questa storia nel git log non ripeta la deduzione: una
+// modifica al prompt puo' peggiorare i RISULTATI, non far FALLIRE la chiamata.
+// La regola pero' e' rientrata piu' corta: "niente elenchi puntati e niente
+// markdown" e' uscita da `voce.js`, perche' dentro un prompt che chiede un JSON
+// di array contraddiceva il formato richiesto. Vedi la nota in `src/data/voce.js`.
 
 /**
  * L'unica leva NON contestuale rimasta, e l'unica scritta da noi.
