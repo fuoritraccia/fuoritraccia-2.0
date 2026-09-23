@@ -138,6 +138,13 @@ export default function MusicChat({ open, onClose }) {
         }),
       });
       const data = await res.json();
+      // Stesso trattamento della ricerca: un sovraccarico si dice, non si
+      // maschera dietro un errore generico.
+      if (data?.error?.motivo === "sovraccarico") {
+        const e = new Error("sovraccarico");
+        e.ftSovraccarico = true;
+        throw e;
+      }
       const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!raw) throw new Error("Risposta vuota");
       const { testo: risposta, albums } = estraiJson(raw);
@@ -154,10 +161,11 @@ export default function MusicChat({ open, onClose }) {
         ...m,
         {
           sender: "ai",
-          text:
-            err?.name === "AbortError"
-              ? "Ci sto mettendo troppo. Riprova fra un attimo."
-              : "Non sono riuscito a rispondere. Controlla la connessione e riprova.",
+          text: err?.ftSovraccarico
+            ? "In questo momento ci sono troppe richieste e il servizio non risponde. Non è colpa tua: riprova fra un minuto."
+            : err?.name === "AbortError"
+            ? "Ci sto mettendo troppo. Riprova fra un attimo."
+            : "Non sono riuscito a rispondere. Controlla la connessione e riprova.",
         },
       ]);
     } finally {

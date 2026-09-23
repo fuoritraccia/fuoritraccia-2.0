@@ -818,6 +818,15 @@ export default function ScopriApp() {
       const data = await res.json();
       if (reqId !== reqIdRef.current) return;
 
+      // Sovraccarico del servizio di generazione: non e' un guasto nostro e
+      // non e' una ricerca "andata male". Va detto com'e', o l'utente crede
+      // che il sito sia rotto e smette di riprovare (successo davvero).
+      if (data?.error?.motivo === "sovraccarico") {
+        const e = new Error("sovraccarico");
+        e.ftSovraccarico = true;
+        throw e;
+      }
+
       const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!raw) throw new Error("Risposta vuota");
       const clean = raw.replace(/```json/gi, "").replace(/```/g, "").trim();
@@ -916,7 +925,9 @@ export default function ScopriApp() {
       clearTimeout(killer);
       if (reqId !== reqIdRef.current) return;
       setError(
-        e?.name === "AbortError"
+        e?.ftSovraccarico
+          ? "In questo momento ci sono troppe richieste e il servizio non risponde. Non è colpa tua: riprova fra un minuto."
+          : e?.name === "AbortError"
           ? "La ricerca ci sta mettendo troppo. Riprova tra un momento."
           : "Qualcosa è andato storto nella ricerca. Riprova tra poco."
       );

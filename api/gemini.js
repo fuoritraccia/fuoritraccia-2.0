@@ -70,30 +70,93 @@ const MODEL_FALLBACK_CHAIN = [
   "gemini-3.5-flash",
 ].filter(Boolean);
 
+/** Stati che dicono "riprova", non "questo modello non esiste". Un sovraccarico
+ *  riguarda la CAPACITA' dei server, quindi cambiare modello non aiuta: aiuta
+ *  aspettare un attimo e richiedere. */
+const STATI_SOVRACCARICO = new Set([429, 500, 502, 503, 504]);
+
+/** Tetto complessivo dei tentativi. Deve restare sotto il limite di esecuzione
+ *  della piattaforma (10s sul piano gratuito di Vercel), o la funzione viene
+ *  UCCISA prima di poter rispondere: il client riceve una pagina d'errore HTML
+ *  invece di un JSON, `res.json()` fallisce, e a schermo esce un errore
+ *  generico. E' esattamente cosi' che un guasto temporaneo di Google e'
+ *  sembrato per due giorni una regressione del sito. */
+const BUDGET_TENTATIVI_MS = 8000;
+const ATTESA_RITENTATIVO_MS = 800;
+
+const dormi = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Lo stato HTTP di un errore di @google/genai.
+ *
+ * `err.status` spesso NON c'e', e non e' un dettaglio: nei log di produzione
+ * si leggeva `Modello "gemini-3.5-flash" non disponibile (?)` mentre il
+ * messaggio conteneva "got status: 503 Service Unavailable". Leggendo solo
+ * `err.status` il codice non riusciva a distinguere un sovraccarico da un
+ * modello ritirato, e li trattava tutti allo stesso modo. Per questo qui si
+ * guarda anche dentro il testo.
+ */
+function statoDi(err) {
+  if (typeof err?.status === "number") return err.status;
+  const t = String(err?.message || "");
+  const m =
+    t.match(/status:\s*(\d{3})/i) ||
+    t.match(/"code"\s*:\s*(\d{3})/) ||
+    t.match(/\b(429|5\d\d)\b/);
+  return m ? Number(m[1]) : 0;
+}
+
 async function generateWithFallback(ai, { modelName, systemInstructionText, userPrompt, config }) {
   const chain = [modelName, ...MODEL_FALLBACK_CHAIN].filter(
     (m, i, arr) => m && arr.indexOf(m) === i
   );
 
+  const scadenza = Date.now() + BUDGET_TENTATIVI_MS;
   let lastError = null;
-  for (const candidate of chain) {
-    try {
-      const response = await ai.models.generateContent({
-        model: candidate,
-        contents: userPrompt || "Ciao",
-        config: {
-          systemInstruction: systemInstructionText,
-          ...config,
-        },
-      });
+  let sovraccarico = false;
 
-      return { text: response.text, modelUsed: candidate };
+  async function prova(candidate) {
+    const response = await ai.models.generateContent({
+      model: candidate,
+      contents: userPrompt || "Ciao",
+      config: {
+        systemInstruction: systemInstructionText,
+        ...config,
+      },
+    });
+    return { text: response.text, modelUsed: candidate };
+  }
+
+  for (const candidate of chain) {
+    if (Date.now() >= scadenza) break;
+    try {
+      return await prova(candidate);
     } catch (err) {
-      console.warn(`Modello "${candidate}" non disponibile (${err.status || "?"}), provo il successivo...`, err.message);
+      const stato = statoDi(err);
       lastError = err;
+      console.warn(`Modello "${candidate}" non disponibile (${stato || "?"}):`, err.message);
+
+      if (STATI_SOVRACCARICO.has(stato)) {
+        sovraccarico = true;
+        // Un solo ritentativo sullo STESSO modello: su un picco di richieste
+        // e' la mossa che ha davvero una probabilita' di riuscire.
+        if (Date.now() + ATTESA_RITENTATIVO_MS < scadenza) {
+          await dormi(ATTESA_RITENTATIVO_MS);
+          try {
+            return await prova(candidate);
+          } catch (err2) {
+            lastError = err2;
+            console.warn(`Modello "${candidate}" ancora sovraccarico (${statoDi(err2) || "?"})`);
+          }
+        }
+      }
     }
   }
-  throw lastError || new Error("Nessun modello Gemini disponibile");
+
+  const finale = lastError || new Error("Nessun modello Gemini disponibile");
+  // Lo legge l'handler per rispondere 503 + motivo invece di un 500 muto.
+  finale.ftSovraccarico = sovraccarico;
+  throw finale;
 }
 
 // Vercel pre-parsa il body JSON in req.body; restano i casi stringa/Buffer
@@ -210,12 +273,19 @@ ZERO CREATIVITÀ SUI DATI SOGGETTIVI/STORICI:
     );
 
   } catch (error) {
+    // Un sovraccarico non e' un guasto nostro: si risponde 503 con un motivo
+    // riconoscibile, cosi' il client puo' dire "riprova fra un minuto" invece
+    // di un errore generico che sembra una regressione del sito.
+    const sovraccarico = error?.ftSovraccarico === true;
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Content-Type", "application/json");
-    return res.status(500).send(
+    return res.status(sovraccarico ? 503 : 500).send(
       JSON.stringify({
         error: {
-          message: error.message || "Errore durante l'esecuzione",
+          message: sovraccarico
+            ? "Il servizio di generazione e' momentaneamente sovraccarico."
+            : error.message || "Errore durante l'esecuzione",
+          motivo: sovraccarico ? "sovraccarico" : undefined,
           stack: error.stack
         }
       })

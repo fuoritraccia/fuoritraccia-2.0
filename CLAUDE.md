@@ -757,6 +757,44 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   ogni secondo (loader presente? card? titolo? errore?). Con la finta chiamata "direzioni"
   che non risponde il difetto si vede subito: 35 secondi di loader immobile. Vale più di
   qualunque rilettura del codice — la diagnosi fatta "a mente" era stata sbagliata.
+- **Un sovraccarico di Google si riconosce e si dice (2026-09-23).** Il sito è sembrato
+  rotto per due giorni. La causa non era nel repo: Google rispondeva
+  `503 UNAVAILABLE — "This model is currently experiencing high demand"`. Il codice però
+  trasformava un guasto temporaneo in un sintomo illeggibile, e questo sì era nostro:
+  1. **`err.status` di `@google/genai` spesso NON c'è.** Nei log si leggeva
+     `Modello "gemini-3.5-flash" non disponibile (?)` mentre il messaggio conteneva
+     `got status: 503 Service Unavailable`. Leggendo solo `err.status`, la funzione non
+     distingueva un sovraccarico da un modello ritirato. Ora `statoDi()` guarda **anche
+     dentro il testo** del messaggio: è da lì che arriva il numero.
+  2. **Cambiare modello non serve contro un sovraccarico**: il limite è la capacità, e
+     tocca tutti i modelli. La catena li provava tutti in fila, fallendo ogni volta. Ora
+     su 429/5xx si fa **un solo ritentativo sullo STESSO modello** dopo 800ms, che è la
+     mossa con una probabilità reale di riuscire.
+  3. **Non c'era un tetto di tempo complessivo**, e questo è il difetto che rendeva tutto
+     illeggibile: i tentativi in fila sfondavano il limite di esecuzione di Vercel (10s sul
+     piano gratuito), la funzione veniva **uccisa prima di rispondere**, il client riceveva
+     una pagina HTML invece di un JSON, `res.json()` falliva e a schermo usciva
+     "Qualcosa è andato storto". Ora `BUDGET_TENTATIVI_MS` = 8s chiude i tentativi in
+     tempo per rispondere.
+  4. **Il messaggio mentiva.** Ora la function risponde **503 con `motivo:"sovraccarico"`**
+     e le due superfici (`ScopriApp`, `MusicChat`) scrivono "In questo momento ci sono
+     troppe richieste e il servizio non risponde. Non è colpa tua: riprova fra un minuto."
+     Non è cosmesi: con l'errore generico l'utente crede a una regressione e smette di
+     riprovare, che è l'unico gesto che funziona.
+  Verificato eseguendo la `generateWithFallback` **reale** contro un finto `@google/genai`
+  che risponde come Google: `statoDi` legge 503 dal messaggio, tutto-503 marca
+  `ftSovraccarico` in 2,4s (dentro il budget di 8s), e un 503 seguito da un successo
+  **recupera al secondo tentativo**. Poi end-to-end sul build vero, con la rete tracciata
+  (`gemini -> 503`): entrambe le superfici mostrano il messaggio giusto e la barra di
+  ricerca resta a schermo. `npm run test:parity` conferma le due copie allineate.
+  **La lezione di processo, che è costata più del bug**: davanti a "non va", la prima cosa
+  da chiedere sono i **log di Vercel**, non il diff delle proprie modifiche. La diagnosi è
+  stata cercata per due giorni dentro commit innocenti (`REGOLA_VOCE` è stata tolta dal
+  prompt della ricerca per un sospetto poi smentito dai log) mentre la risposta stava in
+  una riga. Il secondo segnale gratuito è **quale dei due messaggi** appare a schermo:
+  "Nessun album verificato trovato" = la chiamata è riuscita e il modello non ha dato
+  album; "Qualcosa è andato storto" = la chiamata è **fallita**. Sono due strade opposte e
+  si distinguono senza aprire niente.
 - **Una ricerca a mani vuote deve lasciare la BARRA a schermo (2026-09-23).** Era un
   vicolo cieco vero, segnalato in produzione come "va a vuoto e poi si blocca": la
   testata (barra di ricerca + "Nuova ricerca") era gated su `revealResults`, e
