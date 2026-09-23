@@ -194,8 +194,8 @@ export default function MusicChat({ open, onClose }) {
             </svg>
           </button>
           <div className="min-w-0">
-            <p className="text-[15px] font-bold text-ink leading-tight">Chiedi di musica</p>
-            <p className="text-[12px] text-ink-muted leading-tight">
+            <p className="text-[16px] font-bold text-ink leading-tight">Chiedi di musica</p>
+            <p className="text-[13px] text-ink-secondary leading-tight">
               Artisti, generi, scene, dischi verificati
             </p>
           </div>
@@ -207,7 +207,7 @@ export default function MusicChat({ open, onClose }) {
                schermo sopra il testo, e le tre domande d'esempio finivano
                lontane dal punto in cui si guarda entrando. */
             <div className="pt-1 pb-6">
-              <p className="text-[15px] leading-relaxed text-ink-body max-w-prose">
+              <p className="text-[16px] leading-[1.6] text-ink-body max-w-prose">
                 Chiedici di un artista, di un genere, di una scena o di un anno.
                 Se la risposta porta a dei dischi, te li mostriamo qui sotto, e sono
                 dischi che esistono davvero, verificati uno per uno.
@@ -222,7 +222,7 @@ export default function MusicChat({ open, onClose }) {
                     key={q}
                     type="button"
                     onClick={() => invia(q)}
-                    className="tap text-left rounded-pill bg-paper-sunk text-ink text-[13px] px-4 py-2 transition hover:bg-paper-deep"
+                    className="tap text-left rounded-pill bg-paper-sunk text-ink text-[15px] px-4 py-2.5 transition hover:bg-paper-deep"
                   >
                     {q}
                   </button>
@@ -234,7 +234,7 @@ export default function MusicChat({ open, onClose }) {
           {messages.map((m, i) => (
             <div key={i} className="flex flex-col gap-2.5">
               <div
-                className={`px-4 py-2.5 max-w-[85%] text-[14px] leading-relaxed whitespace-pre-line ${
+                className={`px-4 py-3 max-w-[88%] text-[16px] leading-[1.6] whitespace-pre-line ${
                   m.sender === "user" ? "chat-bubble-user" : "chat-bubble-ai"
                 }`}
               >
@@ -254,7 +254,7 @@ export default function MusicChat({ open, onClose }) {
           ))}
 
           {sending && (
-            <div className="px-4 py-2.5 chat-bubble-ai text-[14px] tracking-[0.3em]">…</div>
+            <div className="px-4 py-3 chat-bubble-ai text-[16px] tracking-[0.3em]">…</div>
           )}
         </div>
 

@@ -851,7 +851,11 @@ html[data-ft-transition="scopri-close"]::view-transition-new(main-content) {
 }
 .chat-bubble-ai {
   background: rgb(var(--ft-surface));
-  color: rgb(var(--ft-ink-body));
+  /* `--ft-ink` e non `--ft-ink-body`: dentro una bolla si legge un blocco di
+     testo intero, non una didascalia sotto a un titolo. Il grigio del corpo
+     serve a far pesare meno un testo secondario, e qui il testo è il
+     contenuto. Vale per tutte e due le chat, che condividono questa regola. */
+  color: rgb(var(--ft-ink));
   align-self: flex-start;
   border-radius: var(--radius);
 }
