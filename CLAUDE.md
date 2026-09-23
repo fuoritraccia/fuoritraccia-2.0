@@ -757,6 +757,39 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   ogni secondo (loader presente? card? titolo? errore?). Con la finta chiamata "direzioni"
   che non risponde il difetto si vede subito: 35 secondi di loader immobile. Vale più di
   qualunque rilettura del codice — la diagnosi fatta "a mente" era stata sbagliata.
+- **Una ricerca a mani vuote deve lasciare la BARRA a schermo (2026-09-23).** Era un
+  vicolo cieco vero, segnalato in produzione come "va a vuoto e poi si blocca": la
+  testata (barra di ricerca + "Nuova ricerca") era gated su `revealResults`, e
+  `revealResults` lo accende **solo** `VinylLoader.onSettled`. Ma il loader è montato su
+  `loading || (hasResults && !revealResults)`: con zero risultati `loading` va a false e
+  `hasResults` è false, quindi il loader **si smonta senza chiamare `onSettled`** e
+  `revealResults` resta false per sempre. A schermo restavano l'errore e "Riprova", che
+  rilancia la **stessa** ricerca: nessun modo di scriverne un'altra senza ricaricare la
+  pagina dal logotipo. Ora la condizione è `mostraTestata = revealResults || (!!error &&
+  !loading)`. Il motivo per cui la barra era legata a `revealResults` vale solo mentre il
+  disco è a schermo — non deve comparirgli accanto e rimpicciolirlo a metà animazione — e
+  con un errore il disco non c'è, quindi non c'è niente da proteggere.
+  **Il difetto NON era nel commit che l'ha fatto emergere**: la guardia stava lì dal
+  2026-09-20, e per giorni non si è vista perché una ricerca vuota era rara. Quando le
+  risposte hanno cominciato a tornare vuote, il vicolo cieco è diventato il sintomo. È il
+  caso da tenere a mente: **una guardia che dipende da un segnale emesso solo nel percorso
+  felice si rompe nel percorso infelice, e lo fa in silenzio.** Chi aggiunge un altro
+  `revealResults &&` si chieda prima cosa succede a quel pezzo quando la ricerca fallisce.
+  Riprodotto e verificato col banco di prova: mock che risponde `albums: []`, poi si
+  campiona il DOM. Prima: `barra=false`. Dopo: `barra=true`, col percorso normale
+  invariato (disco da solo fino ai risultati, poi barra e card nello stesso frame).
+- **`REGOLA_VOCE` NON sta nel prompt della ricerca, e la sua assenza è deliberata**
+  (2026-09-23). Ci era entrata col giro sui trattini lunghi ed è stata tolta quando la
+  ricerca in produzione ha cominciato a tornare vuota. **Non è dimostrato che fosse lei**:
+  dall'ambiente di sviluppo remoto non si raggiunge Gemini, quindi non è stato possibile
+  misurarlo. Ma era l'unica modifica entrata nel percorso di ricerca, e conteneva "niente
+  elenchi puntati e niente markdown" dentro un prompt che chiede un JSON fatto di array,
+  in una chiamata con `responseMimeType: "application/json"`: un'istruzione che contraddice
+  il formato richiesto. Col sito rotto non si tengono in piedi le ipotesi. Resta attiva
+  dove non tocca la ricerca: `AlbumInfoPanel`, `AlbumChatThread`, la chat della Sezione 2.
+  Conseguenza accettata: le descrizioni sotto gli album possono tornare ad avere qualche
+  trattino lungo. **Per rimetterla ci vuole una prova contro il modello vero**, non un
+  altro tentativo al buio.
 - **Una ricerca in testo libero ha un percorso solo: `avviaRicercaLibera`.** Vale sia per la
   barra di `/scopri` sia per gli arrivi da URL (`?mood=` dalla barra e dai generi della Home,
   `?r=` a un reload). Prima l'avvio da URL chiamava `runSearch` diretto, saltando la

@@ -6,7 +6,6 @@ import AuthButton from "./AuthButton";
 import MusicChat from "./MusicChat";
 import { pickMonoliti } from "../../data/genres";
 import { MOSTRA_TOGGLE_SORGENTE, MOSTRA_CHAT_MUSICA } from "../../data/features";
-import { REGOLA_VOCE } from "../../data/voce";
 import { listFavorites } from "../../lib/library";
 import { getAuthState } from "../../lib/auth";
 import { readCover, writeCover } from "../../lib/coverCache";
@@ -102,9 +101,22 @@ const RESPONSE_SCHEMA_HINT = `Rispondi ESCLUSIVAMENTE con un JSON valido nel for
   NON propormi spostamenti generici lungo una dimensione ("più ruvido", "più strumentale", "meno conosciuti", "più recenti"): quelli l'utente li scrive da sé nella barra, e scrivendoli è più preciso di un'etichetta.
   Etichette brevi (1-3 parole), minuscole, diverse tra loro,
   niente aggettivi generici, niente nomi di artisti o album, niente cose già vere di tutti e 3 gli album qui sopra.
-  Dammi solo leve davvero pertinenti: meglio 4 calzanti che 6 forzate.
-
-${REGOLA_VOCE}`;
+  Dammi solo leve davvero pertinenti: meglio 4 calzanti che 6 forzate.`;
+// NOTA (2026-09-23): qui NON c'e' `REGOLA_VOCE`, ed e' una scelta, non una
+// dimenticanza. C'era, aggiunta col giro sui trattini lunghi, ed e' stata
+// tolta quando la ricerca in produzione ha cominciato a tornare vuota. Non e'
+// dimostrato che fosse lei — dall'ambiente di sviluppo non si raggiunge Gemini,
+// quindi non si e' potuto misurare — ma e' l'UNICA modifica entrata nel
+// percorso di ricerca, e la regola conteneva "niente elenchi puntati e niente
+// markdown" dentro un prompt che chiede un JSON fatto di array: un'istruzione
+// che contraddice il formato richiesto, in una chiamata con
+// `responseMimeType: "application/json"`. Con il sito rotto non si tengono in
+// piedi le ipotesi: si toglie e si rimette solo dopo averla provata contro il
+// modello vero.
+// La regola resta dove non tocca la ricerca e dove la prosa si vede di piu':
+// `AlbumInfoPanel`, `AlbumChatThread` e la chat della Sezione 2.
+// Conseguenza accettata per ora: le descrizioni sotto gli album possono
+// tornare ad avere qualche trattino lungo.
 
 /**
  * L'unica leva NON contestuale rimasta, e l'unica scritta da noi.
@@ -503,6 +515,24 @@ export default function ScopriApp() {
   const coverPreloadRef = useRef(Promise.resolve());
 
   const hasResults = Array.isArray(results) && results.length > 0;
+  /**
+   * Quando far tornare la TESTATA (barra di ricerca + "Nuova ricerca").
+   *
+   * `revealResults` da solo non basta, ed era un vicolo cieco vero: una
+   * ricerca che finisce a mani vuote fa `setLoading(false)` senza risultati,
+   * quindi il `VinylLoader` si smonta subito (la sua condizione è
+   * `loading || (hasResults && !revealResults)`) e `onSettled` non viene
+   * chiamato mai. `revealResults` resta `false` per sempre, e con lui spariva
+   * la barra: a schermo restavano solo l'errore e "Riprova", che rilancia la
+   * STESSA ricerca. Nessun modo di scriverne un'altra senza ricaricare la
+   * pagina dal logotipo.
+   *
+   * Il motivo per cui la barra era legata a `revealResults` vale solo mentre
+   * il disco è a schermo (niente deve comparirgli accanto e rimpicciolirlo a
+   * metà animazione). Con un errore il disco non c'è più, quindi non c'è
+   * niente da proteggere: la barra deve tornare.
+   */
+  const mostraTestata = revealResults || (!!error && !loading);
   const rimastiVincoli = MAX_VINCOLI - activeFilters.length;
   const searchActive = hasResults || loading || error;
 
@@ -1548,7 +1578,7 @@ export default function ScopriApp() {
             <div
               className={`scopri-stage-header -mx-5 sm:-mx-6 lg:-mx-10 px-5 sm:px-6 lg:px-10 ${loading ? "" : "pt-4 sm:pt-8 pb-4"}`}
             >
-              {revealResults && (
+              {mostraTestata && (
                 /* Niente `flex-wrap` qui: su un telefono stretto la barra si
                    prende tutta la riga e il pulsante finirebbe a capo, cioè una
                    seconda riga fissa rubata ai risultati. La barra è `flex-1
