@@ -10,20 +10,51 @@ try {
 // Una singola interrogazione a Discogs. Tre esiti distinti, e la distinzione
 // conta: "assente" si puo' ritentare, "errore" no — un rate limit non deve
 // far sparire un disco che esiste.
-async function cercaSuDiscogs(q, token, tipo) {
+/** Tetto per SINGOLA interrogazione a Discogs. Senza, una Discogs lenta
+ *  appendeva la funzione finche' Vercel non la uccideva (misurato: con 2,5s
+ *  per chiamata la sola verifica arrivava a 10,0s, cioe' esattamente il
+ *  limite di esecuzione) e l'utente leggeva "Qualcosa e' andato storto". */
+const DISCOGS_TIMEOUT_MS = 2500;
+
+/** Budget COMPLESSIVO della verifica, per tutti gli album insieme. Oltre
+ *  questo si smette di interrogare e gli album rimasti passano NON verificati.
+ *  E' un indebolimento consapevole della garanzia "mai un album non
+ *  verificato", e vale la pena dire perche': l'alternativa non era "verificare
+ *  meglio", era la funzione uccisa a meta', che non verifica niente E mostra
+ *  un errore. Meglio tre dischi di cui qualcuno non ricontrollato che nessun
+ *  disco. Il grosso del tempo qui e' della chiamata al modello, che viene
+ *  prima: a questa restano pochi secondi. */
+const DISCOGS_BUDGET_MS = 3500;
+
+async function cercaSuDiscogs(q, token, tipo, msResidui) {
+  // Il tetto della singola chiamata e' il PIU' PICCOLO fra il suo e quanto
+  // resta del budget complessivo. Senza questo legame il totale poteva
+  // arrivare a budget + timeout (misurato: 5008ms con un budget di 3500),
+  // perche' una chiamata avviata un istante prima della scadenza si
+  // prendeva comunque i suoi 2,5s pieni.
+  const ms = Math.max(200, Math.min(DISCOGS_TIMEOUT_MS, msResidui ?? DISCOGS_TIMEOUT_MS));
+  const ctrl = new AbortController();
+  const killer = setTimeout(() => ctrl.abort(), ms);
   try {
     const url = `https://api.discogs.com/database/search?q=${encodeURIComponent(q)}&type=${tipo}&token=${token}`;
-    const res = await fetch(url, { headers: { "User-Agent": "FuoriTracciaApp/1.0" } });
+    const res = await fetch(url, {
+      headers: { "User-Agent": "FuoriTracciaApp/1.0" },
+      signal: ctrl.signal,
+    });
     if (!res.ok) return "errore"; // rate limit o guasto: non bloccare
     const data = await res.json();
     return data.results && data.results.length > 0 ? "trovato" : "assente";
   } catch (err) {
-    console.error("Errore verifica Discogs:", err);
+    // Un abort per timeout e' un "non lo so", non un "non esiste": stessa
+    // sorte del rate limit, il disco si tiene.
+    console.warn("Verifica Discogs non conclusa:", err?.name || err?.message || err);
     return "errore";
+  } finally {
+    clearTimeout(killer);
   }
 }
 
-async function verifyWithDiscogs(artist, title, token) {
+async function verifyWithDiscogs(artist, title, token, scadenza) {
   if (!token) return true; // Se il token non è impostato, salta la verifica senza bloccare
 
   // Si prova per gradi. Prima i master (una voce per album, la piu' pulita),
@@ -40,9 +71,13 @@ async function verifyWithDiscogs(artist, title, token) {
 
   for (const tipo of ["master", "release"]) {
     for (const t of varianti) {
-      const esito = await cercaSuDiscogs(`${artist} ${t}`, token, tipo);
-      // "errore" = rate limit o guasto: non e' una prova di inesistenza,
-      // quindi si tiene il disco invece di farlo sparire.
+      // Fuori budget: si smette di chiedere e il disco si tiene. Vedi
+      // DISCOGS_BUDGET_MS per il perche' del fail-open.
+      const residui = scadenza ? scadenza - Date.now() : undefined;
+      if (residui !== undefined && residui <= 0) return true;
+      const esito = await cercaSuDiscogs(`${artist} ${t}`, token, tipo, residui);
+      // "errore" = rate limit, timeout o guasto: non e' una prova di
+      // inesistenza, quindi si tiene il disco invece di farlo sparire.
       if (esito === "errore" || esito === "trovato") return true;
     }
   }
@@ -238,9 +273,12 @@ ZERO CREATIVITÀ SUI DATI SOGGETTIVI/STORICI:
 
         if (parsedData.albums && Array.isArray(parsedData.albums)) {
           // Verifica i 3 album in parallelo (prima erano in serie -> ~1s di latenza in meno)
+          // Un solo orologio per TUTTI gli album: il budget e' complessivo,
+          // non per disco, o cinque verifiche lente si sommerebbero lo stesso.
+          const scadenza = Date.now() + DISCOGS_BUDGET_MS;
           const checks = await Promise.all(
             parsedData.albums.map((album) =>
-              verifyWithDiscogs(album.artist, album.title, discogsToken)
+              verifyWithDiscogs(album.artist, album.title, discogsToken, scadenza)
             )
           );
           parsedData.albums = parsedData.albums.filter((_, i) => checks[i]);

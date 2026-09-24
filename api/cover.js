@@ -97,6 +97,12 @@ function dice(a, b) {
   return (2 * inter) / total;
 }
 
+/** Tetto complessivo della risoluzione di una copertina. Sotto il limite di
+ *  esecuzione della piattaforma, cosi' la funzione risponde SEMPRE: una
+ *  risposta "non trovata" vale piu' di una funzione uccisa, perche' il client
+ *  mostra il placeholder invece di restare in attesa. */
+const RISOLUZIONE_BUDGET_MS = 7000;
+
 function tokens(s) {
   return String(s || "").split(" ").filter(Boolean);
 }
@@ -125,10 +131,29 @@ function matchOk(candArtist, candTitle, wantArtist, wantTitle) {
   // "Blue Train" e "OK Computer" non pesca "OK Computer OKNOTOK".
   const wtT = tokens(wt);
   const ctT = tokens(ct);
+
+  // Terzo criterio: il titolo chiesto combacia con la CODA di quello del
+  // candidato. Serve ai prefissi di catalogo, che sono la ragione per cui
+  // iTunes (la fonte veloce) mancava dischi che aveva eccome: su Apple Music
+  // il disco si chiama "Ambient 1: Music for Airports" mentre noi chiediamo
+  // "Music for Airports". Dice va sotto soglia e il controllo mutuo delle
+  // parole fallisce, perche' le parole in piu' stanno nel candidato.
+  //
+  // La POSIZIONE e' tutto, ed e' il motivo per cui questo criterio non
+  // allarga il buco che il controllo mutuo protegge apposta: "OK Computer"
+  // NON deve pescare "OK Computer OKNOTOK", dove le parole in piu' sono un
+  // SUFFISSO. Qui si accetta solo quando le parole chieste sono le ULTIME del
+  // candidato, cioe' quando davanti c'e' un prefisso e non dietro una coda.
+  const codaOk =
+    wtT.length >= 2 &&
+    ctT.length > wtT.length &&
+    wtT.every((w, k) => ctT[ctT.length - wtT.length + k] === w);
+
   const titleOk =
     ct === wt ||
     tDice >= TITLE_MIN ||
-    (wtT.length >= 2 && allTokensIn(wtT, ctT) && allTokensIn(ctT, wtT));
+    (wtT.length >= 2 && allTokensIn(wtT, ctT) && allTokensIn(ctT, wtT)) ||
+    codaOk;
 
   return {
     aScore: artistOk ? Math.max(aDice, ARTIST_MIN) : aDice,
@@ -428,10 +453,30 @@ export default async function handler(req, res) {
     { nome: "lastfm", p: safe(fromLastfm(artist, title)) },
   ];
 
+  // Tetto complessivo. Le tre fonti partono insieme ma si ASPETTANO in ordine
+  // di priorita', quindi quando iTunes non trova niente si finisce ad
+  // aspettare MusicBrainz, che ha una pausa di cortesia, un retry da 1,3s e i
+  // controlli su archive.org (1-1,8s l'uno). Sommati sfondano il limite di
+  // esecuzione della piattaforma, la funzione viene uccisa e il client non
+  // riceve NIENTE: e' il motivo per cui le copertine "spesso non compaiono",
+  // su Scopri come in Collezione (dove le righe senza `cover_url` salvata
+  // ricadono qui). Meglio rispondere "non trovata" in tempo che non
+  // rispondere affatto: il placeholder compare subito invece di uno scheletro
+  // che gira per sempre.
+  const SCADUTO = Symbol("scaduto");
+  let scaduto = false;
+  const orologio = new Promise((r) =>
+    setTimeout(() => {
+      scaduto = true;
+      r(SCADUTO);
+    }, RISOLUZIONE_BUDGET_MS)
+  );
+
   let coverUrl = null;
   let source = "none";
   for (const t of tentativi) {
-    const url = await t.p;
+    const url = await Promise.race([t.p, orologio]);
+    if (url === SCADUTO) break;
     if (url) {
       coverUrl = url;
       source = t.nome;
@@ -440,10 +485,16 @@ export default async function handler(req, res) {
   }
 
   // 3) salva l'esito (anche negativo)
-  if (sb) {
+  // MA non quando si e' scaduto il tempo senza trovare niente: quello non e'
+  // un "cercato e non trovato", e' un "non si e' fatto in tempo a cercare".
+  // Scriverlo in cache marcherebbe il disco come senza copertina per trenta
+  // giorni per colpa di una lentezza di un momento.
+  const esitoAttendibile = Boolean(coverUrl) || !scaduto;
+  if (sb && esitoAttendibile) {
     const scritta = await writeCache(sb, aNorm, bNorm, coverUrl, source);
     if (!scritta && cache === "miss") cache = "errore-scrittura";
   }
+  if (scaduto && !coverUrl) cache = "scaduto";
 
   return json(
     res,

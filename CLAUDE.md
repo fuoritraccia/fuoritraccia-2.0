@@ -757,6 +757,51 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   ogni secondo (loader presente? card? titolo? errore?). Con la finta chiamata "direzioni"
   che non risponde il difetto si vede subito: 35 secondi di loader immobile. Vale più di
   qualunque rilettura del codice — la diagnosi fatta "a mente" era stata sbagliata.
+- **Dentro una funzione serverless ogni chiamata di rete ha un tetto, e la SOMMA ha un
+  budget (2026-09-24).** Segnalato come "caricamento lentissimo e spesso errore, e le
+  copertine spesso non compaiono". Erano due difetti diversi con la stessa forma: attese
+  senza limite dentro una funzione che la piattaforma uccide a 10 secondi. Quando muore,
+  il client riceve una pagina HTML invece di un JSON e a schermo esce un errore generico.
+  **La ricerca.** `verifyWithDiscogs` prova per gradi (master/release × titolo intero/senza
+  parentesi): fino a **4 chiamate in fila per album**, su 5 album, cioe' fino a 20 richieste
+  a Discogs in una sola invocazione. E `cercaSuDiscogs` non aveva **nessun** timeout.
+  **Misurato** eseguendo la funzione reale contro una Discogs finta: a 900ms per chiamata
+  la sola verifica costava 3,6s **oltre** alla chiamata al modello; a 2500ms costava
+  **10,0s, cioe' esattamente il limite**. Con Discogs morta, 60s. Ora: `DISCOGS_TIMEOUT_MS`
+  2,5s per chiamata e `DISCOGS_BUDGET_MS` 3,5s complessivi per tutti gli album insieme
+  (un solo orologio, non uno per disco). Dopo: 2,5s sia con Discogs lenta sia con Discogs
+  morta. **Il tetto della singola chiamata e' il minimo fra il suo e il budget residuo**:
+  senza quel legame il totale arrivava a budget + timeout (misurato 5008ms con budget 3500),
+  perche' una chiamata avviata un istante prima della scadenza si prendeva comunque i suoi
+  2,5s pieni.
+  **Il prezzo, dichiarato**: oltre il budget gli album rimasti passano NON verificati. E'
+  un indebolimento consapevole di "mai un album non verificato", e l'alternativa non era
+  verificare meglio: era la funzione uccisa, che non verifica niente **e** mostra un errore.
+  Il fail-open e' gia' il comportamento per "errore"/rate limit, quindi non e' un concetto
+  nuovo, e' lo stesso esteso al tempo.
+  **Le copertine.** In `cover.js` le tre fonti partono in parallelo ma si **aspettano in
+  ordine** di priorita': se iTunes non trova, si finisce ad aspettare MusicBrainz, che ha
+  una pausa di cortesia, un retry da 1,3s e i controlli su archive.org (1-1,8s l'uno).
+  Sommati sfondano il limite. Ora `RISOLUZIONE_BUDGET_MS` = 7s taglia sempre in tempo.
+  **Misurato** col caso peggiore (iTunes a vuoto, MusicBrainz 503 con retry, 4s a chiamata):
+  ~9,8s teorici → **7,0s**. Una risposta "non trovata" vale piu' di una funzione uccisa,
+  perche' il client mostra il placeholder invece di restare in attesa.
+  **Un esito scaduto NON si scrive in cache** (`cache:"scaduto"` nella risposta): "non si e'
+  fatto in tempo a cercare" non e' "cercato e non trovato", e scriverlo marcherebbe il disco
+  senza copertina per trenta giorni per una lentezza di un momento.
+  **`matchOk()` accetta i prefissi di catalogo**, ed e' la meta' del problema copertine:
+  su Apple Music il disco si chiama "Ambient 1: Music for Airports" mentre noi chiediamo
+  "Music for Airports". Dice va sotto soglia e il controllo mutuo delle parole fallisce
+  (le parole in piu' stanno nel candidato), quindi iTunes — la fonte VELOCE — mancava dischi
+  che aveva, e la risoluzione cadeva sul ramo lento. Il terzo criterio accetta quando le
+  parole chieste sono le **ULTIME** del candidato. **La posizione e' tutto**: "OK Computer"
+  NON deve pescare "OK Computer OKNOTOK", dove le parole in piu' sono un SUFFISSO. Coperto
+  da nove casi veri, prefissi e suffissi insieme.
+  **La regola generale**, che vale per la prossima funzione: in una serverless, un `await`
+  di rete senza timeout e' un difetto anche quando il servizio di solito e' veloce, perche'
+  il costo non e' la lentezza ma la MORTE della funzione. E dove gli `await` sono piu' di
+  uno, il timeout per chiamata non basta: serve un budget sulla somma, e il tetto del
+  singolo va legato a quanto ne resta.
 - **Un sovraccarico di Google si riconosce e si dice (2026-09-23).** Il sito è sembrato
   rotto per due giorni. La causa non era nel repo: Google rispondeva
   `503 UNAVAILABLE — "This model is currently experiencing high demand"`. Il codice però
