@@ -261,7 +261,16 @@ function discogsItemToRow(it) {
   return {
     title: (it.title || "").trim(),
     artist: (it.artist || "").trim(),
-    original_year: coerceYear(it.year),
+    // `it.year` viene da `basic_information` della collezione Discogs, ed e'
+    // l'anno della STAMPA che possiedi, non dell'album. Scriverlo anche in
+    // `original_year` era una bugia silenziosa: "In the Court of the Crimson
+    // King" comprato in una ristampa del 2010 risultava del 2010 invece che
+    // del 1969. Le due colonne esistono apposta separate, e `original_year`
+    // resta VUOTO finche' non lo si sa davvero: l'anno originale sta sul
+    // MASTER Discogs, che la collezione non restituisce (lo risolve invece
+    // `action:"release"`, la strada "aggiungi da ricerca", che infatti da'
+    // l'anno giusto). Meglio non saperlo che saperlo sbagliato.
+    original_year: null,
     edition_year: coerceYear(it.year),
     format: normalizeFormat(it.formatRaw),
     genre: CLEAN(it.genre),

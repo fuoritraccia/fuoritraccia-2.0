@@ -757,6 +757,39 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   ogni secondo (loader presente? card? titolo? errore?). Con la finta chiamata "direzioni"
   che non risponde il difetto si vede subito: 35 secondi di loader immobile. Vale più di
   qualunque rilettura del codice — la diagnosi fatta "a mente" era stata sbagliata.
+- **Lo scaglionamento delle copertine ha un TETTO, e sta dentro `AlbumCover` (2026-09-24).**
+  Il ritardo e' `(index % SCAGLIONI) * 350ms`, con `SCAGLIONI = 8`: al massimo 2,45s,
+  invece di crescere all'infinito con la posizione nella lista. Segnalato come "le cover in
+  Preferiti non si caricano finche' non riclicco su Preferiti": in `LibraryApp` l'indice
+  arrivava crudo da `filtered.map`, quindi con 30 salvati l'ultima copertina partiva dopo
+  **10,5 secondi** e con 60 dopo 21. Il "riclicco e ci sono" e' la prova del meccanismo, non
+  un caso: al secondo montaggio `readCover` le ha gia' in cache e compaiono subito.
+  **Il tetto sta nel componente e non nei chiamanti apposta**: `CollectionApp` se l'era
+  scritto a mano (`coverIndex={n % 8}`), `LibraryApp` se l'era dimenticato. Un difetto che
+  dipende da cosa passa il chiamante si ripresenta al prossimo elenco che qualcuno aggiunge.
+  Ora i chiamanti passano la posizione vera e basta.
+- **L'anno in Collezione: due colonne, due significati, e la sync ne riempiva una di
+  bugie (2026-09-24).** `collection_items` ha `original_year` (l'anno dell'album) e
+  `edition_year` (l'anno della stampa posseduta), separate apposta. Ma
+  `discogsItemToRow` scriveva **lo stesso** `it.year` in tutte e due, e quel valore viene
+  da `basic_information` della collezione Discogs, cioe' e' l'anno della STAMPA. Sintomo
+  segnalato: *In the Court of the Crimson King* comprato in ristampa risultava del 2010
+  invece che del 1969. La strada "aggiungi da ricerca" non aveva il difetto, perche'
+  `action:"release"` in `api/discogs.js` interroga il MASTER e da' l'anno vero: e' la
+  collezione sincronizzata a non avere quel dato.
+  Ora `original_year` resta **vuoto** quando non lo si sa: meglio non saperlo che saperlo
+  sbagliato. E `annoDaMostrare()` in `CollectionApp` decide cosa scrivere sulla card, con
+  una regola che **ripara anche le righe gia' salvate col difetto senza toccare il
+  database**: quando i due anni coincidono non si puo' distinguere "album e stampa sono
+  della stessa annata" da "il valore e' stato copiato", quindi si scrive `stampa <anno>` —
+  che nel dubbio e' comunque **vero**, perche' quella stampa la possiedi davvero.
+  `original_year` nudo si mostra solo quando aggiunge informazione, cioe' quando e' diverso
+  dall'anno della stampa. Coperto da sei casi.
+  **Resta aperto**: per avere l'anno originale anche sulle righe sincronizzate servirebbe
+  risolvere il master di ogni disco (`master_id` c'e' in `basic_information`, ma
+  `normalizeCollectionItem` non lo passa). E' una chiamata Discogs per disco, quindi su una
+  collezione di 200 dischi sono 200 richieste e qualche minuto: va fatto a parte, non
+  dentro la sync.
 - **Dentro una funzione serverless ogni chiamata di rete ha un tetto, e la SOMMA ha un
   budget (2026-09-24).** Segnalato come "caricamento lentissimo e spesso errore, e le
   copertine spesso non compaiono". Erano due difetti diversi con la stessa forma: attese

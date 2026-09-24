@@ -13,6 +13,30 @@ import MediaCard from "./MediaCard";
  * aspetta. `coverUrl` fa usare la copertina della stampa posseduta invece di
  * quella generica risolta dalla funzione `cover`.
  */
+/**
+ * L'anno da mostrare su una card della Collezione.
+ *
+ * Due colonne, due significati: `original_year` e' l'anno dell'album,
+ * `edition_year` quello della stampa posseduta. La card mostrava sempre il
+ * primo, ma la sincronizzazione Discogs ci scriveva dentro l'anno della
+ * stampa: un disco del 1969 comprato in ristampa usciva "2010".
+ *
+ * La regola qui vale anche per le righe gia' salvate con quel difetto, e
+ * senza doverle riparare: quando i due anni COINCIDONO non si puo' sapere se
+ * e' perche' l'album e' della stessa annata della stampa o perche' il valore
+ * e' stato copiato, quindi si dice "stampa <anno>" — che nel dubbio e'
+ * comunque vero, perche' quella stampa la possiedi davvero. Si mostra
+ * `original_year` nudo solo quando aggiunge informazione, cioe' quando e'
+ * diverso dall'anno della stampa.
+ */
+function annoDaMostrare(i) {
+  const orig = i.original_year ? String(i.original_year) : "";
+  const ed = i.edition_year ? String(i.edition_year) : "";
+  if (orig && orig !== ed) return orig;
+  if (ed) return `stampa ${ed}`;
+  return orig;
+}
+
 function toAlbum(i) {
   return {
     id: i.id,
@@ -280,9 +304,11 @@ export default function CollectionApp() {
               album={toAlbum(i)}
               // lo scaglionamento di AlbumCover riparte ogni 8: una collezione di
               // 200 dischi senza copertina non deve aspettare 70 secondi
-              coverIndex={n % 8}
+              // il tetto allo scaglionamento sta dentro AlbumCover (SCAGLIONI):
+              // qui si passa la posizione vera e basta
+              coverIndex={n}
               coverUrl={i.cover_url || ""}
-              meta={[i.original_year, i.genre, i.media_condition].filter(Boolean).join(" · ")}
+              meta={[annoDaMostrare(i), i.genre, i.media_condition].filter(Boolean).join(" · ")}
               onEdit={() => setEditing(i)}
               onRemove={() => handleDelete(i)}
               removeLabel={`Rimuovi ${i.title} dalla collezione`}

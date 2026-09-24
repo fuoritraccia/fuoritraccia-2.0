@@ -1,6 +1,11 @@
 import { useState, useEffect } from "react";
 import { readCover, writeCover } from "../../lib/coverCache";
 
+/** Quante "corsie" di partenza per le copertine fuori schermo. Il ritardo e'
+ *  `(index % SCAGLIONI) * 350ms`, quindi al massimo 2,45s invece di crescere
+ *  all'infinito con la lunghezza della lista. */
+const SCAGLIONI = 8;
+
 const TINTS = ["bg-cover-rust", "bg-cover-pine", "bg-cover-plum"];
 
 /**
@@ -140,6 +145,17 @@ export default function AlbumCover({
     // e' gia' sotto gli occhi voleva dire far aspettare piu' di un secondo la
     // quarta card. Era questo, non il lazy loading, a far sembrare lente le
     // copertine.
+    //
+    // Il `% SCAGLIONI` non e' un dettaglio: senza, il ritardo cresce con la
+    // POSIZIONE nella lista, e una superficie lunga diventa inservibile. In
+    // Libreria → Preferiti l'indice arrivava crudo da `filtered.map`, quindi
+    // con 30 salvati l'ultima copertina partiva dopo 10,5 secondi e con 60
+    // dopo 21. Il sintomo segnalato era esatto: "le cover non si caricano
+    // finche' non riclicco su Preferiti" — al secondo montaggio `readCover`
+    // le ha gia' in cache e compaiono subito.
+    // Il tetto sta QUI e non nei chiamanti apposta: `CollectionApp` se lo era
+    // scritto a mano (`n % 8`), `LibraryApp` se l'era dimenticato, e un difetto
+    // che dipende da chi passa il prop si ripresenta al prossimo elenco.
     const delay = setTimeout(() => {
       const url = `/.netlify/functions/cover?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`;
       fetch(url, { signal: ctrl.signal })
@@ -161,7 +177,7 @@ export default function AlbumCover({
             segnalaAssestata();
           }
         });
-    }, priority ? 0 : index * 350);
+    }, priority ? 0 : (index % SCAGLIONI) * 350);
 
     return () => {
       alive = false;
