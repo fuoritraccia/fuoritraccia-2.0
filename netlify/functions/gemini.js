@@ -26,6 +26,12 @@ const DISCOGS_TIMEOUT_MS = 2500;
  *  prima: a questa restano pochi secondi. */
 const DISCOGS_BUDGET_MS = 3500;
 
+/** Quanti album servono a valle. `/scopri` ne chiede cinque e ne mostra tre:
+ *  gli ultimi due sono riserve. Serve qui perche' un album NON verificato non
+ *  e' piu' equivalente a uno verificato: entra solo se senza di lui non si
+ *  arriva a tre. */
+const MINIMO_ALBUM = 3;
+
 async function cercaSuDiscogs(q, token, tipo, msResidui) {
   // Il tetto della singola chiamata e' il PIU' PICCOLO fra il suo e quanto
   // resta del budget complessivo. Senza questo legame il totale poteva
@@ -54,8 +60,18 @@ async function cercaSuDiscogs(q, token, tipo, msResidui) {
   }
 }
 
+/**
+ * Tre esiti, non due, e la differenza e' tutta qui:
+ *   "si"  = Discogs lo conferma
+ *   "no"  = Discogs risponde e non lo trova: album inventato, si butta
+ *   "boh" = non si e' potuto accertare (rate limit, timeout, budget finito)
+ * Prima "boh" e "si" erano lo stesso `true`, quindi un disco mai controllato
+ * arrivava a schermo indistinguibile da uno verificato. Ora chi chiama puo'
+ * preferire i verificati e usare gli incerti solo per non restare a mani
+ * vuote: vedi MINIMO_ALBUM.
+ */
 async function verifyWithDiscogs(artist, title, token, scadenza) {
-  if (!token) return true; // Se il token non è impostato, salta la verifica senza bloccare
+  if (!token) return "si"; // Se il token non è impostato, salta la verifica senza bloccare
 
   // Si prova per gradi. Prima i master (una voce per album, la piu' pulita),
   // poi le release: molti dischi — l'indie italiano in particolare — su
@@ -74,14 +90,16 @@ async function verifyWithDiscogs(artist, title, token, scadenza) {
       // Fuori budget: si smette di chiedere e il disco si tiene. Vedi
       // DISCOGS_BUDGET_MS per il perche' del fail-open.
       const residui = scadenza ? scadenza - Date.now() : undefined;
-      if (residui !== undefined && residui <= 0) return true;
+      if (residui !== undefined && residui <= 0) return "boh";
       const esito = await cercaSuDiscogs(`${artist} ${t}`, token, tipo, residui);
       // "errore" = rate limit, timeout o guasto: non e' una prova di
-      // inesistenza, quindi si tiene il disco invece di farlo sparire.
-      if (esito === "errore" || esito === "trovato") return true;
+      // inesistenza, quindi il disco non si butta. Ma non e' nemmeno una
+      // conferma, e adesso questa differenza la sappiamo dire.
+      if (esito === "errore") return "boh";
+      if (esito === "trovato") return "si";
     }
   }
-  return false;
+  return "no";
 }
 
 // Catena dei modelli di fallback, aggiornata ad agosto 2026: rimossi i modelli
@@ -276,12 +294,30 @@ ZERO CREATIVITÀ SUI DATI SOGGETTIVI/STORICI:
           // Un solo orologio per TUTTI gli album: il budget e' complessivo,
           // non per disco, o cinque verifiche lente si sommerebbero lo stesso.
           const scadenza = Date.now() + DISCOGS_BUDGET_MS;
-          const checks = await Promise.all(
+          const esiti = await Promise.all(
             parsedData.albums.map((album) =>
               verifyWithDiscogs(album.artist, album.title, discogsToken, scadenza)
             )
           );
-          parsedData.albums = parsedData.albums.filter((_, i) => checks[i]);
+          // Gli album che Discogs NON conferma non sono tutti uguali: "no" e'
+          // un album inventato e se ne va sempre, "boh" e' uno che non si e'
+          // riusciti a controllare. Gli incerti entrano solo per arrivare a
+          // MINIMO_ALBUM, e in coda di quelli sicuri: cosi' nel caso normale
+          // (Discogs risponde) non ne passa nemmeno uno, e nel caso brutto si
+          // mostrano tre dischi invece di una schermata vuota.
+          // Il filtro conserva l'ORDINE del modello: il suo e' un ordine di
+          // preferenza, e il client mostra i primi tre tenendo gli altri come
+          // riserve.
+          let quotaIncerti = Math.max(0, MINIMO_ALBUM - esiti.filter((e) => e === "si").length);
+          parsedData.albums = parsedData.albums.filter((_, i) => {
+            if (esiti[i] === "si") return true;
+            if (esiti[i] === "no") return false;
+            if (quotaIncerti > 0) {
+              quotaIncerti--;
+              return true;
+            }
+            return false;
+          });
           responseText = JSON.stringify(parsedData);
         }
       } catch (e) {

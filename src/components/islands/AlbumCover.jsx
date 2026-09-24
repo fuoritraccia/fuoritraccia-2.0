@@ -78,9 +78,11 @@ function segnalaAssestata() {
  *  - copertina trovata             → immagine in dissolvenza quando è decodificata
  *  - copertina inesistente         → placeholder tinto col titolo (scelta di design)
  *
- * `coverUrl`: copertina già nota e più precisa di quella generica — è il caso
+ * `coverUrl`: copertina già nota e più precisa di quella generica, è il caso
  * della Collezione, dove l'immagine arriva dalla release Discogs esatta che si
  * possiede. Se c'è, si usa quella e la funzione `cover` non viene chiamata.
+ * Ma è un'ipotesi, non una garanzia: se quell'immagine non si carica si passa
+ * alla risoluzione normale, invece di arrendersi al segnaposto.
  */
 export default function AlbumCover({
   artist,
@@ -93,6 +95,18 @@ export default function AlbumCover({
   // guardando: partono subito e con priorita' alta. Le altre restano pigre.
   priority = index < 3,
 }) {
+  // Una copertina salvata e' un'IPOTESI, non una garanzia. `cover_url` della
+  // Collezione e' l'immagine della release Discogs che si possiede, e puo'
+  // non caricarsi: URL scaduto, immagine rimossa, o l'host che rifiuta il
+  // collegamento da un altro dominio. Finche' quel caso cadeva dritto sul
+  // segnaposto, un disco con una copertina salvata rotta restava senza
+  // copertina PER SEMPRE, mentre lo stesso disco senza niente salvato la
+  // trovava: il contrario di quello che ci si aspetta. Memorizzando QUALE
+  // url ha fallito (non un booleano) il ripristino e' automatico se il prop
+  // cambia, senza un effetto di azzeramento che rischia il ciclo.
+  const [urlFallita, setUrlFallita] = useState("");
+  const urlSalvata = coverUrl && coverUrl !== urlFallita ? coverUrl : "";
+
   // Stato iniziale già dalla cache: al rimontaggio la copertina è lì subito,
   // senza un fotogramma di skeleton. Inizializzatore pigro — non deve rigirare
   // a ogni render.
@@ -110,8 +124,8 @@ export default function AlbumCover({
 
   useEffect(() => {
     setImgLoaded(false);
-    if (coverUrl) {
-      setSrc(coverUrl);
+    if (urlSalvata) {
+      setSrc(urlSalvata);
       setDone(true);
       segnalaAssestata();
       return;
@@ -184,7 +198,7 @@ export default function AlbumCover({
       clearTimeout(delay);
       ctrl.abort();
     };
-  }, [artist, title, index, coverUrl, priority]);
+  }, [artist, title, index, urlSalvata, priority]);
 
   const noCover = done && !src;
   const waiting = !done || (src && !imgLoaded);
@@ -209,6 +223,14 @@ export default function AlbumCover({
           decoding="async"
           onLoad={() => setImgLoaded(true)}
           onError={() => {
+            // Se a rompersi e' la copertina salvata, non e' finita: si prova
+            // la risoluzione normale, la stessa che farebbe un album che non
+            // ne ha una. Marcare l'url fa ripartire l'effetto dal ramo
+            // giusto, senza altro stato.
+            if (urlSalvata && src === urlSalvata) {
+              setUrlFallita(urlSalvata);
+              return;
+            }
             setSrc(null);
             setImgLoaded(false);
             setDone(true);

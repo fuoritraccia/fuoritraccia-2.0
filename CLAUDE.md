@@ -400,6 +400,21 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   garanzia "mai un album non verificato".
   Un errore di rete o un rate limit **non** è una prova di inesistenza: in quel caso il disco
   si tiene. Costo: fino a 4 interrogazioni per album inesistente, e si paga solo lì.
+- **La verifica ha TRE esiti, e la differenza fra due di loro è la garanzia del sito**
+  (2026-09-24). `verifyWithDiscogs` non risponde più `true`/`false` ma `"si"` (Discogs lo
+  conferma), `"no"` (Discogs risponde e non lo trova: album inventato) e **`"boh"`** (non si
+  è potuto accertare: rate limit, timeout, budget finito). Prima `"boh"` e `"si"` erano lo
+  stesso `true`, quindi un disco **mai controllato** arrivava a schermo indistinguibile da
+  uno verificato: da quando la verifica ha un budget complessivo quel caso esiste davvero,
+  ed era invisibile. Ora al punto di chiamata gli incerti entrano **solo per arrivare a
+  `MINIMO_ALBUM` = 3**, in coda ai sicuri e conservando l'ordine del modello (che è un
+  ordine di preferenza, e il client mostra i primi tre tenendo gli altri come riserve). Le
+  conseguenze sono le due che servono: nel caso normale, con Discogs che risponde, **non
+  passa nemmeno un album non verificato** anche quando ce ne sarebbero cinque buoni; nel
+  caso brutto si vedono tre dischi invece di una schermata vuota. Un `"no"` se ne va
+  **sempre**, anche restando a mani quasi vuote: un album inventato non è mai meglio di un
+  album in meno. Coperto da `npm run test:verifica`, che è lì perché sbagliare questa regola
+  **non rompe niente in modo visibile** (escono lo stesso tre album, solo non verificati).
 - **Funzioni Netlify**: CommonJS (`exports.handler = async (event) => {...}`), oggetto `CORS` con gli header ripetuto in ogni file (non condiviso), branch `OPTIONS` sempre per primo, `JSON.parse(event.body || "{}")` in try/catch, risposta sempre `{statusCode, headers, body: JSON.stringify(...)}`. **Codice duplicato tra funzioni apposta** (es. `normalize()`/Dice-similarity in sia `cover.js` sia `album-lookup.js`): Netlify tratta ogni file in `netlify/functions/` come una function a sé, un modulo condiviso richiederebbe una sottocartella `_`-prefixata (non ancora fatto).
 - **Dipendenze npm nelle funzioni Vercel: import STATICO.** `@vercel/nft` traccia le
   dipendenze al build guardando gli import; un `await import("...")` dentro una funzione può
@@ -807,11 +822,13 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   senza quel legame il totale arrivava a budget + timeout (misurato 5008ms con budget 3500),
   perche' una chiamata avviata un istante prima della scadenza si prendeva comunque i suoi
   2,5s pieni.
-  **Il prezzo, dichiarato**: oltre il budget gli album rimasti passano NON verificati. E'
-  un indebolimento consapevole di "mai un album non verificato", e l'alternativa non era
-  verificare meglio: era la funzione uccisa, che non verifica niente **e** mostra un errore.
-  Il fail-open e' gia' il comportamento per "errore"/rate limit, quindi non e' un concetto
-  nuovo, e' lo stesso esteso al tempo.
+  **Il prezzo, e come e' stato ridotto** (2026-09-24): oltre il budget gli album rimasti
+  non sono verificati, e l'alternativa non era verificare meglio, era la funzione uccisa,
+  che non verifica niente **e** mostra un errore. Il fail-open e' gia' il comportamento per
+  "errore"/rate limit, quindi non e' un concetto nuovo, e' lo stesso esteso al tempo. Ma
+  "non verificato" non vuol piu' dire "passa": vedi la convenzione sui **tre esiti** piu'
+  su. Un album incerto entra solo se senza di lui non si arriva a tre, quindi finche'
+  Discogs risponde in tempo il sito continua a mostrare **solo** dischi confermati.
   **Le copertine.** In `cover.js` le tre fonti partono in parallelo ma si **aspettano in
   ordine** di priorita': se iTunes non trova, si finisce ad aspettare MusicBrainz, che ha
   una pausa di cortesia, un retry da 1,3s e i controlli su archive.org (1-1,8s l'uno).
@@ -965,6 +982,22 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   prop `AlbumCover` usa l'immagine e **non chiama il server**. Erano due falle che si
   sommavano — si salvava `null` e comunque non lo si sarebbe usato — ed è il motivo per cui
   la Collezione appariva subito e i Preferiti no.
+- **Una copertina salvata è un'IPOTESI, non una garanzia** (2026-09-24). `coverUrl` può non
+  caricarsi: URL scaduto, immagine rimossa, o l'host che rifiuta il collegamento da un altro
+  dominio. È il caso della Collezione, dove `cover_url` arriva da Discogs
+  (`basic_information.cover_image`) e punta a un server che non è il nostro. Finché
+  l'`onError` di `AlbumCover` cadeva dritto sul segnaposto, un disco con una copertina
+  salvata rotta restava **senza copertina per sempre**, mentre lo stesso disco senza niente
+  salvato la trovava: il contrario di quello che ci si aspetta, ed è il sintomo segnalato
+  ("le cover in Collezione non si caricano proprio", mentre quelle di Scopri sì). Ora un
+  `coverUrl` che fallisce fa **ricadere sulla risoluzione normale**, la stessa di un album
+  che non ne ha una. Il componente memorizza **quale** URL ha fallito, non un booleano: così
+  se il prop cambia il ripristino è automatico e non serve un effetto di azzeramento che
+  rischia il ciclo. La via veloce resta intatta: una copertina salvata che si carica non
+  genera **nessuna** chiamata al server (verificato). Conseguenza da accettare: se le
+  copertine Discogs fallissero tutte, una collezione grande farebbe una chiamata a
+  `/api/cover` per disco, scaglionata (vedi `SCAGLIONI`). Una copertina giusta che arriva
+  tardi vale più di un segnaposto che non arriva mai.
 - **Link di ascolto: si risolvono UNA volta per album, e la cache non è un'ottimizzazione.**
   `api/links.js` risponde alla scheda di dettaglio con i link che aprono *il disco* su
   Spotify, Apple Music, YouTube e YouTube Music, e li scrive in `album_links` (migration
@@ -1177,9 +1210,12 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   codice** lo usano ovunque e restano così (non sono "il sito"); fa eccezione quelli
   dentro lo script inline di `BaseLayout`, che Astro **serve nell'HTML** e quindi
   finiscono davvero nel file, pur senza comparire a schermo. E un `—` resta dentro
-  `supabase-js`, che è libreria di terzi nel bundle. Il controllo che vale è
+  `supabase-js`, che è libreria di terzi nel bundle. Il terzo è `REGOLA_VOCE` stessa,
+  che per dire "non usare il trattino lungo (— o –)" deve per forza nominarlo: finisce
+  nel prompt, mai a schermo. Il controllo che vale è
   `grep -o "—" dist/ --include=*.html --include=*.js`: se compare qualcosa fuori da
-  quei due casi, è copy da riscrivere.
+  quei tre casi, è copy da riscrivere. Oggi sono 50 occorrenze, tutte lì: 6 per pagina
+  (i commenti dello script di shell, ripetuti su 8 pagine) più le due dei bundle.
 - **Metadati catalogo** (anno, etichetta, formato, numero di catalogo): `font-mono`
   (Courier Prime), sentence case o `tracking-meta` (.08em) — mai il tracking pesante di
   prima, mai come stile decorativo per etichette generiche.
@@ -1331,6 +1367,12 @@ redirect verso `fuoritracciastudio.vercel.app`.
   non lo siano, e che un `album-lookup` irraggiungibile non spenga le direzioni. Tiene anche
   il punto fermo che `looksLikeTitle` è `true` su quelle frasi: se un giorno tornasse ad
   essere la guardia, il test lo dice.
+- `npm run test:verifica` — i tre esiti della verifica Discogs e chi passa il filtro.
+  Esegue il corpo **reale** di `verifyWithDiscogs` e il filtro del punto di chiamata,
+  ritagliati da `api/gemini.js`, contro una Discogs finta che si può rendere lenta o guasta.
+  Serve perché sbagliare questa regola **non rompe niente in modo visibile**: escono lo
+  stesso tre album, solo non verificati. Tiene anche il punto che con Discogs morta si
+  finisce con tre album e non con zero.
 - `npm run test:home` — persistenza della Home fra cambi pagina: cache copertine (modulo
   reale) e stabilità della riga contestuale (con `pickFeatured` reale). Dimostra anche il
   difetto di partenza, così se un giorno `pickFeatured` diventasse idempotente lo si scopre.
