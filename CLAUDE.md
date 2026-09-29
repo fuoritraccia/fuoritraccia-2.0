@@ -179,8 +179,9 @@ dimensione — 2026-09-21, era copertina grande sopra e testo sotto, vedi Conven
   dire chiudere per andare dove? La X è rimasta com'era, la decisione è di navigazione e non
   è stata presa.
   Stato **idle** (nessun parametro in URL, es. tap sulla voce "Scopri" della bottom nav):
-  titolo, **un testo che cambia alla prima visita** (vedi Convenzioni), barra di ricerca,
-  "Fai scegliere a FUORITRACCIA", le 8 atmosfere in griglia. Stato **attivo**
+  titolo, **un testo che cambia alla prima visita** (vedi Convenzioni), barra di ricerca
+  (l'ingresso principale), quattro atmosfere scelte dall'ora più "Altre atmosfere", e
+  "Fai scegliere a FUORITRACCIA" (vedi Convenzioni, "Stato idle di Scopri"). Stato **attivo**
   (arrivo con `?mood=`/`?atmo=`/`?r=`/`?source=` già in URL — tap su un'atmosfera/genere in
   Home, "I monoliti", la barra di Home — oppure dopo una ricerca fatta qui): in alto resta
   **fissa solo la barra**; titolo e chip scorrono via, `VinylLoader` durante l'attesa, e i
@@ -640,6 +641,13 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   rimette un `pt` sul contenitore riapre l'overflow durante il caricamento. Misurato dopo
   la modifica, 390×844: `scrollHeight === clientHeight` sia col loader a schermo sia coi
   tre risultati — nessuno scroll in più.
+  **Il padding dell'header segue `mostraTestata`, non `!loading`** (2026-09-30). Con
+  `!loading` il padding arrivava 720ms prima del contenuto: per tutta la salita della
+  puntina `loading` è già false ma la barra è ancora vuota, e quei 32px spingevano il disco
+  in basso di scatto a fine caricamento (segnalato come "si sposta un pelo più in basso").
+  Misurato campionando il DOM ogni 40ms: disco da top 52 a 84 nel frame in cui finiva la
+  ricerca; dopo, fermo a 52 fino allo smontaggio. È la stessa lezione di `revealResults`:
+  **un pezzo di layout va legato allo stesso segnale del contenuto che contiene.**
 - **Una campitura piatta contro una granulosa dello stesso colore si vede.** È lo stesso
   difetto sotto tre sintomi diversi, e conviene riconoscerlo al primo colpo: la fascia in
   fondo al vecchio campo di vinili mostrava "una riga netta", la barra di ricerca sembrava "una
@@ -710,24 +718,47 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   alto/Pioggia sul vetro = umore opposto) e senza una parola ripetuta fra loro. Il `key`
   tecnico (`carica`, `rilassante`…) **non è cambiato**: URL, `direzioniCache` e cronologia
   non sanno che la label è cambiata.
-  **Il `gloss` non è più decorazione, è diventato l'unica spiegazione.** Prima la label da
-  sola bastava a capire cosa si stava per toccare ("Malinconico" si spiega da sé); una label
-  volutamente ambigua come "Fuori orbita" no. Per questo i `gloss` sono stati riscritti per
-  nominare i GENERI veri (es. "Prog, psichedelia, kraut: viaggi a occhi chiusi"), non solo
-  l'atmosfera: la griglia resta un menu funzionale, non solo un'estetica. Chi cambia una
-  label riscriva anche il suo `gloss`, o la card diventa bella e muta.
-- **La griglia delle 8 atmosfere si mescola, ma non perde mai una card (2026-09-29).**
-  `shuffledAtmospheres()` in `data/atmospheres.js` restituisce una copia in ordine
-  Fisher-Yates di TUTTE E OTTO: mescola la disposizione, non l'insieme. `ScopriApp` la
-  chiama dentro `useMemo(() => shuffledAtmospheres(), [])`, cioè **una volta per
-  montaggio**, non a ogni render: mescolare a ogni render sposterebbe le card sotto al dito
-  mentre l'utente sta per toccarne una, per un motivo che non c'entra niente con lui. La
-  griglia resta un MENU completo (deve restare tutta raggiungibile, come un catalogo, non
-  un feed di consigli), quindi non si è ridotto il numero di atmosfere mostrate né si è
-  reso l'insieme variabile: solo l'ordine cambia da una visita all'altra. La riga di pillole
-  in modalità `?source=favorites` (sottofiltri fra i salvati) **non** usa questa funzione e
-  resta nell'ordine fisso di `ATMOSPHERES`: lì sono sottofiltri su cui l'utente torna più
-  volte nella stessa sessione, e un ordine che cambia sarebbe solo confuso.
+  **Il `gloss` è una frase completa, e ci sta per intero: al massimo 36 caratteri**
+  (2026-09-30). Per un giorno ha portato i nomi dei generi ("Prog, psichedelia, kraut:
+  viaggi a occhi chiusi"), per spiegare una label ambigua. Su un telefono però veniva
+  **troncato a metà parola** ("Musica pe...", "cantautorato che..."), e il registro da tag
+  stonava coi titoli. Ora è poetico come la label ("Viaggi da fare a occhi chiusi."). La
+  misura non è estetica: una tile su 390px ha ~137px di testo a 12px in due righe, cioè
+  ~38 caratteri. Il compromesso è dichiarato: la card è diventata tutta evocativa, i generi
+  veri stanno solo nei `prompts`. Il tetto lo controlla `npm run test:atmosfere`.
+- **Stato idle di Scopri: la barra comanda, le atmosfere sono quattro, scelte dall'ora
+  (2026-09-30).** Il testo libero è l'ingresso principale, e visivamente vinceva la griglia
+  di otto card. Ora: titolo "Cosa ti va di ascoltare?" (era "Scegli la tua atmosfera", un
+  invito alle card), barra più alta e con un filetto **solo nello stato idle** (in quello
+  attivo è sticky e torna compatta), placeholder che ruota fra tre esempi (`ESEMPI_RICERCA`,
+  solo a campo vuoto e senza fuoco; l'`aria-label` resta fisso), e un separatore "oppure
+  scegli un'atmosfera" prima della griglia.
+  **Gli esempi del placeholder stanno sotto i ~20 caratteri**: misurati col font nel
+  browser, a 320px la barra ha 172px di testo. Il primo giro aveva "Una sera di pioggia, con
+  un rosso…" e a schermo usciva "con un ro", cioè lo stesso troncamento tolto dalle card.
+  **Le card in vista sono quattro**, le più adatte all'ora del telefono (`FASCE_ORARIE` in
+  `data/atmospheres.js`, quattro chiavi per fascia, la prima col badge "per quest'ora"), e
+  le altre quattro stanno dietro "Altre atmosfere", che le apre sul posto. Nessuna esce dal
+  prodotto. Il mescolamento chiesto il 2026-09-29 resta, ma **dentro** i due gruppi, non
+  fra loro: alle undici di sera Luci soffuse deve essere in vista, non pescata a caso.
+  "Pioggia sul vetro" non è mai la consigliata, di proposito: la malinconia non è un'ora, il
+  segnale giusto sarebbe il meteo (escluso: niente rete per questa schermata).
+  Misurato a 390px: con la barra di Safari (664px visibili) barra, quattro card e "Altre
+  atmosfere" stanno sopra la piega (fondo a 625px); alla PRIMA visita no (721px), perché
+  intro e suggerimento occupano più righe. La striscia "a sorpresa" resta sotto su telefono.
+  **L'ordine si calcola DOPO il montaggio, mai in render. È la regola che conta.** Il primo
+  mescolamento (2026-09-29) stava in un `useMemo`, e dava un errore di idratazione a OGNI
+  caricamento: l'HTML esce dal build con un ordine, il browser ne calcolava un altro, e React
+  (#418/#425, poi #423) buttava via l'isola e la ridisegnava da zero. Il sito sembrava
+  funzionare, e lo si è visto solo campionando la console col build vero. Vale per tutto
+  ciò che dipende da caso, ora o browser (ordine, ora locale, localStorage): stato iniziale
+  uguale a quello del build, valore vero in un `useEffect`. Nel frattempo la griglia
+  mostra quattro sagome vuote della stessa altezza, così non si sposta niente.
+  La riga di pillole in modalità `?source=favorites` **non** segue questo ordine: sono
+  sottofiltri su cui si torna più volte nella stessa sessione, e restano fisse.
+  **Le icone in alto**: da tablet in su hanno l'etichetta visibile ("Chiedi", "Libreria");
+  su telefono non c'è posto, e lo dice una riga sotto l'intro **solo alla prima visita**
+  (stesso `introPrimaVisita`). Gli `aria-label` c'erano già.
 - **Campi di testo — 16px reali (anti-zoom iOS)**: Safari iOS zooma sui campi con font-size
   < 16px al focus. Regola base in `global.css` (`input/textarea/select { font-size:16px }`) +
   **niente utility `text-*` sub-16px sugli `<input>`** delle superfici ridisegnate (si tengono
@@ -1399,6 +1430,10 @@ redirect verso `fuoritracciastudio.vercel.app`.
   Serve perché sbagliare questa regola **non rompe niente in modo visibile**: escono lo
   stesso tre album, solo non verificati. Tiene anche il punto che con Discogs morta si
   finisce con tre album e non con zero.
+- `npm run test:atmosfere` — quale atmosfera si vede a che ora. Usa il modulo reale
+  `data/atmospheres.js`: ogni ora sta in una sola fascia, la mappatura concordata è
+  rispettata, a ogni ora e a ogni mescolamento ci sono sempre tutte e otto (quattro in vista,
+  quattro dietro "Altre atmosfere"), e nessun `gloss` supera i 36 caratteri.
 - `npm run test:home` — persistenza della Home fra cambi pagina: cache copertine (modulo
   reale) e stabilità della riga contestuale (con `pickFeatured` reale). Dimostra anche il
   difetto di partenza, così se un giorno `pickFeatured` diventasse idempotente lo si scopre.

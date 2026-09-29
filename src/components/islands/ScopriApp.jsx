@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import VinylLoader from "./VinylLoader";
 import ScopriResultCard from "./ScopriResultCard";
 import GenreTile from "./GenreTile";
@@ -11,7 +11,7 @@ import { listFavorites } from "../../lib/library";
 import { getAuthState } from "../../lib/auth";
 import { readCover, writeCover } from "../../lib/coverCache";
 import { leggiDirezioni, scriviDirezioni } from "../../lib/direzioniCache";
-import { ATMOSPHERES, SURPRISE_PROMPT, getAtmosphere, pickAtmospherePrompt, shuffledAtmospheres } from "../../data/atmospheres";
+import { ATMOSPHERES, SURPRISE_PROMPT, getAtmosphere, pickAtmospherePrompt, atmosferePerOra } from "../../data/atmospheres";
 
 /**
  * L'evento immersivo: /scopri a schermo intero (BaseLayout `immersive`).
@@ -471,6 +471,19 @@ const MAX_VINCOLI = 5;
  */
 const SCOPRI_INTRO_KEY = "ft_scopri_intro_seen";
 
+/** Esempi che girano nel placeholder della barra, nello stato idle. Servono a
+ *  dire che si può scrivere QUALUNQUE cosa, non solo un genere: una scena,
+ *  un ricordo, un paragone. Il terzo porta al percorso "simile a". */
+const ESEMPI_RICERCA = [
+  "Una sera di pioggia…",
+  "Un viaggio in treno…",
+  "Simile a Nick Drake…",
+];
+// CORTI apposta: su un telefono la barra ha ~235px di testo a 17px, cioè
+// circa 24 caratteri, e un esempio tagliato a metà parola ("con un ro") è
+// proprio il difetto che è stato tolto dalle card. Chi ne aggiunge uno lo
+// tenga sotto quella misura.
+
 export default function ScopriApp() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
@@ -486,10 +499,20 @@ export default function ScopriApp() {
   const [avvisoVincoli, setAvvisoVincoli] = useState(""); // tetto raggiunto / doppione
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
-  // Le 8 atmosfere in un ordine mescolato, calcolato UNA sola volta al
-  // montaggio (non a ogni render): la griglia resta un menu completo, cambia
-  // solo la disposizione da una visita all'altra. Vedi `shuffledAtmospheres`.
-  const atmosfereMostrate = useMemo(() => shuffledAtmospheres(), []);
+  // Le atmosfere ordinate per l'ora del telefono: `null` finché il componente
+  // non è montato. NON va calcolato in render: l'HTML di questa pagina esce
+  // dal build, che non sa che ore sono per chi la apre né può rifare lo stesso
+  // ordine casuale, e la differenza fra server e browser era un errore di
+  // idratazione a ogni caricamento (React #418/#425/#423: isola ridisegnata
+  // da zero). Nel frattempo la griglia mostra quattro sagome vuote della
+  // stessa altezza, quindi quando le card arrivano non si sposta niente.
+  const [ordineAtmo, setOrdineAtmo] = useState(null);
+  const [altreAperte, setAltreAperte] = useState(false);
+  // Indice dell'esempio mostrato come placeholder nello stato idle, e se il
+  // campo ha il fuoco: gli esempi girano solo a campo vuoto e mai mentre ci
+  // si sta scrivendo.
+  const [esempio, setEsempio] = useState(0);
+  const [campoAttivo, setCampoAttivo] = useState(false);
   // Il disco resta a schermo anche un attimo dopo che `loading` torna false:
   // la puntina deve uscire di scena. Diventa true solo quando VinylLoader
   // chiama `onSettled` — non appena i risultati arrivano.
@@ -541,6 +564,19 @@ export default function ScopriApp() {
   useEffect(() => {
     if (loading) setRevealResults(false);
   }, [loading]);
+
+  useEffect(() => {
+    setOrdineAtmo(atmosferePerOra());
+  }, []);
+
+  // I placeholder girano solo nello stato idle, a campo vuoto e senza fuoco.
+  // L'`aria-label` del campo resta fisso: chi usa uno screen reader sente
+  // "Cerca musica", non una frase diversa ogni quattro secondi.
+  useEffect(() => {
+    if (searchActive || query || campoAttivo) return undefined;
+    const t = setInterval(() => setEsempio((i) => (i + 1) % ESEMPI_RICERCA.length), 4000);
+    return () => clearInterval(t);
+  }, [searchActive, query, campoAttivo]);
 
   // La chiave si scrive subito, non alla chiusura dell'intro: a tenere il testo
   // a schermo per tutta questa visita e' lo stato React, non il localStorage.
@@ -1448,8 +1484,17 @@ export default function ScopriApp() {
   // effetto, e l'utente non ha modo di indovinarlo.
   const affina = Boolean(lastSearchRef.current) && hasResults && source !== "favorites";
 
+  // Nello stato idle la barra è l'ingresso PRINCIPALE della schermata, e deve
+  // vincere a colpo d'occhio sulla griglia delle atmosfere: più alta, testo più
+  // grande, un filetto che la stacca dal fondo. Nello stato attivo torna
+  // compatta, perché lì è sticky e ogni pixel è rubato ai risultati.
+  const barraGrande = !searchActive;
   const searchBar = (
-    <div className="flex items-center gap-2 rounded-pill bg-paper-sunk px-4 h-12 flex-1 min-w-0 max-w-xl transition-shadow focus-within:shadow-[0_0_0_2px_rgb(var(--ft-ink)/0.22)]">
+    <div
+      className={`flex items-center gap-2 rounded-pill bg-paper-sunk flex-1 min-w-0 max-w-xl transition-shadow focus-within:shadow-[0_0_0_2px_rgb(var(--ft-ink)/0.22)] ${
+        barraGrande ? "h-14 px-5 border border-rule-soft" : "h-12 px-4"
+      }`}
+    >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="w-[18px] h-[18px] text-ink-muted shrink-0" aria-hidden="true">
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3.5-3.5" />
@@ -1459,9 +1504,15 @@ export default function ScopriApp() {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && submitFree()}
-        placeholder={affina ? "Affina: più ruvido, anni 70…" : "Qualcosa di specifico…"}
+        onFocus={() => setCampoAttivo(true)}
+        onBlur={() => setCampoAttivo(false)}
+        placeholder={
+          affina ? "Affina: più ruvido, anni 70…" : barraGrande ? ESEMPI_RICERCA[esempio] : "Qualcosa di specifico…"
+        }
         aria-label={affina ? "Affina questa ricerca" : "Cerca musica"}
-        className="ft-searchfield flex-1 min-w-0 bg-transparent border-0 outline-none text-ink placeholder:text-ink-muted"
+        className={`ft-searchfield flex-1 min-w-0 bg-transparent border-0 outline-none text-ink placeholder:text-ink-muted ${
+          barraGrande ? "text-[17px]" : ""
+        }`}
       />
       {voiceSupported && (
         <button
@@ -1534,20 +1585,25 @@ export default function ScopriApp() {
             onClick={apriChat}
             aria-label="Chiedi di musica"
             title="Chiedi di musica"
-            className="tap w-9 h-9 rounded-full text-ink-muted hover:text-ink flex items-center justify-center"
+            className="tap h-9 w-9 sm:w-auto sm:px-3 gap-1.5 rounded-full text-ink-muted hover:text-ink flex items-center justify-center"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="w-[19px] h-[19px]" aria-hidden="true">
               <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.3-.6L3 21l1.8-5A8.3 8.3 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5Z" />
               <path d="M9.6 9.4a2.4 2.4 0 1 1 3.3 2.2v1.3" />
               <path d="M12.9 16.1h.01" />
             </svg>
+            {/* Da tablet in su lo spazio c'è, e un simbolo senza parola non
+                dice a chi arriva per la prima volta cosa apre. Su telefono,
+                accanto a logotipo e "Accedi", non ci sta: lì lo dice una riga
+                alla prima visita (vedi `introPrimaVisita` nello stato idle). */}
+            <span className="hidden sm:inline text-[13px]">Chiedi</span>
           </button>
         )}
         <a
           href="/libreria"
           aria-label="Libreria"
           title="Libreria"
-          className="tap w-9 h-9 rounded-full text-ink-muted hover:text-ink flex items-center justify-center"
+          className="tap h-9 w-9 sm:w-auto sm:px-3 gap-1.5 rounded-full text-ink-muted hover:text-ink flex items-center justify-center"
         >
           {/* stesso glifo della voce "Libreria" in NavItems.astro */}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="w-[19px] h-[19px]" aria-hidden="true">
@@ -1555,6 +1611,7 @@ export default function ScopriApp() {
             <path d="M11 4h3v16h-3z" />
             <path d="m16.5 5 3.2.9-3.4 13-3.2-.9z" />
           </svg>
+          <span className="hidden sm:inline text-[13px]">Libreria</span>
         </a>
         <AuthButton />
       </div>
@@ -1587,8 +1644,15 @@ export default function ScopriApp() {
                 tutto PRIMA che barra/chip/titolo compaiano: mai
                 compresenza, quindi mai un ridimensionamento a metà. */}
             <div
-              className={`scopri-stage-header -mx-5 sm:-mx-6 lg:-mx-10 px-5 sm:px-6 lg:px-10 ${loading ? "" : "pt-4 sm:pt-8 pb-4"}`}
+              className={`scopri-stage-header -mx-5 sm:-mx-6 lg:-mx-10 px-5 sm:px-6 lg:px-10 ${mostraTestata ? "pt-4 sm:pt-8 pb-4" : ""}`}
             >
+              {/* Il respiro segue il CONTENUTO (`mostraTestata`), non
+                  `!loading`. Erano due segnali diversi: per tutti i 720ms in
+                  cui la puntina si solleva `loading` è già false ma la barra
+                  è ancora vuota, e quei 32px di padding comparivano sopra al
+                  disco spingendolo in basso di scatto a fine caricamento.
+                  Misurato: disco da top 52 a 84 nel frame in cui la ricerca
+                  finiva. Ora padding e contenuto arrivano nello stesso frame. */}
               {mostraTestata && (
                 /* Niente `flex-wrap` qui: su un telefono stretto la barra si
                    prende tutta la riga e il pulsante finirebbe a capo, cioè una
@@ -1835,8 +1899,12 @@ export default function ScopriApp() {
           </>
         ) : (
           <div className="pt-4 sm:pt-8">
+            {/* Il titolo parla della BARRA, che è l'ingresso principale. Era
+                "Scegli la tua atmosfera", cioè un invito alle card: il
+                contrario della gerarchia voluta. Quella frase ora fa da
+                separatore sopra la griglia. */}
             <h1 className="text-screen-title sm:text-screen-title-lg text-ink">
-              Scegli la tua atmosfera
+              Cosa ti va di ascoltare?
             </h1>
             {/* Un solo elemento per i due testi: stesse classi, stesso posto,
                 quindi barra di ricerca e griglia delle atmosfere non si
@@ -1847,6 +1915,16 @@ export default function ScopriApp() {
                 ? "Qui non si cercano playlist, si cercano album interi, di quelli che si ascoltano dall'inizio alla fine. Ti aiutiamo solo a scegliere, sta a te poi immergerti."
                 : "Raccontaci cosa cerchi o come ti senti, ti proponiamo tre album."}
             </p>
+            {/* Solo su telefono e solo alla prima visita: lì le icone in alto
+                non hanno etichetta (non c'è spazio), e chi arriva per la prima
+                volta non sa cosa aprono. Da tablet in su l'etichetta c'è già. */}
+            {introPrimaVisita && (
+              <p className="sm:hidden text-[13px] leading-snug text-ink-muted -mt-3 mb-6">
+                {MOSTRA_CHAT_MUSICA
+                  ? "In alto a destra trovi la chat per le domande di musica e la tua libreria."
+                  : "In alto a destra trovi la tua libreria."}
+              </p>
+            )}
 
             {searchBar}
 
@@ -1855,18 +1933,48 @@ export default function ScopriApp() {
                 su /scopri, navigare farebbe cadere e risalire lo stage per una
                 ricerca in-place. L'href resta per tastiera e "apri in nuova
                 scheda", e runSearch aggiorna comunque l'URL a ?atmo=. */}
-            <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {atmosfereMostrate.map((a) => (
-                <GenreTile
-                  key={a.key}
-                  href={`/?atmo=${a.key}`}
-                  onSelect={() => pickAtmo(a.key)}
-                  label={a.label}
-                  sublabel={a.gloss}
-                  bgClass={a.bgClass}
-                />
-              ))}
+            {/* Due strade, e si deve vedere che sono due: prima si scrive,
+                "oppure" si sceglie. */}
+            <div className="mt-7 mb-3 flex items-center gap-3 text-[13px] text-ink-muted">
+              <span>oppure scegli un'atmosfera</span>
+              <span aria-hidden="true" className="flex-1 h-px bg-rule-soft" />
             </div>
+
+            {/* Quattro in vista, le più adatte all'ora del telefono, e le
+                altre quattro a un tocco: su un telefono otto card equivalenti
+                chiedevano di confrontare invece di scegliere, e spingevano
+                sotto la piega tutto il resto. Nessuna esce dal prodotto.
+                Finché l'ordine non è calcolato (vedi `ordineAtmo`) ci sono
+                quattro sagome della stessa altezza, invisibili. */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {ordineAtmo
+                ? [...ordineAtmo.inVista, ...(altreAperte ? ordineAtmo.altre : [])].map((a, i) => (
+                    <div key={a.key} className={i >= 4 ? "ft-rise" : ""}>
+                      <GenreTile
+                        href={`/?atmo=${a.key}`}
+                        onSelect={() => pickAtmo(a.key)}
+                        label={a.label}
+                        sublabel={a.gloss}
+                        bgClass={a.bgClass}
+                        evidenza={a.key === ordineAtmo.consigliata ? "per quest'ora" : ""}
+                      />
+                    </div>
+                  ))
+                : [0, 1, 2, 3].map((i) => <div key={i} aria-hidden="true" className="h-32" />)}
+            </div>
+            {ordineAtmo && (
+              <button
+                type="button"
+                onClick={() => setAltreAperte((v) => !v)}
+                aria-expanded={altreAperte}
+                className="tap mt-3 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-secondary hover:text-ink"
+              >
+                {altreAperte ? "Meno atmosfere" : "Altre atmosfere"}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={`w-4 h-4 transition-transform ${altreAperte ? "rotate-180" : ""}`} aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+            )}
 
             {/* La puntina chiude la schermata: è la via di fuga per chi non
                 vuole scegliere, non l'offerta principale. */}
@@ -1882,7 +1990,7 @@ export default function ScopriApp() {
                  striscia chiude quella griglia e deve essere della stessa
                  materia. Il nastro e l'etichetta restano quello che sono:
                  nastro e carta appiccicati sopra. */
-              className="tap group relative block mt-10 overflow-hidden rounded bg-genre-brick ft-carta-tinta text-accent-ink"
+              className="tap group relative block mt-6 overflow-hidden rounded bg-genre-brick ft-carta-tinta text-accent-ink"
             >
               <span
                 aria-hidden="true"

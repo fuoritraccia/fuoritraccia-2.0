@@ -15,6 +15,7 @@
     "test:home": "node scripts/test-home-persist.mjs",
     "test:direzioni": "node scripts/test-direzioni.mjs",
     "test:verifica": "node scripts/test-verifica-discogs.mjs",
+    "test:atmosfere": "node scripts/test-atmosfere.mjs",
     "check:favorites": "node scripts/check-favorites.mjs",
     "backfill:covers": "node scripts/backfill-favorite-covers.mjs"
   },

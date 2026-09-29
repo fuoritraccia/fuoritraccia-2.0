@@ -1,6 +1,6 @@
 // Le 8 atmosfere, in ordine di progressione energia/mood (l'ordine conta per
 // come sono STATE PENSATE, ma non per come vengono MOSTRATE: vedi
-// `shuffledAtmospheres`). `prompts` è la lista di varianti passate a Gemini
+// `atmosferePerOra`). `prompts` è la lista di varianti passate a Gemini
 // via ?atmo=<key>: ad ogni click ne viene pescata una a caso, così la stessa
 // atmosfera non restituisce sempre gli stessi 3 album. Ogni variante è
 // un'angolazione diversa dello stesso mood (ritmica, strumentazione, epoca,
@@ -11,16 +11,17 @@
 //
 // `label` è volutamente POETICA e ambigua (2026-09-29: erano aggettivi
 // diretti — "Carica", "Malinconico" — sostituiti perché generici, la stessa
-// scelta di qualunque app di mood). `gloss` non è più un di più decorativo:
-// da quando la label non dice più il genere, è l'UNICA cosa che dice
-// all'utente cosa sta per toccare, quindi porta nomi di genere veri, non
-// solo atmosfera. Chi cambia una label riscriva anche il suo gloss, o la
-// card diventa bella e muta.
+// scelta di qualunque app di mood). Anche `gloss` è poetico (2026-09-30):
+// per un giorno ha portato i nomi dei generi, per spiegare una label
+// ambigua, ma su un telefono veniva troncato a metà parola e il registro da
+// tag stonava coi titoli. Ora è una frase COMPLETA, e deve stare per intero
+// in due righe della tile: su 390px sono ~137px di testo a 12px, cioè
+// **al massimo 36 caratteri**. `npm run test:atmosfere` lo controlla.
 export const ATMOSPHERES = [
   {
     key: "carica",
     label: "Fiamma viva",
-    gloss: "Rock, punk, elettronica: ritmo alto e adrenalina.",
+    gloss: "Da ascoltare a volume alto.",
     bgClass: "bg-atmo-carica",
     prompts: [
       "Musica ad alto ritmo, adrenalinica ed energizzante. Rock, metal, punk, hip-hop tirato, elettronica spinta o pop ritmato.",
@@ -32,7 +33,7 @@ export const ATMOSPHERES = [
   {
     key: "rilassante",
     label: "Respiro lento",
-    gloss: "Acustica, jazz serale, soul morbido. Volume basso.",
+    gloss: "Per quando il mondo rallenta.",
     bgClass: "bg-atmo-rilassante",
     prompts: [
       "Musica morbida, avvolgente, acustica o soffusa. Neo-soul, jazz serale, folk acustico, lo-fi, R&B o slow pop.",
@@ -44,7 +45,7 @@ export const ATMOSPHERES = [
   {
     key: "buonumore",
     label: "Sole alto",
-    gloss: "Funk, afrobeat, nu-disco: groove che contagia.",
+    gloss: "Groove che non ti lasciano fermo.",
     bgClass: "bg-atmo-buonumore",
     prompts: [
       "Dischi che mettono di buonumore: solari, spensierati, con groove contagiosi. Funk, soul allegro, nu-disco, pop luminoso, afrobeat, reggae in levare.",
@@ -56,7 +57,7 @@ export const ATMOSPHERES = [
   {
     key: "romantico",
     label: "Luci soffuse",
-    gloss: "Soul e R&B intimo, bossa nova. Musica per due.",
+    gloss: "Da ascoltare in due, vicini.",
     bgClass: "bg-atmo-romantico",
     prompts: [
       "Musica per due, calda e sensuale. Soul e R&B intimo, jazz vocale, ballate d'autore, bossa nova, slow jam, songwriting amoroso.",
@@ -68,7 +69,7 @@ export const ATMOSPHERES = [
   {
     key: "malinconico",
     label: "Pioggia sul vetro",
-    gloss: "Slowcore, folk triste, cantautorato che commuove.",
+    gloss: "Quando la malinconia fa compagnia.",
     bgClass: "bg-atmo-malinconico",
     prompts: [
       "Musica malinconica e commovente, che sa di nostalgia e pioggia. Slowcore, sadcore, folk triste, indie doloroso, cantautorato brumoso, piano solitario.",
@@ -80,7 +81,7 @@ export const ATMOSPHERES = [
   {
     key: "introspettivo",
     label: "Fuori orbita",
-    gloss: "Prog, psichedelia, kraut: viaggi a occhi chiusi.",
+    gloss: "Viaggi da fare a occhi chiusi.",
     bgClass: "bg-atmo-introspettivo",
     prompts: [
       "Musica espansiva e immersiva, viaggi sonori a occhi chiusi. Prog rock, psichedelia, space rock, art rock, kraut, atmosfere oniriche e filosofiche.",
@@ -92,7 +93,7 @@ export const ATMOSPHERES = [
   {
     key: "notturno",
     label: "Ore piccole",
-    gloss: "Trip-hop, dub, deep house lenta. Suono cittadino.",
+    gloss: "Quando la città dorme e tu no.",
     bgClass: "bg-atmo-notturno",
     prompts: [
       "Colonna sonora delle ore piccole: musica notturna, ovattata, cittadina. Trip-hop, dub, deep house lenta, jazz noir, downtempo, ambient techno.",
@@ -104,7 +105,7 @@ export const ATMOSPHERES = [
   {
     key: "concentrato",
     label: "Testa bassa",
-    gloss: "Ambient, post-rock, minimal: niente voce a distrarre.",
+    gloss: "Suono che lavora con te.",
     bgClass: "bg-atmo-concentrato",
     prompts: [
       "Musica strumentale e ipnotica per concentrarsi, senza voci invadenti. Ambient, post-rock, minimalismo, classica contemporanea, minimal techno, lo-fi beats.",
@@ -131,22 +132,68 @@ export function pickAtmospherePrompt(key) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
-/**
- * Copia di ATMOSPHERES in ordine mescolato (Fisher-Yates), TUTTE E OTTO
- * presenti: mescola l'ordine, non l'insieme. Serve alla griglia di /scopri
- * per non mostrare sempre lo stesso ordine senza far sparire mai
- * un'atmosfera — la griglia resta un menu completo, cambia solo la
- * disposizione. Chi la chiama lo faccia UNA volta per montaggio (es.
- * `useMemo(() => shuffledAtmospheres(), [])`), non a ogni render: altrimenti
- * le card si spostano sotto al dito mentre l'utente sta per toccarne una.
- */
-export function shuffledAtmospheres() {
-  const copia = [...ATMOSPHERES];
+function mescola(lista, rand = Math.random) {
+  const copia = [...lista];
   for (let i = copia.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rand() * (i + 1));
     [copia[i], copia[j]] = [copia[j], copia[i]];
   }
   return copia;
+}
+
+/**
+ * Le quattro atmosfere più adatte a ogni fascia dell'ora LOCALE, la prima è
+ * quella col badge "per quest'ora". `da` incluso, `a` escluso; le fasce che
+ * scavalcano la mezzanotte hanno `da > a`. Coprono tutte le 24 ore senza
+ * sovrapporsi (lo controlla `npm run test:atmosfere`).
+ *
+ * "Pioggia sul vetro" non è MAI la prima, di proposito: la malinconia non è
+ * un'ora del giorno, e il segnale giusto per lei sarebbe il meteo, non
+ * l'orologio. Compare fra le quattro di sera e di notte, senza badge.
+ */
+export const FASCE_ORARIE = [
+  { da: 6, a: 10, chiavi: ["buonumore", "rilassante", "concentrato", "carica"] },
+  { da: 10, a: 14, chiavi: ["concentrato", "buonumore", "carica", "rilassante"] },
+  { da: 14, a: 18, chiavi: ["carica", "concentrato", "buonumore", "introspettivo"] },
+  { da: 18, a: 21, chiavi: ["rilassante", "romantico", "buonumore", "malinconico"] },
+  { da: 21, a: 23, chiavi: ["romantico", "rilassante", "malinconico", "introspettivo"] },
+  { da: 23, a: 1, chiavi: ["introspettivo", "notturno", "malinconico", "romantico"] },
+  { da: 1, a: 6, chiavi: ["notturno", "malinconico", "introspettivo", "rilassante"] },
+];
+
+/** La fascia che contiene l'ora `h` (0-23). */
+export function fasciaPerOra(h) {
+  return FASCE_ORARIE.find((f) =>
+    f.da < f.a ? h >= f.da && h < f.a : h >= f.da || h < f.a
+  );
+}
+
+/**
+ * Le 8 atmosfere ordinate per l'ora di `data`, TUTTE presenti:
+ *   - `consigliata`: la chiave col badge;
+ *   - `inVista`: le quattro da mostrare subito, la consigliata per prima e
+ *     le altre tre mescolate fra loro;
+ *   - `altre`: le quattro dietro "Altre atmosfere", mescolate.
+ * Il mescolamento resta (era stato chiesto: "ogni tanto cambino ordine"), ma
+ * dentro i due gruppi, non fra di loro: chi apre Scopri alle undici di sera
+ * deve trovare Luci soffuse in vista, non un'atmosfera pescata a caso.
+ *
+ * Chi la chiama lo faccia DOPO il montaggio, mai durante il render: l'HTML
+ * di /scopri è generato al build, che non sa che ore sono per l'utente né
+ * può ripetere lo stesso ordine casuale. Calcolata in render, dava un
+ * errore di idratazione a ogni caricamento (React #418/#425, poi #423: la
+ * pagina d'atterraggio ridisegnata da zero). Vedi ScopriApp.
+ */
+export function atmosferePerOra(data = new Date(), rand = Math.random) {
+  const fascia = fasciaPerOra(data.getHours());
+  const perChiave = (k) => ATMOSPHERES.find((a) => a.key === k);
+  const [prima, ...seguenti] = fascia.chiavi;
+  const inVista = [perChiave(prima), ...mescola(seguenti.map(perChiave), rand)];
+  const altre = mescola(
+    ATMOSPHERES.filter((a) => !fascia.chiavi.includes(a.key)),
+    rand
+  );
+  return { consigliata: prima, inVista, altre };
 }
 
 /** Pick casuale "Fidati della puntina" — striscia in cima a /scopri. */

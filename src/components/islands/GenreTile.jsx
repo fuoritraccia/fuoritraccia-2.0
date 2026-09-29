@@ -35,7 +35,16 @@ export function toneForIndex(i) {
  * gestito in JS e la navigazione annullata. Resta un `<a href>`: tastiera, tasto
  * destro, "apri in una nuova scheda" e crawler continuano a funzionare.
  */
-export default function GenreTile({ href, label, sublabel, tone, bgClass, width = "auto", onSelect }) {
+/*
+ * `evidenza` (opzionale): una parola breve sopra il titolo ("per quest'ora")
+ * più un filetto interno più marcato. È l'unica card evidenziata della
+ * griglia, quindi deve distinguersi senza gridare: niente colore nuovo,
+ * lo stesso inchiostro della tile a metà forza. Il filetto è un `outline`
+ * rientrato: un bordo vero allargherebbe la card di 2px (griglia non più
+ * allineata), e una `box-shadow` la cancellerebbe l'hover di
+ * `.card-interactive`, che riscrive proprio quella proprietà.
+ */
+export default function GenreTile({ href, label, sublabel, tone, bgClass, width = "auto", onSelect, evidenza = "" }) {
   const bg = bgClass || TONE_BG[tone] || TONE_BG.rust;
   // Il gradiente di volume sta dentro `.ft-carta-tinta` insieme a velo e grana:
   // sono tre livelli della stessa `background-image`, e tenerli separati
@@ -56,10 +65,17 @@ export default function GenreTile({ href, label, sublabel, tone, bgClass, width 
       }
       className={`card card-interactive relative overflow-hidden flex flex-col justify-between ${bg} ${superficie} text-accent-ink p-4 h-32 ${
         width === "auto" ? "w-full" : width
-      }`}
+      } ${evidenza ? "outline outline-2 -outline-offset-2 outline-accent-ink/55" : ""}`}
     >
-      <span className="text-[17px] font-bold leading-[1.15] [text-wrap:balance] line-clamp-2">
-        {label}
+      <span className="block">
+        {evidenza && (
+          <span className="block font-mono text-[10px] uppercase tracking-meta text-accent-ink/80 mb-1">
+            {evidenza}
+          </span>
+        )}
+        <span className="block text-[17px] font-bold leading-[1.15] [text-wrap:balance] line-clamp-2">
+          {label}
+        </span>
       </span>
       <span className="text-[12px] leading-[1.3] text-accent-ink/85 line-clamp-2 min-h-[2.6em]">
         {sublabel || ""}
