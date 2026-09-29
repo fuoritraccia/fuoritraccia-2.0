@@ -702,6 +702,32 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   `/scopri` usano `onSelect` di `GenreTile` (chiama `runSearch` e annulla la navigazione)
   invece di navigare. Navigare vorrebbe dire far cadere e risalire lo stage per una ricerca
   che è in-place. L'`href` resta comunque, per tasto destro e crawler.
+- **Le 8 atmosfere: nomi poetici, non più aggettivi diretti (2026-09-29).** Erano "Carica",
+  "Malinconico" ecc.: corretti ma generici, la stessa scelta di qualunque app di mood. Ora
+  sono frasi brevi e visive (**Fiamma viva**, **Respiro lento**, **Sole alto**, **Luci
+  soffuse**, **Pioggia sul vetro**, **Fuori orbita**, **Ore piccole**, **Testa bassa**),
+  pensate per specchiarsi a coppie (Fiamma viva/Respiro lento = energia alta/bassa, Sole
+  alto/Pioggia sul vetro = umore opposto) e senza una parola ripetuta fra loro. Il `key`
+  tecnico (`carica`, `rilassante`…) **non è cambiato**: URL, `direzioniCache` e cronologia
+  non sanno che la label è cambiata.
+  **Il `gloss` non è più decorazione, è diventato l'unica spiegazione.** Prima la label da
+  sola bastava a capire cosa si stava per toccare ("Malinconico" si spiega da sé); una label
+  volutamente ambigua come "Fuori orbita" no. Per questo i `gloss` sono stati riscritti per
+  nominare i GENERI veri (es. "Prog, psichedelia, kraut: viaggi a occhi chiusi"), non solo
+  l'atmosfera: la griglia resta un menu funzionale, non solo un'estetica. Chi cambia una
+  label riscriva anche il suo `gloss`, o la card diventa bella e muta.
+- **La griglia delle 8 atmosfere si mescola, ma non perde mai una card (2026-09-29).**
+  `shuffledAtmospheres()` in `data/atmospheres.js` restituisce una copia in ordine
+  Fisher-Yates di TUTTE E OTTO: mescola la disposizione, non l'insieme. `ScopriApp` la
+  chiama dentro `useMemo(() => shuffledAtmospheres(), [])`, cioè **una volta per
+  montaggio**, non a ogni render: mescolare a ogni render sposterebbe le card sotto al dito
+  mentre l'utente sta per toccarne una, per un motivo che non c'entra niente con lui. La
+  griglia resta un MENU completo (deve restare tutta raggiungibile, come un catalogo, non
+  un feed di consigli), quindi non si è ridotto il numero di atmosfere mostrate né si è
+  reso l'insieme variabile: solo l'ordine cambia da una visita all'altra. La riga di pillole
+  in modalità `?source=favorites` (sottofiltri fra i salvati) **non** usa questa funzione e
+  resta nell'ordine fisso di `ATMOSPHERES`: lì sono sottofiltri su cui l'utente torna più
+  volte nella stessa sessione, e un ordine che cambia sarebbe solo confuso.
 - **Campi di testo — 16px reali (anti-zoom iOS)**: Safari iOS zooma sui campi con font-size
   < 16px al focus. Regola base in `global.css` (`input/textarea/select { font-size:16px }`) +
   **niente utility `text-*` sub-16px sugli `<input>`** delle superfici ridisegnate (si tengono

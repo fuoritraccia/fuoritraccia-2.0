@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import VinylLoader from "./VinylLoader";
 import ScopriResultCard from "./ScopriResultCard";
 import GenreTile from "./GenreTile";
@@ -11,7 +11,7 @@ import { listFavorites } from "../../lib/library";
 import { getAuthState } from "../../lib/auth";
 import { readCover, writeCover } from "../../lib/coverCache";
 import { leggiDirezioni, scriviDirezioni } from "../../lib/direzioniCache";
-import { ATMOSPHERES, SURPRISE_PROMPT, getAtmosphere, pickAtmospherePrompt } from "../../data/atmospheres";
+import { ATMOSPHERES, SURPRISE_PROMPT, getAtmosphere, pickAtmospherePrompt, shuffledAtmospheres } from "../../data/atmospheres";
 
 /**
  * L'evento immersivo: /scopri a schermo intero (BaseLayout `immersive`).
@@ -486,6 +486,10 @@ export default function ScopriApp() {
   const [avvisoVincoli, setAvvisoVincoli] = useState(""); // tetto raggiunto / doppione
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
+  // Le 8 atmosfere in un ordine mescolato, calcolato UNA sola volta al
+  // montaggio (non a ogni render): la griglia resta un menu completo, cambia
+  // solo la disposizione da una visita all'altra. Vedi `shuffledAtmospheres`.
+  const atmosfereMostrate = useMemo(() => shuffledAtmospheres(), []);
   // Il disco resta a schermo anche un attimo dopo che `loading` torna false:
   // la puntina deve uscire di scena. Diventa true solo quando VinylLoader
   // chiama `onSettled` — non appena i risultati arrivano.
@@ -1852,7 +1856,7 @@ export default function ScopriApp() {
                 ricerca in-place. L'href resta per tastiera e "apri in nuova
                 scheda", e runSearch aggiorna comunque l'URL a ?atmo=. */}
             <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {ATMOSPHERES.map((a) => (
+              {atmosfereMostrate.map((a) => (
                 <GenreTile
                   key={a.key}
                   href={`/?atmo=${a.key}`}
