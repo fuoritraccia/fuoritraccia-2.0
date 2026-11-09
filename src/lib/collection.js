@@ -68,3 +68,11 @@ export function decadeOf(year) {
   const decade = Math.floor(y / 10) * 10;
   return `${decade}s`;
 }
+
+export function normalizeFormat(format) {
+  if (!format) return "vinile";
+  const f = format.toLowerCase();
+  if (f.includes("cd")) return "cd";
+  if (f.includes("mp3") || f.includes("digital") || f.includes("file")) return "mp3";
+  return "vinile";
+}
