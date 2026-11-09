@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../hooks/useAuth";
 import { listItems, deleteItem, addItem, updateItem, decadeOf } from "../../lib/collection";
-import { useFavorites } from "../../hooks/useFavorites";
-import CollectionItemForm from "./CollectionItemForm";
-import CollectionAddFlow from "./CollectionAddFlow";
 import MediaCard from "./MediaCard";
 import LibrarySearchAdd from "./LibrarySearchAdd";
 import LibraryApp from "./LibraryApp";
@@ -55,14 +52,12 @@ export default function CollectionApp({ currentTab = "vinile" }) {
   const [dataLoading, setDataLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Filtri generali
   const [q, setQ] = useState("");
-  const [fStatus, setFStatus] = useState(""); // In Collezione, Wishlist, Da Vendere
+  const [fStatus, setFStatus] = useState("");
   const [fGenre, setFGenre] = useState("");
   const [fArtist, setFArtist] = useState("");
   const [fDecade, setFDecade] = useState("");
 
-  const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
 
   async function reload() {
@@ -86,12 +81,10 @@ export default function CollectionApp({ currentTab = "vinile" }) {
     }
   }, [user?.id]);
 
-  // Se siamo nella tab "salvati", deleghiamo a LibraryApp
   if (currentTab === "salvati") {
     return <LibraryApp />;
   }
 
-  // Mappa tab -> formato interno Supabase
   const tabFormatMap = {
     vinile: "vinile",
     cd: "cd",
@@ -99,17 +92,12 @@ export default function CollectionApp({ currentTab = "vinile" }) {
   };
   const activeFormat = tabFormatMap[currentTab] || "vinile";
 
-  // Dischi filtrati per formato corrente
   const formatItems = useMemo(() => {
     return items.filter((i) => (i.format || "vinile").toLowerCase() === activeFormat);
   }, [items, activeFormat]);
 
   const artists = useMemo(
     () => [...new Set(formatItems.map((i) => i.artist).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-    [formatItems]
-  );
-  const decades = useMemo(
-    () => [...new Set(formatItems.map((i) => decadeOf(i.original_year)).filter(Boolean))].sort(),
     [formatItems]
   );
   const genres = useMemo(
@@ -145,21 +133,18 @@ export default function CollectionApp({ currentTab = "vinile" }) {
     }
   }
 
-  // Toggle rapido del flag MP3 scaricato
   async function toggleDownloaded(item) {
     const newStatus = !item.downloaded;
     try {
-      const updated = await updateItem(item.id, { downloaded: newStatus });
+      await updateItem(item.id, { downloaded: newStatus });
       setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, downloaded: newStatus } : x)));
-    } catch (err) {
-      // Fallback aggiornamento ottimistico locale se updateItem fallisce o non accetta il campo
+    } catch {
       setItems((prev) =>
         prev.map((x) => (x.id === item.id ? { ...x, downloaded: newStatus } : x))
       );
     }
   }
 
-  // Promozione / Duplicazione in un altro formato (es. da MP3 a Vinile senza cancellare da MP3)
   async function promoteToFormat(item, targetFormat) {
     try {
       const newItem = {
@@ -169,7 +154,7 @@ export default function CollectionApp({ currentTab = "vinile" }) {
         original_year: item.original_year,
         cover_url: item.cover_url,
         format: targetFormat,
-        status: "Wishlist", // Default in wishlist nel nuovo formato
+        status: "Wishlist",
         notes: `Aggiunto da collezione ${item.format || 'MP3'}`,
       };
       const saved = await addItem(newItem);
@@ -190,26 +175,16 @@ export default function CollectionApp({ currentTab = "vinile" }) {
     return <CollectionSkeleton />;
   }
 
-  if (!configured) {
-    return (
-      <p className="text-ink-secondary text-sm max-w-prose">
-        Configura le variabili <code className="mx-1 text-accent-text">PUBLIC_SUPABASE_*</code> per attivare la Collezione.
-      </p>
-    );
-  }
-
-  if (!user) {
+  if (!configured || !user) {
     return (
       <div className="rounded bg-paper-card px-6 py-12 text-center max-w-prose mx-auto">
-        <p className="text-ink font-semibold">La tua Collezione è privata</p>
-        <p className="text-sm text-ink-muted mt-1.5">
-          Accedi per consultare e gestire i tuoi vinili, CD ed MP3.
-        </p>
+        <p className="text-ink font-semibold">Collezione protetta</p>
+        <p className="text-sm text-ink-muted mt-1.5">Accedi per consultare i tuoi dischi.</p>
         <button
           onClick={() => window.dispatchEvent(new CustomEvent("ft:auth-required"))}
-          className="tap inline-block mt-4 rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2.5"
+          className="tap inline-block mt-4 rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2"
         >
-          Accedi per continuare
+          Accedi
         </button>
       </div>
     );
@@ -219,17 +194,14 @@ export default function CollectionApp({ currentTab = "vinile" }) {
 
   return (
     <div>
-      {/* Ricerca Album rapida tramite Discogs */}
       <div className="mb-6">
         <LibrarySearchAdd defaultFormat={activeFormat} onSaved={(newItem) => onSaved(newItem, false)} />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div className="flex items-center gap-2">
-          <p className="text-[13px] font-mono uppercase tracking-meta text-ink-muted">
-            {filtered.length} {filtered.length === 1 ? "disco" : "dischi"} in {activeFormat.toUpperCase()}
-          </p>
-        </div>
+        <p className="text-[13px] font-mono uppercase tracking-meta text-ink-muted">
+          {filtered.length} {filtered.length === 1 ? "disco" : "dischi"} in {activeFormat.toUpperCase()}
+        </p>
         <button
           onClick={() => setAdding(true)}
           className="tap text-[13px] font-semibold rounded-pill bg-accent text-accent-ink px-4 py-2 transition hover:bg-accent-hover"
@@ -238,12 +210,11 @@ export default function CollectionApp({ currentTab = "vinile" }) {
         </button>
       </div>
 
-      {/* Filtri della vista */}
       <div className="flex flex-wrap gap-2 mb-6">
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Cerca per titolo, artista, note…"
+          placeholder="Cerca per titolo, artista…"
           className="flex-1 min-w-[200px] rounded-pill bg-paper-sunk px-4 py-2 focus:outline-none"
         />
         <select value={fStatus} onChange={(e) => setFStatus(e.target.value)} className={`${chip} font-medium`}>
@@ -264,20 +235,6 @@ export default function CollectionApp({ currentTab = "vinile" }) {
             <option key={x} value={x}>{x}</option>
           ))}
         </select>
-        {(q || fStatus || fGenre || fArtist || fDecade) && (
-          <button
-            onClick={() => {
-              setQ("");
-              setFStatus("");
-              setFGenre("");
-              setFArtist("");
-              setFDecade("");
-            }}
-            className="text-[13px] text-ink-muted hover:text-ink px-2"
-          >
-            Azzera
-          </button>
-        )}
       </div>
 
       {error && <p className="text-sm text-accent-text mb-4">{error}</p>}
@@ -286,17 +243,10 @@ export default function CollectionApp({ currentTab = "vinile" }) {
       {!dataLoading && formatItems.length === 0 && (
         <div className="rounded bg-paper-card px-6 py-12 text-center max-w-prose mx-auto">
           <p className="text-ink font-semibold">Nessun elemento in {activeFormat.toUpperCase()}</p>
-          <p className="text-sm text-ink-muted mt-1.5 mb-4">
-            Aggiungi il tuo primo disco o sposta un elemento da un altro formato.
-          </p>
-          <button onClick={() => setAdding(true)} className="tap rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2">
-            Aggiungi {activeFormat.toUpperCase()}
+          <button onClick={() => setAdding(true)} className="tap mt-3 rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2">
+            Aggiungi il primo
           </button>
         </div>
-      )}
-
-      {!dataLoading && formatItems.length > 0 && filtered.length === 0 && (
-        <p className="text-sm text-ink-muted">Nessun disco corrisponde ai filtri selezionati.</p>
       )}
 
       {filtered.length > 0 && (
@@ -317,15 +267,13 @@ export default function CollectionApp({ currentTab = "vinile" }) {
                     i.genre,
                     statusLabel !== "In Collezione" ? statusLabel : null
                   ].filter(Boolean).join(" · ")}
-                  onEdit={() => setEditing(i)}
                   onRemove={() => handleDelete(i)}
                   removeLabel={`Rimuovi ${i.title}`}
                 />
 
-                {/* Badge MP3 Scaricato / Spunta Toggle */}
                 {isMp3 && (
                   <div className="mt-2 flex items-center justify-between bg-paper-sunk/60 rounded-pill px-3 py-1 text-xs">
-                    <span className="text-ink-muted font-medium">Scaricato su DAP:</span>
+                    <span className="text-ink-muted font-medium">Scaricato DAP:</span>
                     <button
                       onClick={() => toggleDownloaded(i)}
                       className={`tap font-bold px-2.5 py-0.5 rounded-pill transition ${
@@ -339,30 +287,20 @@ export default function CollectionApp({ currentTab = "vinile" }) {
                   </div>
                 )}
 
-                {/* Menu Rapido: Promuovi / Aggiungi ad altro formato senza cancellare */}
                 <div className="mt-1.5 flex gap-1 justify-end text-[11px] text-ink-muted">
-                  <span className="opacity-70">Aggiungi anche a:</span>
+                  <span className="opacity-70">Aggiungi a:</span>
                   {activeFormat !== "vinile" && (
-                    <button
-                      onClick={() => promoteToFormat(i, "vinile")}
-                      className="hover:text-accent-text font-semibold underline"
-                    >
+                    <button onClick={() => promoteToFormat(i, "vinile")} className="hover:text-accent-text font-semibold underline">
                       + Vinile
                     </button>
                   )}
                   {activeFormat !== "cd" && (
-                    <button
-                      onClick={() => promoteToFormat(i, "cd")}
-                      className="hover:text-accent-text font-semibold underline"
-                    >
+                    <button onClick={() => promoteToFormat(i, "cd")} className="hover:text-accent-text font-semibold underline">
                       + CD
                     </button>
                   )}
                   {activeFormat !== "mp3" && (
-                    <button
-                      onClick={() => promoteToFormat(i, "mp3")}
-                      className="hover:text-accent-text font-semibold underline"
-                    >
+                    <button onClick={() => promoteToFormat(i, "mp3")} className="hover:text-accent-text font-semibold underline">
                       + MP3
                     </button>
                   )}
@@ -371,21 +309,6 @@ export default function CollectionApp({ currentTab = "vinile" }) {
             );
           })}
         </div>
-      )}
-
-      {adding && (
-        <CollectionAddFlow
-          defaultFormat={activeFormat}
-          onClose={() => setAdding(false)}
-          onSaved={onSaved}
-        />
-      )}
-      {editing && (
-        <CollectionItemForm
-          item={editing}
-          onClose={() => setEditing(null)}
-          onSaved={onSaved}
-        />
       )}
     </div>
   );
