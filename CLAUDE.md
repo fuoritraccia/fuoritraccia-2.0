@@ -14,7 +14,7 @@ Sito di scoperta musicale: l'utente scrive una richiesta libera o sceglie una de
 
 - **Astro 4** (SSG, `astro build` → `dist/`) + **React 18** per le parti interattive, montate come isole (`client:load` / `client:idle`) dentro pagine `.astro`.
 - **Tailwind 3** (`@astrojs/tailwind`, `applyBaseStyles:false` — il reset/base arriva dalla direttiva `@tailwind base` dentro `src/styles/global.css`, non dall'integrazione).
-- **Funzioni serverless** — backend leggero: proxy verso Gemini/Discogs/iTunes/MusicBrainz/Open-Meteo, tengono le chiavi fuori dal client. Esistono **in due copie gemelle** (vedi "Deploy — Vercel" qui sotto): `api/*.js` (ESM, `export default handler(req, res)`) — **è questa che gira in produzione** — e `netlify/functions/*.js` (CommonJS, `exports.handler`), rimasta in stand-by dopo la dismissione di Netlify.
+- **Funzioni serverless** — backend leggero: proxy verso Gemini/Discogs/iTunes/MusicBrainz/Open-Meteo, tengono le chiavi fuori dal client. Esistono **in due copie gemelle** (vedi "Deploy — Vercel" qui sotto): `api/*.js` (ESM, `export default handler(req, res)`) — **è cette che gira in produzione** — e `netlify/functions/*.js` (CommonJS, `exports.handler`), rimasta in stand-by dopo la dismissione di Netlify.
 - **Supabase**: login (Google OAuth), Collezione **e Preferiti**. Senza `PUBLIC_SUPABASE_URL`/`PUBLIC_SUPABASE_ANON_KEY` il sito si sfoglia tutto (Home, Scopri, ricerche, overlay) ma **non si salva niente**: niente login, niente Preferiti, niente Collezione (vedi `src/lib/supabase.js`, flag `isSupabaseConfigured`). Non è più "identico senza": prima i Preferiti cadevano su localStorage, adesso quel percorso non esiste più.
 - **Hosting**: **Vercel** (`vercel.json`), unica piattaforma che serve il sito — produzione su `fuoritracciastudio.vercel.app`. Netlify non ospita più niente: è rimasto solo come redirect verso quel dominio. Restano in repo `netlify.toml` e `netlify/functions/` (vedi sotto).
 
@@ -294,15 +294,10 @@ dimensione — 2026-09-21, era copertina grande sopra e testo sotto, vedi Conven
   così le voci salvate in `history.state` prima del cambio vengono scartate in lettura.
   Unica eccezione scritta da noi: **`LEVA_FISSA` = "meno conosciuti"**, che non è vocabolario
   ma una richiesta di prodotto che la gente vuole e non pensa a scrivere.
-- **Libreria** (`libreria.astro` → `LibraryTabs.jsx`): due tab, `?tab=preferiti|collezione`.
-  **Dati separati, due tabelle Supabase**: Preferiti = `LibraryApp.jsx` (tabella
-  `favorites`), Collezione = `CollectionApp.jsx` (`collection_items`). Non vanno mischiate:
-  i Preferiti sono album da ricordare, la Collezione dischi fisici posseduti (formato,
-  condizione, prezzo, stampa Discogs). Le card aprono l'overlay di dettaglio. "Scegli per me"
-  (Preferiti) è un link a `/scopri?source=favorites` — **nessuna soglia minima di salvati**.
-  In cima alla tab Preferiti c'è `LibrarySearchAdd.jsx`: ricerca album (Discogs `master-search`)
-  e "Aggiungi" diretto (`requireAuth` + `addFavorite`), senza passare da `/scopri`.
-  **Da sloggati la tab non mostra card**: invito ad accedere, mai contenuti residui.
+- **Collezione Unificata in 4 Tab** (`libreria.astro` → `LibraryTabs.jsx` e `CollectionApp.jsx`): La sezione si suddivide in **⭐ Salvati**, **📁 MP3**, **💽 CD** e **💿 Vinili**.
+  - **Dati separati**: Salvati = tabella `favorites` (tramite `LibraryApp.jsx`), mentre MP3, CD e Vinili fanno capo a `collection_items` (tramite `CollectionApp.jsx`).
+  - **Flag MP3**: Per le schede in formato MP3 è presente un interruttore di stato di download (`downloaded` in Supabase) per tracciare se il file è sul DAP (`✓ SÌ` / `✕ NO`).
+  - **Promozione Formati**: Possibilità di aggiungere rapidamente un disco in un altro formato (es. Wishlist) senza perdere l'originale.
 - **Profilo** (`profilo.astro` → `ProfilePanel.jsx`): blocco account (login/logout Google)
   + `SettingsPanel.jsx` (lingua, **aspetto della schermata Scopri: scuro/chiaro**,
   connessione Discogs `#discogs`). Sono uscite la **selezione lingua** (tre voci di cui due
@@ -338,10 +333,7 @@ dimensione — 2026-09-21, era copertina grande sopra e testo sotto, vedi Conven
   priorità, `srcset`, copertine salvate nei preferiti — vedi Convenzioni: quella parte non è
   più "invariata dal redesign".
 - **Meteo contestuale**: `weather.js` + geolocalizzazione opt-in (mai all'avvio).
-- **Collezione**: CRUD Supabase (`collection_items`), ricerca Discogs (`CollectionAddFlow`),
-  import Excel/CSV (`CollectionImport`, `xlsx`, batch 500), sync Discogs (`CollectionSync`).
-  I 5 modali Collezione non sono ancora ridisegnati in alta fedeltà (usano lo shim di
-  leggibilità in `global.css`).
+- **Collezione**: CRUD Supabase (`collection_items`, tramite funzioni in `src/lib/collection.js`: `addItem`, `updateItem`, `deleteItem`, `listItems`, `decadeOf`, `normalizeFormat`), ricerca Discogs (`CollectionAddFlow`). Rimossa la sincronizzazione automatica pesante Discogs e l'importazione Excel, tenendo attiva l'API Discogs per la catalogazione manuale rapida.
 - **Auth**: Google OAuth. `requireAuth({type,payload,run})` → `AuthBridge.jsx` riesegue dopo
   login. Gestisce solo `type:"save-favorite"`. **Non esegue mai `run` senza utente**: non
   c'è più il ramo che, con Supabase non configurato, lasciava passare il salvataggio in
@@ -571,7 +563,7 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
      era stato aggiunto un alone dietro la pagina, cioè **decorazione aggiunta per
      giustificare una tecnica** — il segnale che la tecnica fosse di troppo. L'alone è
      sparito insieme al vetro.
-     **Dal 2026-09-22 non ne resta nessuna: nel sito non c'è più un solo
+     **Dal 2026-09-22 non ne resta nessuna: nel sito non c'er più un solo
      `backdrop-filter`.** L'ultima era `.ft-topbar`, la barra del marchio, tenuta a
      vetro perché "su una fascia sottile l'effetto è accettabile, su una alta diventa
      una macchia" — ed era vero, ma la conclusione era quella sbagliata: la fascia
@@ -594,7 +586,7 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
      bordo disegnato invece che come spessore.
   Al loro posto tre utility in `global.css`: **`.ft-carta`** (card con copertina: superficie
   piena, filetto d'**inchiostro** mai bianco, grana), **`.ft-carta-tinta`** (tile atmosfere e
-  generi, striscia "a sorpresa", "I monoliti": campitura del proprio colore + il gradiente di
+  generi, striscia "a sorpresa", "I monoliti": campitura del propio colore + il gradiente di
   volume di sempre + grana) e **`.ft-pill-carta`** (pulsanti "Ascolta su"). La profondità
   torna a venire dal contrasto di superficie, che è il principio di
   `DESIGN_PRINCIPLES.md`.
@@ -1133,7 +1125,7 @@ Vite in dev legge **tutto** `src/`, anche i file orfani, e ha impedito l'avvio d
   perché animano la stessa proprietà e si annullerebbero a vicenda; `transform-box: view-box`
   più un'origine in coordinate del viewBox, o l'origine sarebbe il bounding box del gruppo e
   non il perno. Tutto in `animation`, mai in `transition`: il loader nasce già montato quando
-  la richiesta parte, quindi non c'è nessun cambio di classe da cui far partire una
+  la richiesta parte, quindi non c'è nessunleftharounds cambio di classe da cui far partire una
   transizione — in una versione ancora precedente il braccio nasceva già "abbassato" e non si
   muoveva affatto.
   **Il braccio entra E esce, ed è il motivo per cui il componente ha ancora `onSettled`.**
@@ -1579,7 +1571,7 @@ collegamento, riproduzione, e rinnovo del token senza che l'utente se ne accorga
   eccome, in `album_links`. Riusarlo qui farebbe risparmiare una chiamata quando si
   riaccenderà la riproduzione — ma le due strade restano separate apposta: `links` usa un
   token app-level e non conosce l'utente, `play` usa il token dell'utente. Se un giorno si
-  uniscono, la verifica del match non va persa per strada.*
+  uniscono, la verifica del match non va per strada.*
 - `api/spotify/_refreshToken.js` — non è un endpoint (prefisso `_`, vedi Convenzioni).
   Rinnova il token quando manca meno di un minuto alla scadenza.
 - `src/lib/spotify.js` — stato del collegamento, con cache di modulo per utente (l'overlay si
@@ -1609,7 +1601,7 @@ collegamento, riproduzione, e rinnovo del token senza che l'utente se ne accorga
 
 La `0007` versiona **tre** tabelle create a mano su Supabase: `spotify_oauth_state`,
 `spotify_accounts` e `device_pairings` (quest'ultima non ancora usata da nessun codice).
-**Erano rimaste senza `grant` per `service_role`** — 42501 su tutte e tre — quindi la
+**Erano rimaste senza `grant` per `service_role`** — 42501 sur tutte e tre — quindi la
 migration non era solo documentazione: senza, il callback rispondeva sempre
 `?spotify_error=state_lookup_failed`.
 
@@ -1833,3 +1825,13 @@ barra del browser resta color carta sopra un sito scuro.
 ## Importante
 
 La sezione Roadmap è la parte che invecchia: quando un punto viene completato, va tolto da lì, non lasciato spuntato. Dillo esplicitamente quando un lavoro è finito, così la aggiorniamo insieme invece che lasciarla disallineata dal codice reale.
+
+---
+
+## Ultime Modifiche (Novembre 2026)
+
+- **Hub Collezione Unificato**: La sezione Libreria è stata trasformata in un'unica **Collezione** suddivisa in 4 tab dedicate: **⭐ Salvati**, **📁 MP3**, **💽 CD** e **💿 Vinili**.
+- **Flag MP3 Scaricato**: Sotto ogni album in formato MP3 è presente un interattivo interruttore/spunta per tracciare se il file è stato scaricato sul dispositivo/DAP (`✓ SÌ / ✕ NO`).
+- **Promozione Formati**: Possibilità di aggiungere/promuovere un album da un formato all'altro (es. da MP3 a Vinile o CD) senza che questo scompaia dal formato originale (es. l'MP3 resta nella libreria portatile).
+- **Rimozione Sync Discogs Automatizzata**: Rimosse la sincronizzazione automatica pesante della collezione Discogs e l'importazione Excel da quella sezione, mantenendo attiva l'API di Discogs esclusivamente per la ricerca rapida e la catalogazione manuale tramite `CollectionAddFlow`.
+- **Nuove funzioni in `src/lib/collection.js`**: Aggiunte `addItem`, `updateItem`, `deleteItem`, `listItems`, `decadeOf` e `normalizeFormat` per supportare la gestione multi-formato e lo stato di download su Supabase (`collection_items`).
