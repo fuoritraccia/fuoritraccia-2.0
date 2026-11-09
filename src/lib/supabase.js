@@ -8,7 +8,7 @@ const anonKey = env.PUBLIC_SUPABASE_ANON_KEY;
 
 /**
  * true solo se entrambe le env var sono presenti. Quando è false il sito
- * funziona esattamente come prima: nessun login, nessuna barriera.
+ * funziona in modalità offline/demo.
  */
 export const isSupabaseConfigured = Boolean(url && anonKey);
 
@@ -24,10 +24,7 @@ function makeClient() {
   });
 }
 
-// Singleton condiviso: nella stessa pagina più isole React importano questo
-// modulo e devono usare LO STESSO client (stesso listener onAuthStateChange,
-// stessa sessione). Lo ancoriamo a globalThis per sopravvivere anche a un
-// eventuale doppio bundling.
+// Singleton condiviso ancorato a globalThis per evitare istanze duplicate.
 const g = typeof globalThis !== "undefined" ? globalThis : {};
 export const supabase = g.__ft_supabase || makeClient();
 if (supabase && !g.__ft_supabase) g.__ft_supabase = supabase;
