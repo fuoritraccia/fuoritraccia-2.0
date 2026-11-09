@@ -81,10 +81,7 @@ export default function CollectionApp({ currentTab = "vinile" }) {
     }
   }, [user?.id]);
 
-  if (currentTab === "salvati") {
-    return <LibraryApp />;
-  }
-
+  // SPOSTATI QUI: Tutti gli hook useMemo prima dell'early return
   const tabFormatMap = {
     vinile: "vinile",
     cd: "cd",
@@ -100,6 +97,7 @@ export default function CollectionApp({ currentTab = "vinile" }) {
     () => [...new Set(formatItems.map((i) => i.artist).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
     [formatItems]
   );
+  
   const genres = useMemo(
     () => [...new Set(formatItems.map((i) => i.genre).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
     [formatItems]
@@ -122,6 +120,11 @@ export default function CollectionApp({ currentTab = "vinile" }) {
       return true;
     });
   }, [formatItems, q, fStatus, fGenre, fArtist, fDecade]);
+
+  // SOLO ORA facciamo l'early return se il tab è "salvati"
+  if (currentTab === "salvati") {
+    return <LibraryApp />;
+  }
 
   async function handleDelete(item) {
     if (!window.confirm(`Rimuovere "${item.title}" di ${item.artist} dal formato ${activeFormat.toUpperCase()}?`)) return;
