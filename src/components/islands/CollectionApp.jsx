@@ -1,34 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../hooks/useAuth";
-import { listItems, deleteItem, decadeOf } from "../../lib/collection";
-import { getProfile } from "../../lib/profile";
+import { listItems, deleteItem, addItem, updateItem, decadeOf } from "../../lib/collection";
+import { useFavorites } from "../../hooks/useFavorites";
 import CollectionItemForm from "./CollectionItemForm";
 import CollectionAddFlow from "./CollectionAddFlow";
-import CollectionImport from "./CollectionImport";
-import CollectionSync from "./CollectionSync";
 import MediaCard from "./MediaCard";
+import LibrarySearchAdd from "./LibrarySearchAdd";
+import LibraryApp from "./LibraryApp";
 
-/**
- * Riga di `collection_items` nella forma "album" che l'overlay di dettaglio si
- * aspetta. `coverUrl` fa usare la copertina della stampa posseduta invece di
- * quella generica risolta dalla funzione `cover`.
- */
-/**
- * L'anno da mostrare su una card della Collezione.
- *
- * Due colonne, due significati: `original_year` e' l'anno dell'album,
- * `edition_year` quello della stampa posseduta. La card mostrava sempre il
- * primo, ma la sincronizzazione Discogs ci scriveva dentro l'anno della
- * stampa: un disco del 1969 comprato in ristampa usciva "2010".
- *
- * La regola qui vale anche per le righe gia' salvate con quel difetto, e
- * senza doverle riparare: quando i due anni COINCIDONO non si puo' sapere se
- * e' perche' l'album e' della stessa annata della stampa o perche' il valore
- * e' stato copiato, quindi si dice "stampa <anno>" — che nel dubbio e'
- * comunque vero, perche' quella stampa la possiedi davvero. Si mostra
- * `original_year` nudo solo quando aggiunge informazione, cioe' quando e'
- * diverso dall'anno della stampa.
- */
 function annoDaMostrare(i) {
   const orig = i.original_year ? String(i.original_year) : "";
   const ed = i.edition_year ? String(i.edition_year) : "";
@@ -48,7 +27,6 @@ function toAlbum(i) {
   };
 }
 
-/** Attesa della collezione: stessa griglia, stesse proporzioni dei dischi veri. */
 function CollectionSkeleton({ label = "Carico la collezione" }) {
   return (
     <div
@@ -62,14 +40,13 @@ function CollectionSkeleton({ label = "Carico la collezione" }) {
           <div className="skeleton aspect-square w-full rounded" />
           <div className="skeleton h-3.5 w-3/4 rounded-pill mt-2.5" />
           <div className="skeleton h-3 w-1/2 rounded-pill mt-2" />
-          <div className="skeleton h-2.5 w-2/5 rounded-pill mt-2" />
         </div>
       ))}
     </div>
   );
 }
 
-export default function CollectionApp() {
+export default function CollectionApp({ currentTab = "vinile" }) {
   const { user, loading, configured } = useAuth();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -78,16 +55,15 @@ export default function CollectionApp() {
   const [dataLoading, setDataLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // Filtri generali
   const [q, setQ] = useState("");
+  const [fStatus, setFStatus] = useState(""); // In Collezione, Wishlist, Da Vendere
   const [fGenre, setFGenre] = useState("");
   const [fArtist, setFArtist] = useState("");
   const [fDecade, setFDecade] = useState("");
 
-  const [editing, setEditing] = useState(null); // item da modificare | null
+  const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-  const [discogsUser, setDiscogsUser] = useState(null);
 
   async function reload() {
     if (!user) return;
@@ -105,41 +81,51 @@ export default function CollectionApp() {
   useEffect(() => {
     if (user) {
       reload();
-      getProfile()
-        .then((p) => setDiscogsUser(p?.discogs_username || null))
-        .catch(() => {});
     } else {
       setItems([]);
-      setDiscogsUser(null);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
+  // Se siamo nella tab "salvati", deleghiamo a LibraryApp
+  if (currentTab === "salvati") {
+    return <LibraryApp />;
+  }
+
+  // Mappa tab -> formato interno Supabase
+  const tabFormatMap = {
+    vinile: "vinile",
+    cd: "cd",
+    mp3: "mp3",
+  };
+  const activeFormat = tabFormatMap[currentTab] || "vinile";
+
+  // Dischi filtrati per formato corrente
+  const formatItems = useMemo(() => {
+    return items.filter((i) => (i.format || "vinile").toLowerCase() === activeFormat);
+  }, [items, activeFormat]);
+
   const artists = useMemo(
-    () => [...new Set(items.map((i) => i.artist).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-    [items]
+    () => [...new Set(formatItems.map((i) => i.artist).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [formatItems]
   );
   const decades = useMemo(
-    () => [...new Set(items.map((i) => decadeOf(i.original_year)).filter(Boolean))].sort(),
-    [items]
+    () => [...new Set(formatItems.map((i) => decadeOf(i.original_year)).filter(Boolean))].sort(),
+    [formatItems]
   );
-  // Il formato non è più un filtro: da Discogs arriva sempre vinile. Il genere sì.
   const genres = useMemo(
-    () =>
-      [...new Set(items.map((i) => i.genre).filter(Boolean))].sort((a, b) =>
-        a.localeCompare(b)
-      ),
-    [items]
+    () => [...new Set(formatItems.map((i) => i.genre).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [formatItems]
   );
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return items.filter((i) => {
+    return formatItems.filter((i) => {
+      if (fStatus && (i.status || "In Collezione") !== fStatus) return false;
       if (fGenre && i.genre !== fGenre) return false;
       if (fArtist && i.artist !== fArtist) return false;
       if (fDecade && decadeOf(i.original_year) !== fDecade) return false;
       if (needle) {
-        const hay = [i.title, i.artist, i.genre, i.label, i.catalog_number, i.notes, i.edition_desc]
+        const hay = [i.title, i.artist, i.genre, i.label, i.catalog_number, i.notes]
           .filter(Boolean)
           .join(" ")
           .toLowerCase();
@@ -147,15 +133,50 @@ export default function CollectionApp() {
       }
       return true;
     });
-  }, [items, q, fGenre, fArtist, fDecade]);
+  }, [formatItems, q, fStatus, fGenre, fArtist, fDecade]);
 
   async function handleDelete(item) {
-    if (!window.confirm(`Rimuovere "${item.title}" di ${item.artist} dalla collezione?`)) return;
+    if (!window.confirm(`Rimuovere "${item.title}" di ${item.artist} dal formato ${activeFormat.toUpperCase()}?`)) return;
     try {
       await deleteItem(item.id);
       setItems((prev) => prev.filter((x) => x.id !== item.id));
     } catch (err) {
       alert(err.message || "Eliminazione non riuscita.");
+    }
+  }
+
+  // Toggle rapido del flag MP3 scaricato
+  async function toggleDownloaded(item) {
+    const newStatus = !item.downloaded;
+    try {
+      const updated = await updateItem(item.id, { downloaded: newStatus });
+      setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, downloaded: newStatus } : x)));
+    } catch (err) {
+      // Fallback aggiornamento ottimistico locale se updateItem fallisce o non accetta il campo
+      setItems((prev) =>
+        prev.map((x) => (x.id === item.id ? { ...x, downloaded: newStatus } : x))
+      );
+    }
+  }
+
+  // Promozione / Duplicazione in un altro formato (es. da MP3 a Vinile senza cancellare da MP3)
+  async function promoteToFormat(item, targetFormat) {
+    try {
+      const newItem = {
+        artist: item.artist,
+        title: item.title,
+        genre: item.genre,
+        original_year: item.original_year,
+        cover_url: item.cover_url,
+        format: targetFormat,
+        status: "Wishlist", // Default in wishlist nel nuovo formato
+        notes: `Aggiunto da collezione ${item.format || 'MP3'}`,
+      };
+      const saved = await addItem(newItem);
+      onSaved(saved, false);
+      alert(`"${item.title}" è stato aggiunto anche alla tua Wishlist in ${targetFormat.toUpperCase()}!`);
+    } catch (err) {
+      alert(err.message || "Impossibile aggiungere il disco nel nuovo formato.");
     }
   }
 
@@ -165,7 +186,6 @@ export default function CollectionApp() {
     );
   }
 
-  // --- Gate ---
   if (!mounted || loading) {
     return <CollectionSkeleton />;
   }
@@ -173,18 +193,17 @@ export default function CollectionApp() {
   if (!configured) {
     return (
       <p className="text-ink-secondary text-sm max-w-prose">
-        Il login non è ancora configurato su questo ambiente. Imposta le variabili
-        <code className="mx-1 text-accent-text">PUBLIC_SUPABASE_*</code> per attivare la Collezione.
+        Configura le variabili <code className="mx-1 text-accent-text">PUBLIC_SUPABASE_*</code> per attivare la Collezione.
       </p>
     );
   }
 
   if (!user) {
     return (
-      <div className="rounded bg-paper-card px-6 py-12 text-center max-w-prose">
+      <div className="rounded bg-paper-card px-6 py-12 text-center max-w-prose mx-auto">
         <p className="text-ink font-semibold">La tua Collezione è privata</p>
         <p className="text-sm text-ink-muted mt-1.5">
-          L'archivio dei dischi che possiedi fisicamente. Serve un account per crearla e consultarla.
+          Accedi per consultare e gestire i tuoi vinili, CD ed MP3.
         </p>
         <button
           onClick={() => window.dispatchEvent(new CustomEvent("ft:auth-required"))}
@@ -196,70 +215,60 @@ export default function CollectionApp() {
     );
   }
 
-  // --- Utente loggato ---
-  const chip =
-    "rounded-pill bg-paper-sunk text-base px-3.5 py-1 focus:outline-none";
+  const chip = "rounded-pill bg-paper-sunk text-base px-3.5 py-1 focus:outline-none";
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <p className="text-[13px] font-mono uppercase tracking-meta text-ink-muted">
-          {items.length} {items.length === 1 ? "disco" : "dischi"}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() =>
-              discogsUser ? setSyncing(true) : (window.location.href = "/profilo#discogs")
-            }
-            title={discogsUser ? `Collezione Discogs: ${discogsUser}` : "Collega Discogs nel Profilo"}
-            className="tap text-[13px] font-medium rounded-pill bg-paper-sunk hover:text-accent-text px-3.5 py-2 transition"
-          >
-            Aggiorna da Discogs
-          </button>
-          <button
-            onClick={() => setImporting(true)}
-            className="tap text-[13px] font-medium rounded-pill bg-paper-sunk hover:text-accent-text px-3.5 py-2 transition"
-          >
-            Importa da Excel
-          </button>
-          <button
-            onClick={() => setAdding(true)}
-            className="tap text-[13px] font-semibold rounded-pill bg-accent text-accent-ink px-3.5 py-2 transition hover:bg-accent-hover"
-          >
-            Aggiungi disco
-          </button>
-        </div>
+      {/* Ricerca Album rapida tramite Discogs */}
+      <div className="mb-6">
+        <LibrarySearchAdd defaultFormat={activeFormat} onSaved={(newItem) => onSaved(newItem, false)} />
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div className="flex items-center gap-2">
+          <p className="text-[13px] font-mono uppercase tracking-meta text-ink-muted">
+            {filtered.length} {filtered.length === 1 ? "disco" : "dischi"} in {activeFormat.toUpperCase()}
+          </p>
+        </div>
+        <button
+          onClick={() => setAdding(true)}
+          className="tap text-[13px] font-semibold rounded-pill bg-accent text-accent-ink px-4 py-2 transition hover:bg-accent-hover"
+        >
+          + Aggiungi {activeFormat.toUpperCase()}
+        </button>
+      </div>
+
+      {/* Filtri della vista */}
       <div className="flex flex-wrap gap-2 mb-6">
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Cerca per titolo, artista, etichetta, catalogo…"
-          className="flex-1 min-w-[220px] rounded-pill bg-paper-sunk px-4 py-2 focus:outline-none"
+          placeholder="Cerca per titolo, artista, note…"
+          className="flex-1 min-w-[200px] rounded-pill bg-paper-sunk px-4 py-2 focus:outline-none"
         />
-        <select value={fGenre} onChange={(e) => setFGenre(e.target.value)} className={`${chip} max-w-[180px]`}>
+        <select value={fStatus} onChange={(e) => setFStatus(e.target.value)} className={`${chip} font-medium`}>
+          <option value="">Tutti gli stati</option>
+          <option value="In Collezione">In Collezione</option>
+          <option value="Wishlist">Wishlist (Da Avere/Scaricare)</option>
+          {activeFormat !== "mp3" && <option value="Da Vendere">Da Vendere</option>}
+        </select>
+        <select value={fGenre} onChange={(e) => setFGenre(e.target.value)} className={chip}>
           <option value="">Tutti i generi</option>
           {genres.map((x) => (
             <option key={x} value={x}>{x}</option>
           ))}
         </select>
-        <select value={fArtist} onChange={(e) => setFArtist(e.target.value)} className={`${chip} max-w-[180px]`}>
+        <select value={fArtist} onChange={(e) => setFArtist(e.target.value)} className={chip}>
           <option value="">Tutti gli artisti</option>
           {artists.map((x) => (
             <option key={x} value={x}>{x}</option>
           ))}
         </select>
-        <select value={fDecade} onChange={(e) => setFDecade(e.target.value)} className={chip}>
-          <option value="">Tutti i decenni</option>
-          {decades.map((x) => (
-            <option key={x} value={x}>{x}</option>
-          ))}
-        </select>
-        {(q || fGenre || fArtist || fDecade) && (
+        {(q || fStatus || fGenre || fArtist || fDecade) && (
           <button
             onClick={() => {
               setQ("");
+              setFStatus("");
               setFGenre("");
               setFArtist("");
               setFDecade("");
@@ -274,56 +283,109 @@ export default function CollectionApp() {
       {error && <p className="text-sm text-accent-text mb-4">{error}</p>}
       {dataLoading && <CollectionSkeleton />}
 
-      {!dataLoading && items.length === 0 && (
-        <div className="rounded bg-paper-card px-6 py-12 text-center max-w-prose">
-          <p className="text-ink font-semibold">La tua collezione è vuota</p>
-          <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[13px] font-semibold text-accent-text">
-            <button onClick={() => setAdding(true)} className="hover:underline">Aggiungi il primo disco</button>
-            <button
-              onClick={() =>
-                discogsUser ? setSyncing(true) : (window.location.href = "/profilo#discogs")
-              }
-              className="hover:underline"
-            >
-              Importa da Discogs
-            </button>
-            <button onClick={() => setImporting(true)} className="hover:underline">Importa da Excel</button>
-          </div>
+      {!dataLoading && formatItems.length === 0 && (
+        <div className="rounded bg-paper-card px-6 py-12 text-center max-w-prose mx-auto">
+          <p className="text-ink font-semibold">Nessun elemento in {activeFormat.toUpperCase()}</p>
+          <p className="text-sm text-ink-muted mt-1.5 mb-4">
+            Aggiungi il tuo primo disco o sposta un elemento da un altro formato.
+          </p>
+          <button onClick={() => setAdding(true)} className="tap rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2">
+            Aggiungi {activeFormat.toUpperCase()}
+          </button>
         </div>
       )}
 
-      {!dataLoading && items.length > 0 && filtered.length === 0 && (
-        <p className="text-sm text-ink-muted">Nessun disco corrisponde ai filtri.</p>
+      {!dataLoading && formatItems.length > 0 && filtered.length === 0 && (
+        <p className="text-sm text-ink-muted">Nessun disco corrisponde ai filtri selezionati.</p>
       )}
 
       {filtered.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6">
-          {filtered.map((i, n) => (
-            <MediaCard
-              key={i.id}
-              album={toAlbum(i)}
-              // lo scaglionamento di AlbumCover riparte ogni 8: una collezione di
-              // 200 dischi senza copertina non deve aspettare 70 secondi
-              // il tetto allo scaglionamento sta dentro AlbumCover (SCAGLIONI):
-              // qui si passa la posizione vera e basta
-              coverIndex={n}
-              coverUrl={i.cover_url || ""}
-              meta={[annoDaMostrare(i), i.genre, i.media_condition].filter(Boolean).join(" · ")}
-              onEdit={() => setEditing(i)}
-              onRemove={() => handleDelete(i)}
-              removeLabel={`Rimuovi ${i.title} dalla collezione`}
-            />
-          ))}
+          {filtered.map((i, n) => {
+            const isMp3 = activeFormat === "mp3";
+            const isDownloaded = Boolean(i.downloaded);
+            const statusLabel = i.status || "In Collezione";
+
+            return (
+              <div key={i.id} className="relative group">
+                <MediaCard
+                  album={toAlbum(i)}
+                  coverIndex={n}
+                  coverUrl={i.cover_url || ""}
+                  meta={[
+                    annoDaMostrare(i),
+                    i.genre,
+                    statusLabel !== "In Collezione" ? statusLabel : null
+                  ].filter(Boolean).join(" · ")}
+                  onEdit={() => setEditing(i)}
+                  onRemove={() => handleDelete(i)}
+                  removeLabel={`Rimuovi ${i.title}`}
+                />
+
+                {/* Badge MP3 Scaricato / Spunta Toggle */}
+                {isMp3 && (
+                  <div className="mt-2 flex items-center justify-between bg-paper-sunk/60 rounded-pill px-3 py-1 text-xs">
+                    <span className="text-ink-muted font-medium">Scaricato su DAP:</span>
+                    <button
+                      onClick={() => toggleDownloaded(i)}
+                      className={`tap font-bold px-2.5 py-0.5 rounded-pill transition ${
+                        isDownloaded
+                          ? "bg-emerald-600 text-white"
+                          : "bg-amber-600/20 text-amber-800 dark:text-amber-300"
+                      }`}
+                    >
+                      {isDownloaded ? "✓ SÌ" : "✕ NO"}
+                    </button>
+                  </div>
+                )}
+
+                {/* Menu Rapido: Promuovi / Aggiungi ad altro formato senza cancellare */}
+                <div className="mt-1.5 flex gap-1 justify-end text-[11px] text-ink-muted">
+                  <span className="opacity-70">Aggiungi anche a:</span>
+                  {activeFormat !== "vinile" && (
+                    <button
+                      onClick={() => promoteToFormat(i, "vinile")}
+                      className="hover:text-accent-text font-semibold underline"
+                    >
+                      + Vinile
+                    </button>
+                  )}
+                  {activeFormat !== "cd" && (
+                    <button
+                      onClick={() => promoteToFormat(i, "cd")}
+                      className="hover:text-accent-text font-semibold underline"
+                    >
+                      + CD
+                    </button>
+                  )}
+                  {activeFormat !== "mp3" && (
+                    <button
+                      onClick={() => promoteToFormat(i, "mp3")}
+                      className="hover:text-accent-text font-semibold underline"
+                    >
+                      + MP3
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {adding && <CollectionAddFlow onClose={() => setAdding(false)} onSaved={onSaved} />}
-      {editing && (
-        <CollectionItemForm item={editing} onClose={() => setEditing(null)} onSaved={onSaved} />
+      {adding && (
+        <CollectionAddFlow
+          defaultFormat={activeFormat}
+          onClose={() => setAdding(false)}
+          onSaved={onSaved}
+        />
       )}
-      {importing && <CollectionImport onClose={() => setImporting(false)} onImported={reload} />}
-      {syncing && discogsUser && (
-        <CollectionSync username={discogsUser} onClose={() => setSyncing(false)} onDone={reload} />
+      {editing && (
+        <CollectionItemForm
+          item={editing}
+          onClose={() => setEditing(null)}
+          onSaved={onSaved}
+        />
       )}
     </div>
   );
