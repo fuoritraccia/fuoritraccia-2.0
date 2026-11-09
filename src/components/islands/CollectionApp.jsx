@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../hooks/useAuth";
 import { listItems, deleteItem, addItem, updateItem, decadeOf } from "../../lib/collection";
 import MediaCard from "./MediaCard";
-import LibrarySearchAdd from "./LibrarySearchAdd";
+import CollectionAddFlow from "./CollectionAddFlow";
 import LibraryApp from "./LibraryApp";
 
 function annoDaMostrare(i) {
@@ -81,7 +81,6 @@ export default function CollectionApp({ currentTab = "vinile" }) {
     }
   }, [user?.id]);
 
-  // SPOSTATI QUI: Tutti gli hook useMemo prima dell'early return
   const tabFormatMap = {
     vinile: "vinile",
     cd: "cd",
@@ -121,7 +120,6 @@ export default function CollectionApp({ currentTab = "vinile" }) {
     });
   }, [formatItems, q, fStatus, fGenre, fArtist, fDecade]);
 
-  // SOLO ORA facciamo l'early return se il tab è "salvati"
   if (currentTab === "salvati") {
     return <LibraryApp />;
   }
@@ -197,9 +195,16 @@ export default function CollectionApp({ currentTab = "vinile" }) {
 
   return (
     <div>
-      <div className="mb-6">
-        <LibrarySearchAdd defaultFormat={activeFormat} onSaved={(newItem) => onSaved(newItem, false)} />
-      </div>
+      {adding && (
+        <CollectionAddFlow
+          defaultFormat={activeFormat}
+          onClose={() => setAdding(false)}
+          onSaved={(newItem) => {
+            onSaved(newItem, false);
+            setAdding(false);
+          }}
+        />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <p className="text-[13px] font-mono uppercase tracking-meta text-ink-muted">
