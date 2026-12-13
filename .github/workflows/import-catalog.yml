@@ -9,13 +9,19 @@ on:
         description: "Fase da eseguire (prune cancella: usala solo alla fine)"
         type: choice
         default: discover
-        options: [discover, enrich, popularity, remap, prune, all]
+        options: [discover, seed, enrich, popularity, remap, prune, all]
       pages:
         description: "Pagine da 100 risultati per ogni tag (solo 'discover')"
         default: "8"
       max:
         description: "Tetto di album candidati (solo 'discover')"
         default: "60000"
+      artists:
+        description: "Quanti artisti top considerare (solo 'seed')"
+        default: "1000"
+      top_albums:
+        description: "Album della classifica generale da considerare (solo 'seed')"
+        default: "1000"
       keep:
         description: "Quanti album tenere (solo 'prune')"
         default: "20000"
@@ -45,6 +51,8 @@ jobs:
           IN_STAGE: ${{ inputs.stage }}
           IN_PAGES: ${{ inputs.pages }}
           IN_MAX: ${{ inputs.max }}
+          IN_ARTISTS: ${{ inputs.artists }}
+          IN_TOP: ${{ inputs.top_albums }}
           IN_KEEP: ${{ inputs.keep }}
           IN_BUDGET: ${{ inputs.budget_min }}
-        run: node scripts/catalog/import.mjs --stage "$IN_STAGE" --pages "$IN_PAGES" --max "$IN_MAX" --keep "$IN_KEEP" --budget-min "$IN_BUDGET"
+        run: node scripts/catalog/import.mjs --stage "$IN_STAGE" --pages "$IN_PAGES" --max "$IN_MAX" --artists "$IN_ARTISTS" --top-albums "$IN_TOP" --keep "$IN_KEEP" --budget-min "$IN_BUDGET"
