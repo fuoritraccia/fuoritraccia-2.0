@@ -57,7 +57,9 @@ async function paced(kind, gapMs) {
   lastCall[kind] = Date.now();
 }
 async function http(kind, url, gapMs, { method = "GET", body } = {}) {
-  for (let attempt = 1; attempt <= 5; attempt++) {
+  // MusicBrainz limita per indirizzo IP e i server di GitHub ne condividono molti: più pazienza.
+  const maxAttempts = kind === "mb" ? 8 : 5;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     await paced(kind, gapMs);
     try {
       const res = await fetch(url, {
@@ -66,21 +68,21 @@ async function http(kind, url, gapMs, { method = "GET", body } = {}) {
         body: body ? JSON.stringify(body) : undefined,
       });
       if (res.status === 429 || res.status === 503 || res.status >= 500) {
-        const retry = Number(res.headers.get("retry-after")) || attempt * 5;
-        console.warn(`  ${kind}: HTTP ${res.status}, riprovo tra ${retry}s (tentativo ${attempt}/5)`);
+        const retry = Math.max(Number(res.headers.get("retry-after")) || 0, kind === "mb" ? attempt * 2 : attempt * 5);
+        console.warn(`  ${kind}: HTTP ${res.status}, riprovo tra ${retry}s (tentativo ${attempt}/${maxAttempts})`);
         await sleep(retry * 1000);
         continue;
       }
       const data = await res.json().catch(() => null);
       return { status: res.status, data };
     } catch (err) {
-      console.warn(`  ${kind}: ${err.message}, riprovo (${attempt}/5)`);
+      console.warn(`  ${kind}: ${err.message}, riprovo (${attempt}/${maxAttempts})`);
       await sleep(attempt * 3000);
     }
   }
   return { status: 0, data: null };
 }
-const mb = (path, params) => http("mb", `${MB}/${path}?${new URLSearchParams({ ...params, fmt: "json" })}`, 1100);
+const mb = (path, params) => http("mb", `${MB}/${path}?${new URLSearchParams({ ...params, fmt: "json" })}`, 1500);
 
 async function sb(path, { method = "GET", body, prefer, headers = {} } = {}) {
   const res = await fetch(SB + path, {
@@ -161,6 +163,7 @@ async function discover() {
   const seen = new Map();
   let pending = [];
   let flushed = 0, withTags = 0, tagsKnown = null;
+  const skipped = [];
 
   async function flush() {
     if (!pending.length) return;
@@ -206,6 +209,7 @@ async function discover() {
       const r = await mb("release-group", { query, limit: 100, offset: page * 100 });
       if (r.status !== 200) {
         console.warn(`  MusicBrainz ha risposto ${r.status} per "${name}": ${JSON.stringify(r.data).slice(0, 200)}`);
+        skipped.push(name);
         break;
       }
       const list = r.data?.["release-groups"];
@@ -233,6 +237,7 @@ async function discover() {
   }
   await flush();
   console.log(`Discover finito: ${seen.size} album distinti (${withTags} con tag già scaricati).`);
+  if (skipped.length) console.warn(`ATTENZIONE: ${skipped.length} tag saltati per errori di MusicBrainz (${skipped.slice(0, 8).join(", ")}${skipped.length > 8 ? "…" : ""}). Rilancia 'discover': i già presenti non si duplicano.`);
 }
 
 // --- Fase 2: completa anno / ID / tag degli album che ne sono privi ----------
