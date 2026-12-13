@@ -161,6 +161,20 @@ async function upsertAlbums(rows) {
 // Salva righe-album (con eventuali tag e popolarità) senza sovrascrivere dati esistenti con dei vuoti.
 async function saveRows(rows) {
   if (!rows.length) return { withTags: 0 };
+  // Lo stesso album può arrivare con due ID MusicBrainz (originale e ristampa, stesso titolo):
+  // il database non accetta due righe uguali nella stessa operazione. Ne tengo una sola
+  // (la più ascoltata) e la completo con i dati dell'altra.
+  const byKey = new Map();
+  for (const row of rows) {
+    const k = row.artist_norm + "|" + row.title_norm;
+    const cur = byKey.get(k);
+    if (!cur) { byKey.set(k, row); continue; }
+    const better = (row.listeners ?? -1) > (cur.listeners ?? -1) ? row : cur;
+    const other = better === row ? cur : row;
+    better.year ??= other.year; better.tags ??= other.tags; better.listeners ??= other.listeners;
+    byKey.set(k, better);
+  }
+  rows = [...byKey.values()];
   const usedMb = new Set();
   for (const row of rows) { // lo stesso ID in due album dello stesso blocco violerebbe il vincolo unico
     if (row.mb && usedMb.has(row.mb)) row.mb = null; else if (row.mb) usedMb.add(row.mb);
