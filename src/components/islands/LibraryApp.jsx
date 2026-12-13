@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { removeFavorite, distinctValues } from "../../lib/library";
-import { addItem } from "../../lib/collection";
 import { useAuth } from "../../hooks/useAuth";
 import { useFavorites } from "../../hooks/useFavorites";
 import MediaCard from "./MediaCard";
 import LibrarySearchAdd from "./LibrarySearchAdd";
+import FormatChips from "./FormatChips";
 
 function FavoritesSkeleton() {
   return (
@@ -46,27 +46,6 @@ export default function LibraryApp() {
       await removeFavorite(album.artist, album.title);
     } catch (err) {
       setRemoveError(err?.message || "Non sono riuscito a togliere il disco.");
-    }
-  }
-
-  async function promoteToFormat(album, targetFormat) {
-    setRemoveError("");
-    try {
-      const newItem = {
-        artist: album.artist,
-        title: album.title,
-        genre: album.genre,
-        original_year: album.year, // salviamo l'anno, non abbiamo edition_year qui
-        cover_url: album.coverUrl,
-        format: targetFormat,
-        status: "Wishlist",
-        notes: "Aggiunto dai Salvati",
-      };
-      
-      await addItem(newItem);
-      alert(`"${album.title}" è stato aggiunto alla tua Wishlist in ${targetFormat.toUpperCase()}!`);
-    } catch (err) {
-      setRemoveError(err?.message || "Impossibile aggiungere il disco nel nuovo formato.");
     }
   }
 
@@ -181,17 +160,10 @@ export default function LibraryApp() {
               onRemove={handleRemove}
               removeLabel={`Togli ${album.title} dai salvati`}
             />
-            <div className="mt-1.5 flex gap-1 justify-end text-[11px] text-ink-muted">
-              <span className="opacity-70">Aggiungi a:</span>
-              <button onClick={() => promoteToFormat(album, "vinile")} className="hover:text-accent-text font-semibold underline">
-                + Vinile
-              </button>
-              <button onClick={() => promoteToFormat(album, "cd")} className="hover:text-accent-text font-semibold underline">
-                + CD
-              </button>
-              <button onClick={() => promoteToFormat(album, "mp3")} className="hover:text-accent-text font-semibold underline">
-                + MP3
-              </button>
+            <div className="mt-2">
+              <FormatChips
+                album={{ artist: album.artist, title: album.title, year: album.year, coverUrl: album.coverUrl }}
+              />
             </div>
           </div>
         ))}

@@ -1,37 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../hooks/useAuth";
-import { listItems, deleteItem, addItem, updateItem, decadeOf } from "../../lib/collection";
+import { useLibrary } from "../../hooks/useLibrary";
+import {
+  formatState, formatLabel, statusLabel, STATUSES, decadeOf,
+  updateCopy, deleteCopy, reloadLibrary,
+} from "../../lib/collection";
 import MediaCard from "./MediaCard";
+import FormatChips from "./FormatChips";
+import CopyEditor from "./CopyEditor";
 import CollectionAddFlow from "./CollectionAddFlow";
 import LibraryApp from "./LibraryApp";
 
-function annoDaMostrare(i) {
-  const orig = i.original_year ? String(i.original_year) : "";
-  const ed = i.edition_year ? String(i.edition_year) : "";
-  if (orig && orig !== ed) return orig;
-  if (ed) return `stampa ${ed}`;
-  return orig;
-}
+// id dei tab nella pagina → formato nel database
+const TAB_TO_FORMAT = { vinile: "vinile", cd: "cd", mp3: "digitale" };
 
-function toAlbum(i) {
-  return {
-    id: i.id,
-    artist: i.artist,
-    title: i.title,
-    genre: i.genre || "",
-    year: i.original_year ? String(i.original_year) : "",
-    coverUrl: i.cover_url || "",
-  };
-}
-
-function CollectionSkeleton({ label = "Carico la collezione" }) {
+function Skeleton() {
   return (
-    <div
-      className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6"
-      aria-live="polite"
-      aria-busy="true"
-      aria-label={label}
-    >
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6" aria-live="polite" aria-busy="true" aria-label="Carico la collezione">
       {Array.from({ length: 8 }).map((_, i) => (
         <div key={i} style={{ "--sk-delay": `${(i % 4) * 0.14}s` }}>
           <div className="skeleton aspect-square w-full rounded" />
@@ -45,136 +30,74 @@ function CollectionSkeleton({ label = "Carico la collezione" }) {
 
 export default function CollectionApp({ currentTab = "vinile" }) {
   const { user, loading, configured } = useAuth();
+  const { entries, loading: dataLoading, loaded, error } = useLibrary();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
-  const [items, setItems] = useState([]);
-  const [dataLoading, setDataLoading] = useState(false);
-  const [error, setError] = useState("");
-
   const [q, setQ] = useState("");
   const [fStatus, setFStatus] = useState("");
-  const [fGenre, setFGenre] = useState("");
   const [fArtist, setFArtist] = useState("");
   const [fDecade, setFDecade] = useState("");
-
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(null); // { entry, copy }
+  const [actionError, setActionError] = useState("");
 
-  async function reload() {
-    if (!user) return;
-    setDataLoading(true);
-    setError("");
-    try {
-      setItems(await listItems());
-    } catch (err) {
-      setError(err.message || "Impossibile caricare la collezione.");
-    } finally {
-      setDataLoading(false);
-    }
-  }
+  const activeFormat = TAB_TO_FORMAT[currentTab] || "vinile";
 
-  useEffect(() => {
-    if (user) {
-      reload();
-    } else {
-      setItems([]);
-    }
-  }, [user?.id]);
-
-  const tabFormatMap = {
-    vinile: "vinile",
-    cd: "cd",
-    mp3: "mp3",
-  };
-  const activeFormat = tabFormatMap[currentTab] || "vinile";
-
-  const formatItems = useMemo(() => {
-    return items.filter((i) => (i.format || "vinile").toLowerCase() === activeFormat);
-  }, [items, activeFormat]);
-
-  const artists = useMemo(
-    () => [...new Set(formatItems.map((i) => i.artist).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-    [formatItems]
+  // Album che hanno almeno una copia nel formato del tab
+  const inFormat = useMemo(
+    () => entries.filter((e) => e.copies.some((c) => c.format === activeFormat)),
+    [entries, activeFormat]
   );
-  
-  const genres = useMemo(
-    () => [...new Set(formatItems.map((i) => i.genre).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-    [formatItems]
+  const artists = useMemo(
+    () => [...new Set(inFormat.map((e) => e.artist).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [inFormat]
+  );
+  const decades = useMemo(
+    () => [...new Set(inFormat.map((e) => decadeOf(e.year)).filter(Boolean))].sort(),
+    [inFormat]
   );
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return formatItems.filter((i) => {
-      if (fStatus && (i.status || "In Collezione") !== fStatus) return false;
-      if (fGenre && i.genre !== fGenre) return false;
-      if (fArtist && i.artist !== fArtist) return false;
-      if (fDecade && decadeOf(i.original_year) !== fDecade) return false;
+    return inFormat.filter((e) => {
+      const mine = e.copies.filter((c) => c.format === activeFormat);
+      if (fStatus && !mine.some((c) => c.status === fStatus)) return false;
+      if (fArtist && e.artist !== fArtist) return false;
+      if (fDecade && decadeOf(e.year) !== fDecade) return false;
       if (needle) {
-        const hay = [i.title, i.artist, i.genre, i.label, i.catalog_number, i.notes]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
+        const hay = [e.title, e.artist, e.notes, ...mine.flatMap((c) => [c.label, c.catalog_number, c.edition_desc, c.notes])]
+          .filter(Boolean).join(" ").toLowerCase();
         if (!hay.includes(needle)) return false;
       }
       return true;
     });
-  }, [formatItems, q, fStatus, fGenre, fArtist, fDecade]);
+  }, [inFormat, q, fStatus, fArtist, fDecade, activeFormat]);
 
-  if (currentTab === "salvati") {
-    return <LibraryApp />;
-  }
+  if (currentTab === "salvati") return <LibraryApp />;
 
-  async function handleDelete(item) {
-    if (!window.confirm(`Rimuovere "${item.title}" di ${item.artist} dal formato ${activeFormat.toUpperCase()}?`)) return;
+  async function toggleDownloaded(copy) {
+    setActionError("");
     try {
-      await deleteItem(item.id);
-      setItems((prev) => prev.filter((x) => x.id !== item.id));
+      await updateCopy(copy.id, { downloaded: !copy.downloaded });
     } catch (err) {
-      alert(err.message || "Eliminazione non riuscita.");
+      setActionError(err?.message || "Non sono riuscito ad aggiornare.");
     }
   }
 
-  async function toggleDownloaded(item) {
-    const newStatus = !item.downloaded;
+  async function removeFromFormat(entry) {
+    const mine = entry.copies.filter((c) => c.format === activeFormat);
+    if (!window.confirm(`Togliere “${entry.title}” di ${entry.artist} dal formato ${formatLabel(activeFormat)}?`)) return;
+    setActionError("");
     try {
-      await updateItem(item.id, { downloaded: newStatus });
-      setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, downloaded: newStatus } : x)));
-    } catch {
-      setItems((prev) =>
-        prev.map((x) => (x.id === item.id ? { ...x, downloaded: newStatus } : x))
-      );
-    }
-  }
-
-  async function promoteToFormat(item, targetFormat) {
-    try {
-      const newItem = {
-        artist: item.artist,
-        title: item.title,
-        genre: item.genre,
-        original_year: item.original_year,
-        cover_url: item.cover_url,
-        format: targetFormat,
-        status: "Wishlist",
-        notes: `Aggiunto da collezione ${item.format || 'MP3'}`,
-      };
-      const saved = await addItem(newItem);
-      onSaved(saved, false);
-      alert(`"${item.title}" è stato aggiunto anche alla tua Wishlist in ${targetFormat.toUpperCase()}!`);
+      for (const c of mine) await deleteCopy(c.id);
     } catch (err) {
-      alert(err.message || "Impossibile aggiungere il disco nel nuovo formato.");
+      setActionError(err?.message || "Eliminazione non riuscita.");
+      reloadLibrary();
     }
   }
 
-  function onSaved(saved, wasEditing) {
-    setItems((prev) =>
-      wasEditing ? prev.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...prev]
-    );
-  }
-
-  if (!mounted || loading) {
-    return <CollectionSkeleton />;
-  }
+  if (!mounted || loading || (user && !loaded)) return <Skeleton />;
 
   if (!configured || !user) {
     return (
@@ -192,29 +115,28 @@ export default function CollectionApp({ currentTab = "vinile" }) {
   }
 
   const chip = "rounded-pill bg-paper-sunk text-base px-3.5 py-1 focus:outline-none";
+  const label = formatLabel(activeFormat);
 
   return (
     <div>
-      {adding && (
-        <CollectionAddFlow
-          defaultFormat={activeFormat}
-          onClose={() => setAdding(false)}
-          onSaved={(newItem) => {
-            onSaved(newItem, false);
-            setAdding(false);
-          }}
+      {adding && <CollectionAddFlow defaultFormat={activeFormat} onClose={() => setAdding(false)} />}
+      {editing && (
+        <CopyEditor
+          album={editing.entry}
+          copy={editing.copy}
+          onClose={() => setEditing(null)}
         />
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <p className="text-[13px] font-mono uppercase tracking-meta text-ink-muted">
-          {filtered.length} {filtered.length === 1 ? "disco" : "dischi"} in {activeFormat.toUpperCase()}
+          {filtered.length} {filtered.length === 1 ? "disco" : "dischi"} · {label}
         </p>
         <button
           onClick={() => setAdding(true)}
           className="tap text-[13px] font-semibold rounded-pill bg-accent text-accent-ink px-4 py-2 transition hover:bg-accent-hover"
         >
-          + Aggiungi {activeFormat.toUpperCase()}
+          + Aggiungi
         </button>
       </div>
 
@@ -222,35 +144,29 @@ export default function CollectionApp({ currentTab = "vinile" }) {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Cerca per titolo, artista…"
+          placeholder="Cerca per titolo, artista, etichetta…"
           className="flex-1 min-w-[200px] rounded-pill bg-paper-sunk px-4 py-2 focus:outline-none"
         />
         <select value={fStatus} onChange={(e) => setFStatus(e.target.value)} className={`${chip} font-medium`}>
           <option value="">Tutti gli stati</option>
-          <option value="In Collezione">In Collezione</option>
-          <option value="Wishlist">Wishlist (Da Avere/Scaricare)</option>
-          {activeFormat !== "mp3" && <option value="Da Vendere">Da Vendere</option>}
-        </select>
-        <select value={fGenre} onChange={(e) => setFGenre(e.target.value)} className={chip}>
-          <option value="">Tutti i generi</option>
-          {genres.map((x) => (
-            <option key={x} value={x}>{x}</option>
-          ))}
+          {STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
         <select value={fArtist} onChange={(e) => setFArtist(e.target.value)} className={chip}>
           <option value="">Tutti gli artisti</option>
-          {artists.map((x) => (
-            <option key={x} value={x}>{x}</option>
-          ))}
+          {artists.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+        <select value={fDecade} onChange={(e) => setFDecade(e.target.value)} className={chip}>
+          <option value="">Tutti i decenni</option>
+          {decades.map((x) => <option key={x} value={x}>{x}</option>)}
         </select>
       </div>
 
-      {error && <p className="text-sm text-accent-text mb-4">{error}</p>}
-      {dataLoading && <CollectionSkeleton />}
+      {(error || actionError) && <p className="text-sm text-accent-text mb-4">{error || actionError}</p>}
+      {dataLoading && inFormat.length === 0 && <Skeleton />}
 
-      {!dataLoading && formatItems.length === 0 && (
+      {!dataLoading && inFormat.length === 0 && (
         <div className="rounded bg-paper-card px-6 py-12 text-center max-w-prose mx-auto">
-          <p className="text-ink font-semibold">Nessun elemento in {activeFormat.toUpperCase()}</p>
+          <p className="text-ink font-semibold">Nessun disco in formato {label}</p>
           <button onClick={() => setAdding(true)} className="tap mt-3 rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2">
             Aggiungi il primo
           </button>
@@ -259,57 +175,43 @@ export default function CollectionApp({ currentTab = "vinile" }) {
 
       {filtered.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6">
-          {filtered.map((i, n) => {
-            const isMp3 = activeFormat === "mp3";
-            const isDownloaded = Boolean(i.downloaded);
-            const statusLabel = i.status || "In Collezione";
-
+          {filtered.map((e, n) => {
+            const st = formatState(e, activeFormat);
+            const copy = st.copies[0];
+            const album = { artist: e.artist, title: e.title, year: e.year, coverUrl: e.coverUrl };
             return (
-              <div key={i.id} className="relative group">
+              <div key={e.id} className="relative group">
                 <MediaCard
-                  album={toAlbum(i)}
+                  album={{ id: e.id, ...album, genre: "" }}
                   coverIndex={n}
-                  coverUrl={i.cover_url || ""}
-                  meta={[
-                    annoDaMostrare(i),
-                    i.genre,
-                    statusLabel !== "In Collezione" ? statusLabel : null
-                  ].filter(Boolean).join(" · ")}
-                  onRemove={() => handleDelete(i)}
-                  removeLabel={`Rimuovi ${i.title}`}
+                  coverUrl={e.coverUrl}
+                  meta={[e.year, st.status !== "posseduto" ? statusLabel(st.status) : null,
+                         copy?.edition_desc].filter(Boolean).join(" · ")}
+                  onRemove={() => removeFromFormat(e)}
+                  removeLabel={`Togli ${e.title} da ${label}`}
                 />
 
-                {isMp3 && (
-                  <div className="mt-2 flex items-center justify-between bg-paper-sunk/60 rounded-pill px-3 py-1 text-xs">
-                    <span className="text-ink-muted font-medium">Scaricato DAP:</span>
+                <div className="mt-2">
+                  <FormatChips album={album} />
+                </div>
+
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px]">
+                  {activeFormat === "digitale" && copy ? (
                     <button
-                      onClick={() => toggleDownloaded(i)}
-                      className={`tap font-bold px-2.5 py-0.5 rounded-pill transition ${
-                        isDownloaded
-                          ? "bg-emerald-600 text-white"
-                          : "bg-amber-600/20 text-amber-800 dark:text-amber-300"
+                      onClick={() => toggleDownloaded(copy)}
+                      className={`tap rounded-pill px-2.5 py-0.5 font-bold transition ${
+                        copy.downloaded ? "bg-accent text-accent-ink" : "bg-paper-sunk text-ink-muted"
                       }`}
                     >
-                      {isDownloaded ? "✓ SÌ" : "✕ NO"}
+                      {copy.downloaded ? "✓ Scaricato" : "Da scaricare"}
                     </button>
-                  </div>
-                )}
-
-                <div className="mt-1.5 flex gap-1 justify-end text-[11px] text-ink-muted">
-                  <span className="opacity-70">Aggiungi a:</span>
-                  {activeFormat !== "vinile" && (
-                    <button onClick={() => promoteToFormat(i, "vinile")} className="hover:text-accent-text font-semibold underline">
-                      + Vinile
-                    </button>
-                  )}
-                  {activeFormat !== "cd" && (
-                    <button onClick={() => promoteToFormat(i, "cd")} className="hover:text-accent-text font-semibold underline">
-                      + CD
-                    </button>
-                  )}
-                  {activeFormat !== "mp3" && (
-                    <button onClick={() => promoteToFormat(i, "mp3")} className="hover:text-accent-text font-semibold underline">
-                      + MP3
+                  ) : <span />}
+                  {copy && (
+                    <button
+                      onClick={() => setEditing({ entry: e, copy })}
+                      className="tap text-ink-muted hover:text-accent-text font-semibold underline"
+                    >
+                      Dettagli{st.count > 1 ? ` (${st.count} copie)` : ""}
                     </button>
                   )}
                 </div>
