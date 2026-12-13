@@ -3,13 +3,15 @@
 // (Last.fm dal 1/12/2026 richiede un abbonamento Pro per le chiavi: non lo usiamo più.)
 //
 //   node scripts/catalog/import.mjs --stage discover     # cerca album per ogni tag della tassonomia
+//   node scripts/catalog/import.mjs --stage seed        # aggiunge gli album PIÙ ASCOLTATI (classifica ListenBrainz)
 //   node scripts/catalog/import.mjs --stage enrich       # anno/ID/tag degli album che ne sono privi (es. i tuoi)
 //   node scripts/catalog/import.mjs --stage popularity   # ascoltatori da ListenBrainz (serve a ordinare)
 //   node scripts/catalog/import.mjs --stage remap        # tag grezzi -> tag curati -> punteggi mood
 //   node scripts/catalog/import.mjs --stage prune        # tiene i N più ascoltati (mai quelli in una libreria)
-//   node scripts/catalog/import.mjs --stage all          # discover + enrich + popularity + remap
+//   node scripts/catalog/import.mjs --stage all          # discover + seed + enrich + popularity + remap
 //
 // Opzioni: --pages 8 (pagine da 100 risultati per ogni tag) · --max 60000 (tetto candidati)
+//          --artists 1000 (per seed: quanti artisti top) · --top-albums 1000 (per seed: classifica generale)
 //          --keep 20000 (per prune) · --budget-min 320 (si ferma da solo; rilanciandolo riprende)
 //
 // Variabili d'ambiente (in GitHub: Secrets del repository):
@@ -27,6 +29,8 @@ const STAGE = arg("stage", "all");
 const PAGES = Number(arg("pages", 8));
 const MAX_CANDIDATES = Number(arg("max", 60000));
 const KEEP = Number(arg("keep", 20000));
+const ARTISTS = Number(arg("artists", 1000));
+const TOP_ALBUMS = Number(arg("top-albums", 1000));
 const BUDGET_MS = Number(arg("budget-min", 320)) * 60_000;
 const STARTED = Date.now();
 const timeLeft = () => BUDGET_MS - (Date.now() - STARTED);
@@ -154,6 +158,45 @@ async function upsertAlbums(rows) {
   throw new Error(`inserimento album: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 300)}`);
 }
 
+// Salva righe-album (con eventuali tag e popolarità) senza sovrascrivere dati esistenti con dei vuoti.
+async function saveRows(rows) {
+  if (!rows.length) return { withTags: 0 };
+  const usedMb = new Set();
+  for (const row of rows) { // lo stesso ID in due album dello stesso blocco violerebbe il vincolo unico
+    if (row.mb && usedMb.has(row.mb)) row.mb = null; else if (row.mb) usedMb.add(row.mb);
+  }
+  const now = new Date().toISOString();
+  const groups = new Map();
+  for (const row of rows) {
+    const k = `${row.year ? "y" : "n"}${row.mb ? "m" : "n"}${row.listeners != null ? "l" : "n"}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(row);
+  }
+  let withTags = 0;
+  for (const grp of groups.values()) {
+    const payload = grp.map((r) => ({
+      title: r.title, artist: r.artist, title_norm: r.title_norm, artist_norm: r.artist_norm, mb_checked_at: now,
+      ...(r.year ? { year: r.year } : {}), ...(r.mb ? { mb_release_group_id: r.mb } : {}),
+      ...(r.listeners != null ? { listeners: r.listeners } : {}),
+    }));
+    const saved = await upsertAlbums(payload);
+    const idByKey = new Map(saved.map((a) => [a.artist_norm + "|" + a.title_norm, a.id]));
+    const tagRows = [], fetchedIds = [];
+    for (const r of grp) {
+      const id = idByKey.get(r.artist_norm + "|" + r.title_norm);
+      if (!id || !r.tags) continue;
+      tagRows.push(...rawTagRows(id, r.tags));
+      fetchedIds.push(id);
+    }
+    await saveRawTags(tagRows);
+    for (const ids of chunk(fetchedIds, 100)) {
+      must(await sb(`/albums?id=in.(${ids.join(",")})`, { method: "PATCH", body: { tags_fetched_at: now }, prefer: "return=minimal" }), "aggiornamento album");
+    }
+    withTags += fetchedIds.length;
+  }
+  return { withTags };
+}
+
 // --- Fase 1: scoperta ------------------------------------------------------
 const SECONDARY_EXCLUDED = ["live", "compilation", "soundtrack", "remix", "dj-mix", "mixtape/street", "demo", "spokenword", "interview", "audiobook"];
 async function discover() {
@@ -166,38 +209,8 @@ async function discover() {
   const skipped = [];
 
   async function flush() {
-    if (!pending.length) return;
-    const usedMb = new Set();
-    for (const row of pending) { // lo stesso ID in due album dello stesso blocco violerebbe il vincolo unico
-      if (row.mb && usedMb.has(row.mb)) row.mb = null; else if (row.mb) usedMb.add(row.mb);
-    }
-    const now = new Date().toISOString();
-    const groups = new Map();
-    for (const row of pending) {
-      const k = `${row.year ? "y" : "n"}${row.mb ? "m" : "n"}`;
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(row);
-    }
-    for (const rows of groups.values()) {
-      const payload = rows.map((r) => ({
-        title: r.title, artist: r.artist, title_norm: r.title_norm, artist_norm: r.artist_norm, mb_checked_at: now,
-        ...(r.year ? { year: r.year } : {}), ...(r.mb ? { mb_release_group_id: r.mb } : {}),
-      }));
-      const saved = await upsertAlbums(payload);
-      const idByKey = new Map(saved.map((a) => [a.artist_norm + "|" + a.title_norm, a.id]));
-      const tagRows = [], fetchedIds = [];
-      for (const r of rows) {
-        const id = idByKey.get(r.artist_norm + "|" + r.title_norm);
-        if (!id || r.tags === null) continue;
-        tagRows.push(...rawTagRows(id, r.tags));
-        fetchedIds.push(id);
-      }
-      await saveRawTags(tagRows);
-      for (const ids of chunk(fetchedIds, 100)) {
-        must(await sb(`/albums?id=in.(${ids.join(",")})`, { method: "PATCH", body: { tags_fetched_at: now }, prefer: "return=minimal" }), "aggiornamento album");
-      }
-      withTags += fetchedIds.length;
-    }
+    const r = await saveRows(pending);
+    withTags += r.withTags;
     flushed += pending.length;
     pending = [];
   }
@@ -240,11 +253,103 @@ async function discover() {
   if (skipped.length) console.warn(`ATTENZIONE: ${skipped.length} tag saltati per errori di MusicBrainz (${skipped.slice(0, 8).join(", ")}${skipped.length > 8 ? "…" : ""}). Rilancia 'discover': i già presenti non si duplicano.`);
 }
 
+
+// --- Fase 1b: gli album più ascoltati (ListenBrainz) -------------------------
+const lbGet = (path, params = {}) => http("lb", `${LB}${path}${Object.keys(params).length ? "?" + new URLSearchParams(params) : ""}`, 700);
+async function seed() {
+  console.log(`\n== SEED · album più ascoltati su ListenBrainz (classifica generale + primi ${ARTISTS} artisti) ==`);
+  const cands = new Map(); // ID MusicBrainz -> riga
+  const add = (mbid, title, artist, date, listeners) => {
+    title = cleanTitle(String(title || "").trim()); artist = String(artist || "").trim();
+    const tn = normalize(title), an = normalize(artist);
+    if (!mbid || !tn || !an || title.length > 200 || artist.length > 200 || SKIP_ARTISTS.has(an)) return;
+    const y = parseInt(String(date || "").slice(0, 4), 10);
+    if (cands.has(mbid)) { // già visto (es. nella classifica generale): completo i dati mancanti
+      const c = cands.get(mbid);
+      if (c.listeners == null && listeners != null) c.listeners = listeners;
+      if (!c.year && y >= 1860 && y <= 2100) c.year = y;
+      return;
+    }
+    cands.set(mbid, { title, artist, title_norm: tn, artist_norm: an, mb: mbid, year: y >= 1860 && y <= 2100 ? y : null, listeners: listeners ?? null, tags: null });
+  };
+
+  // 1. classifica generale degli album
+  for (const range of ["all_time", "year"]) {
+    for (let off = 0; off < TOP_ALBUMS; off += 100) {
+      const r = await lbGet("/1/stats/sitewide/release-groups", { range, count: 100, offset: off });
+      const list = r.data?.payload?.release_groups;
+      if (r.status !== 200 || !Array.isArray(list) || !list.length) {
+        if (off === 0) console.warn(`  classifica ${range}: risposta ${r.status} ${JSON.stringify(r.data).slice(0, 120)}`);
+        break;
+      }
+      for (const x of list) add(x.release_group_mbid, x.release_group_name, x.artist_name, null, null);
+    }
+    console.log(`  dopo la classifica "${range}": ${cands.size} album`);
+  }
+
+  // 2. i primi artisti e i loro album più ascoltati
+  const artists = [];
+  for (let off = 0; off < ARTISTS; off += 100) {
+    const r = await lbGet("/1/stats/sitewide/artists", { range: "all_time", count: 100, offset: off });
+    const list = r.data?.payload?.artists;
+    if (r.status !== 200 || !Array.isArray(list) || !list.length) {
+      if (off === 0) console.warn(`  classifica artisti: risposta ${r.status} ${JSON.stringify(r.data).slice(0, 120)}`);
+      break;
+    }
+    artists.push(...list.filter((a) => a.artist_mbid));
+  }
+  console.log(`  ${artists.length} artisti con ID; cerco i loro album più ascoltati…`);
+  let n = 0, shapeWarned = false;
+  for (const a of artists.slice(0, ARTISTS)) {
+    if (timeLeft() < 90_000) { console.log("Tempo a disposizione finito: mi fermo."); break; }
+    const r = await lbGet(`/1/popularity/top-release-groups-for-artist/${a.artist_mbid}`);
+    if (r.status !== 200 || !Array.isArray(r.data)) continue;
+    let taken = 0;
+    for (const x of r.data) {
+      const type = x.release_group?.type;
+      if (type && type !== "Album") continue;
+      add(x.release_group_mbid, x.release_group?.name, x.artist?.name || a.artist_name, x.release_group?.date, x.total_user_count);
+      if (++taken >= 10) break;
+    }
+    if (!taken && !shapeWarned && r.data.length) { shapeWarned = true; console.warn("  attenzione: nessun album riconosciuto nella risposta di ListenBrainz (formato inatteso?)"); }
+    if (++n % 100 === 0) console.log(`  ${n}/${artists.length} artisti · ${cands.size} album candidati`);
+  }
+
+  // 3. salvataggio
+  const rows = [...cands.values()];
+  let saved = 0;
+  for (const part of chunk(rows, 300)) { await saveRows(part); saved += part.length; }
+  console.log(`Seed finito: ${saved} album salvati o aggiornati.`);
+}
+
 // --- Fase 2: completa anno / ID / tag degli album che ne sono privi ----------
 const lucene = (s) => String(s).replace(/(["\\])/g, "\\$1");
 async function enrich() {
   console.log("\n== ENRICH · anno, ID e tag degli album rimasti senza (1 richiesta/secondo) ==");
   let done = 0, found = 0;
+  // A. Album con ID MusicBrainz ma senza tag: UNA ricerca ogni 25 (molto più veloce).
+  while (timeLeft() > 30_000) {
+    const rows = must(await sb("/albums?tags_fetched_at=is.null&mb_release_group_id=not.is.null&select=id,mb_release_group_id&limit=25"), "coda enrich veloce");
+    if (!rows.length) break;
+    const q = rows.map((r) => `rgid:${r.mb_release_group_id}`).join(" OR ");
+    const res = await mb("release-group", { query: q, limit: 100 });
+    if (res.status === 0) break; // rete: riprovo alla prossima corsa
+    const byId = new Map((res.data?.["release-groups"] || []).map((g) => [g.id, g]));
+    for (const r of rows) {
+      const g = byId.get(r.mb_release_group_id);
+      const tags = g ? (tagsOf(g) ?? new Map()) : new Map();
+      if (tags.size) await saveRawTags(rawTagRows(r.id, tags));
+      const y = g ? yearOf(g) : null;
+      must(await sb(`/albums?id=eq.${r.id}`, {
+        method: "PATCH", prefer: "return=minimal",
+        body: { tags_fetched_at: new Date().toISOString(), mb_checked_at: new Date().toISOString(), ...(y ? { year: y } : {}) },
+      }), "aggiornamento album");
+      done++; if (g) found++;
+    }
+    if (done % 500 < 25) console.log(`  ${done} completati a blocchi, ${found} trovati`);
+  }
+
+  // B. Album senza ID: una ricerca per album, poi (se mancano i tag) una richiesta di dettaglio.
   while (timeLeft() > 30_000) {
     const rows = must(await sb("/albums?tags_fetched_at=is.null&select=id,title,artist,title_norm,mb_release_group_id&order=listeners.desc.nullslast,created_at.asc&limit=25"), "coda enrich");
     if (!rows.length) { console.log("Nessun album da completare."); break; }
@@ -323,10 +428,10 @@ async function prune() {
   if (s.ok) console.log("  stato catalogo:", JSON.stringify(s.data[0]));
 }
 
-const stages = { discover, enrich, popularity, remap, prune };
-const run = STAGE === "all" ? ["discover", "enrich", "popularity", "remap"] : [STAGE];
+const stages = { discover, seed, enrich, popularity, remap, prune };
+const run = STAGE === "all" ? ["discover", "seed", "enrich", "popularity", "remap"] : [STAGE];
 for (const s of run) {
   if (!stages[s]) { console.error(`Fase sconosciuta: ${s}`); process.exit(2); }
   await stages[s]();
 }
-if (STAGE === "discover" || STAGE === "enrich" || STAGE === "popularity") console.log("\nSuggerimento: finite le fasi, lancia anche 'remap' per aggiornare i punteggi mood.");
+if (["discover", "seed", "enrich", "popularity"].includes(STAGE)) console.log("\nSuggerimento: finite le fasi, lancia anche 'remap' per aggiornare i punteggi mood.");
