@@ -8,7 +8,6 @@ import {
 import MediaCard from "./MediaCard";
 import FormatChips from "./FormatChips";
 import CopyEditor from "./CopyEditor";
-import CollectionAddFlow from "./CollectionAddFlow";
 import LibraryApp from "./LibraryApp";
 
 // id dei tab nella pagina → formato nel database
@@ -38,7 +37,6 @@ export default function CollectionApp({ currentTab = "vinile" }) {
   const [fStatus, setFStatus] = useState("");
   const [fArtist, setFArtist] = useState("");
   const [fDecade, setFDecade] = useState("");
-  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null); // { entry, copy }
   const [actionError, setActionError] = useState("");
 
@@ -119,7 +117,6 @@ export default function CollectionApp({ currentTab = "vinile" }) {
 
   return (
     <div>
-      {adding && <CollectionAddFlow defaultFormat={activeFormat} onClose={() => setAdding(false)} />}
       {editing && (
         <CopyEditor
           album={editing.entry}
@@ -128,17 +125,9 @@ export default function CollectionApp({ currentTab = "vinile" }) {
         />
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <p className="text-[13px] font-mono uppercase tracking-meta text-ink-muted">
-          {filtered.length} {filtered.length === 1 ? "disco" : "dischi"} · {label}
-        </p>
-        <button
-          onClick={() => setAdding(true)}
-          className="tap text-[13px] font-semibold rounded-pill bg-accent text-accent-ink px-4 py-2 transition hover:bg-accent-hover"
-        >
-          + Aggiungi
-        </button>
-      </div>
+      <p className="text-[13px] font-mono uppercase tracking-meta text-ink-muted mb-5">
+        {filtered.length} {filtered.length === 1 ? "disco" : "dischi"} · {label}
+      </p>
 
       <div className="flex flex-wrap gap-2 mb-6">
         <input
@@ -167,7 +156,7 @@ export default function CollectionApp({ currentTab = "vinile" }) {
       {!dataLoading && inFormat.length === 0 && (
         <div className="rounded bg-paper-card px-6 py-12 text-center max-w-prose mx-auto">
           <p className="text-ink font-semibold">Nessun disco in formato {label}</p>
-          <button onClick={() => setAdding(true)} className="tap mt-3 rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2">
+          <button onClick={() => window.dispatchEvent(new CustomEvent("ft:library-add"))} className="tap mt-3 rounded-pill bg-accent text-accent-ink text-[13px] font-semibold px-4 py-2">
             Aggiungi il primo
           </button>
         </div>
