@@ -18,18 +18,18 @@ const d = (slug, label, moods, aliases) => t(slug, label, "descriptor", moods, a
 
 export const TAGS = [
   // ---- generi di base (utili anche solo come filtro) ----
-  g("rock", "Rock", { carica: 30 }, ["rock", "classic rock"]),
+  g("rock", "Rock", { carica: 30 }, ["rock", "classic rock", "album rock"]),
   g("pop", "Pop", { buonumore: 30 }),
   g("electronic", "Elettronica", {}, ["electronic", "electronica", "electro"]),
   g("hip-hop", "Hip-hop", { carica: 50, buonumore: 30 }, ["hip-hop", "hip hop", "rap"]),
   g("jazz", "Jazz", { rilassante: 40, notturno: 30 }),
   g("classical", "Classica", { concentrato: 30, malinconico: 30 }, ["classical", "classical music"]),
   g("folk", "Folk", { rilassante: 60, malinconico: 40 }),
-  g("blues", "Blues", { malinconico: 40, notturno: 30 }),
-  g("indie", "Indie", {}, ["indie", "indie rock"]),
-  g("alternative", "Alternativa", {}, ["alternative", "alternative rock"]),
-  g("country", "Country", { rilassante: 30 }),
-  g("reggae", "Reggae", { buonumore: 70, rilassante: 40 }),
+  g("blues", "Blues", { malinconico: 40, notturno: 30 }, ["blues", "chicago blues", "electric blues", "delta blues"]),
+  g("indie", "Indie", {}, ["indie", "indie rock", "alternative/indie rock"]),
+  g("alternative", "Alternativa", {}, ["alternative", "alternative rock", "alternative and punk"]),
+  g("country", "Country", { rilassante: 30 }, ["country", "contemporary country"]),
+  g("reggae", "Reggae", { buonumore: 70, rilassante: 40 }, ["reggae", "roots reggae"]),
   // ---- carica ----
   g("punk", "Punk", { carica: 90 }, ["punk", "punk rock"]),
   g("hardcore-punk", "Hardcore punk", { carica: 100 }, ["hardcore", "hardcore punk"]),
@@ -43,7 +43,7 @@ export const TAGS = [
   g("rave", "Rave", { carica: 90 }, ["rave", "hardcore techno", "acid house"]),
   g("madchester", "Madchester", { carica: 60, buonumore: 70 }),
   // ---- buonumore ----
-  g("funk", "Funk", { buonumore: 90, carica: 40 }),
+  g("funk", "Funk", { buonumore: 90, carica: 40 }, ["funk", "funk soul"]),
   g("disco", "Disco", { buonumore: 90, carica: 40 }),
   g("nu-disco", "Nu-disco", { buonumore: 90 }, ["nu disco", "nu-disco", "disco house"]),
   g("boogie", "Boogie", { buonumore: 80 }),
@@ -67,11 +67,11 @@ export const TAGS = [
   g("chamber-folk", "Chamber folk", { rilassante: 70, malinconico: 60 }, ["chamber folk", "chamber pop"]),
   g("singer-songwriter", "Cantautorato", { rilassante: 60, romantico: 50, malinconico: 50 }, ["singer-songwriter", "singer songwriter", "cantautore"]),
   // ---- romantico ----
-  g("rnb", "R&B", { romantico: 80, rilassante: 50 }, ["r&b", "rnb", "rhythm and blues", "contemporary r&b", "alternative r&b"]),
+  g("rnb", "R&B", { romantico: 80, rilassante: 50 }, ["r&b", "rnb", "rhythm and blues", "contemporary r&b", "alternative r&b", "rnb swing"]),
   g("slow-jam", "Slow jam", { romantico: 100 }, ["slow jam", "quiet storm"]),
   g("jazz-vocal", "Jazz vocale", { romantico: 90, notturno: 40 }, ["vocal jazz", "jazz vocal", "jazz vocals"]),
   g("crooner", "Crooner", { romantico: 90 }, ["crooner", "traditional pop", "easy listening"]),
-  g("chanson", "Chanson", { romantico: 70, malinconico: 50 }, ["chanson", "french chanson"]),
+  g("chanson", "Chanson", { romantico: 70, malinconico: 50 }, ["chanson", "french chanson", "chanson française", "chanson francaise"]),
   // ---- malinconico ----
   g("slowcore", "Slowcore", { malinconico: 100 }),
   g("sadcore", "Sadcore", { malinconico: 100 }),
@@ -81,10 +81,10 @@ export const TAGS = [
   g("modern-classical", "Neoclassica", { malinconico: 80, concentrato: 70 }, ["modern classical", "neoclassical", "neo-classical", "contemporary classical"]),
   // ---- introspettivo ----
   g("prog-rock", "Prog rock", { introspettivo: 90 }, ["progressive rock", "prog rock", "prog"]),
-  g("psychedelic-rock", "Rock psichedelico", { introspettivo: 90 }, ["psychedelic rock", "psychedelic", "psych rock", "psychedelia"]),
+  g("psychedelic-rock", "Rock psichedelico", { introspettivo: 90 }, ["psychedelic rock", "psychedelic", "psych rock", "psychedelia", "neo-psychedelia", "neopsychedelia"]),
   g("space-rock", "Space rock", { introspettivo: 90 }),
   g("krautrock", "Krautrock", { introspettivo: 80, concentrato: 40 }, ["krautrock", "kraut", "motorik"]),
-  g("art-rock", "Art rock", { introspettivo: 80 }),
+  g("art-rock", "Art rock", { introspettivo: 80 }, ["art rock", "experimental rock"]),
   g("drone", "Drone", { introspettivo: 80, concentrato: 40 }),
   g("fourth-world", "Fourth world", { introspettivo: 90 }, ["fourth world", "new age"]),
   // ---- notturno ----
@@ -134,6 +134,55 @@ export const TAGS = [
   d("study", "Studio", { concentrato: 100 }, ["study", "studying", "work music", "background"]),
   d("focus", "Focus", { concentrato: 100 }, ["focus", "concentration", "productivity"]),
   d("instrumental", "Strumentale", { concentrato: 60 }, ["instrumental", "instrumentals"]),
+
+  // ---- aggiunte dopo il primo import: i tag più diffusi che non venivano riconosciuti ----
+  // rock e dintorni
+  g("pop-rock", "Pop rock", { buonumore: 50, carica: 30 }, ["pop rock", "pop/rock", "contemporary pop/rock"]),
+  g("soft-rock", "Soft rock", { rilassante: 60, romantico: 50 }, ["soft rock", "adult contemporary"]),
+  g("folk-rock", "Folk rock", { rilassante: 50, buonumore: 40 }),
+  g("blues-rock", "Blues rock", { carica: 50, notturno: 30 }),
+  g("country-rock", "Country rock", { rilassante: 40, buonumore: 40 }),
+  g("grunge", "Grunge", { carica: 70, malinconico: 50 }),
+  g("pop-punk", "Pop punk", { carica: 70, buonumore: 60 }),
+  g("post-punk", "Post-punk", { notturno: 60, introspettivo: 50, carica: 30 }, ["post-punk", "post punk"]),
+  g("new-wave", "New wave", { buonumore: 40, notturno: 40 }),
+  g("dark-wave", "Dark wave", { notturno: 90, malinconico: 70 }, ["dark wave", "darkwave", "coldwave", "cold wave"]),
+  g("stoner-rock", "Stoner rock", { carica: 60, introspettivo: 50 }, ["stoner rock", "stoner", "desert rock"]),
+  g("experimental", "Sperimentale", { introspettivo: 60, concentrato: 30 }),
+  g("noise", "Noise", { carica: 60, introspettivo: 40 }),
+  g("industrial", "Industrial", { carica: 70, notturno: 50 }),
+  // pop ed elettronica
+  g("art-pop", "Art pop", { introspettivo: 50, rilassante: 30 }),
+  g("alternative-pop", "Pop alternativo", { introspettivo: 30, rilassante: 30 }, ["alternative pop", "alternative pop/rock"]),
+  g("indie-folk", "Indie folk", { rilassante: 80, malinconico: 40 }),
+  g("dance-pop", "Dance pop", { buonumore: 80, carica: 50 }),
+  g("electropop", "Electropop", { buonumore: 60, notturno: 30 }),
+  g("synth-pop", "Synth-pop", { buonumore: 50, notturno: 40 }, ["synth-pop", "synthpop", "synth pop"]),
+  g("synthwave", "Synthwave", { notturno: 80, carica: 40 }, ["synthwave", "retrowave", "outrun"]),
+  g("vaporwave", "Vaporwave", { notturno: 60, rilassante: 60, introspettivo: 50 }),
+  g("house", "House", { buonumore: 70, carica: 60 }),
+  g("techno", "Techno", { carica: 70, concentrato: 50, notturno: 50 }),
+  g("trance", "Trance", { carica: 60, introspettivo: 40, buonumore: 40 }),
+  g("happy-hardcore", "Happy hardcore", { carica: 90, buonumore: 70 }),
+  g("dark-ambient", "Dark ambient", { notturno: 90, introspettivo: 80, concentrato: 50 }),
+  g("pop-rap", "Pop rap", { buonumore: 50, carica: 40 }),
+  g("latin", "Latin", { buonumore: 70, carica: 30 }, ["latin", "latin pop", "latino"]),
+  // metal
+  g("alternative-metal", "Alternative metal", { carica: 80 }),
+  g("nu-metal", "Nu metal", { carica: 90 }),
+  g("death-metal", "Death metal", { carica: 100 }),
+  g("black-metal", "Black metal", { carica: 80, notturno: 40 }),
+  g("atmospheric-black-metal", "Atmospheric black metal", { introspettivo: 60, malinconico: 50, carica: 50 }),
+  g("doom-metal", "Doom metal", { malinconico: 70, introspettivo: 50, carica: 40 }),
+  g("progressive-metal", "Progressive metal", { carica: 70, introspettivo: 50 }, ["progressive metal", "prog metal"]),
+  // jazz, classica
+  g("jazz-funk", "Jazz-funk", { buonumore: 70, notturno: 30 }, ["jazz-funk", "jazz funk"]),
+  g("contemporary-jazz", "Jazz contemporaneo", { rilassante: 60, notturno: 40 }, ["contemporary jazz", "smooth jazz"]),
+  g("romantic-classical", "Classica romantica", { romantico: 60, malinconico: 50, rilassante: 50 }, ["romantic classical", "romantic era"]),
+  // descrittori
+  d("passionate", "Appassionato", { romantico: 70, carica: 40 }, ["passionate", "passion"]),
+  d("rhythmic", "Ritmico", { carica: 50, buonumore: 40 }, ["rhythmic", "groovy", "groove"]),
+  d("melodic", "Melodico", { rilassante: 40, buonumore: 30 }, ["melodic", "melodic rock", "melody"]),
 ];
 
 // Controllo di coerenza: slug e alias unici, mood esistenti, pesi validi.
