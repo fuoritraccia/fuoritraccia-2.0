@@ -179,14 +179,47 @@ export const TAGS = [
   g("jazz-funk", "Jazz-funk", { buonumore: 70, notturno: 30 }, ["jazz-funk", "jazz funk"]),
   g("contemporary-jazz", "Jazz contemporaneo", { rilassante: 60, notturno: 40 }, ["contemporary jazz", "smooth jazz"]),
   g("romantic-classical", "Classica romantica", { romantico: 60, malinconico: 50, rilassante: 50 }, ["romantic classical", "romantic era"]),
+  // jazz e confini
+  g("bebop", "Bebop", { carica: 50, notturno: 30 }),
+  g("hard-bop", "Hard bop", { carica: 40, notturno: 40 }, ["hard bop", "hardbop"]),
+  g("free-jazz", "Free jazz", { carica: 60, introspettivo: 60 }, ["free jazz", "avant-garde jazz", "avant garde jazz"]),
+  g("jazz-fusion", "Jazz fusion", { carica: 50, introspettivo: 40 }, ["jazz fusion", "fusion", "jazz-rock"]),
+  g("acid-jazz", "Acid jazz", { buonumore: 70, notturno: 30 }, ["acid jazz"]),
+  g("jazz-rap", "Jazz rap", { carica: 50, notturno: 40, buonumore: 30 }, ["jazz rap", "jazz-hop", "jazz hop", "jazzy hip hop", "jazzy hip-hop"]),
+  g("nu-jazz", "Nu jazz", { notturno: 50, rilassante: 40 }, ["nu jazz", "nujazz"]),
+  g("swing", "Swing", { buonumore: 80, romantico: 30 }, ["swing", "big band", "swing jazz"]),
   // descrittori
   d("passionate", "Appassionato", { romantico: 70, carica: 40 }, ["passionate", "passion"]),
   d("rhythmic", "Ritmico", { carica: 50, buonumore: 40 }, ["rhythmic", "groovy", "groove"]),
   d("melodic", "Melodico", { rilassante: 40, buonumore: 30 }, ["melodic", "melodic rock", "melody"]),
 ];
 
+
+// Famiglie di generi: servono alla schermata Esplora ("jazz", "cantautorato"…).
+// Un tag può stare in più famiglie. Ogni slug deve esistere in TAGS (lo controlla validate()).
+export const FAMILIES = [
+  { key: "rock", label: "Rock", tags: ["rock", "hard-rock", "garage-rock", "pop-rock", "soft-rock", "folk-rock", "blues-rock", "country-rock", "grunge", "stoner-rock", "alternative", "art-rock", "prog-rock", "psychedelic-rock", "space-rock", "krautrock", "funk-rock", "madchester"] },
+  { key: "indie", label: "Indie e post-rock", tags: ["indie", "indie-pop", "jangle-pop", "dream-pop", "shoegaze", "slowcore", "sadcore", "emo", "post-rock", "math-rock", "indie-folk", "lo-fi"] },
+  { key: "punk", label: "Punk e new wave", tags: ["punk", "hardcore-punk", "pop-punk", "post-punk", "new-wave", "dark-wave", "ska"] },
+  { key: "metal", label: "Metal", tags: ["metal", "alternative-metal", "nu-metal", "death-metal", "black-metal", "atmospheric-black-metal", "doom-metal", "progressive-metal"] },
+  { key: "pop", label: "Pop", tags: ["pop", "sunshine-pop", "city-pop", "art-pop", "alternative-pop", "dance-pop", "electropop", "synth-pop", "ambient-pop", "crooner"] },
+  { key: "elettronica", label: "Elettronica", tags: ["electronic", "house", "deep-house", "techno", "trance", "drum-and-bass", "breakbeat", "rave", "happy-hardcore", "idm", "minimal-techno", "dub-techno", "ambient-techno", "downtempo", "trip-hop", "synthwave", "vaporwave", "nu-disco", "disco", "lo-fi-beats", "industrial"] },
+  { key: "ambient", label: "Ambient e sperimentale", tags: ["ambient", "dark-ambient", "drone", "fourth-world", "minimalism", "experimental", "noise"] },
+  { key: "jazz", label: "Jazz", tags: ["jazz", "cool-jazz", "jazz-vocal", "jazz-noir", "spiritual-jazz", "jazz-funk", "contemporary-jazz", "bebop", "hard-bop", "free-jazz", "jazz-fusion", "acid-jazz", "jazz-rap", "nu-jazz", "swing"] },
+  { key: "soul", label: "Soul, funk e R&B", tags: ["soul", "neo-soul", "rnb", "slow-jam", "funk", "boogie", "disco", "nu-disco"] },
+  { key: "hiphop", label: "Hip-hop", tags: ["hip-hop", "pop-rap", "jazz-rap"] },
+  { key: "folk", label: "Folk e cantautorato", tags: ["folk", "singer-songwriter", "chamber-folk", "indie-folk", "acoustic", "doom-folk", "country", "country-rock", "chanson", "folk-rock"] },
+  { key: "classica", label: "Classica e colonne sonore", tags: ["classical", "modern-classical", "romantic-classical", "cinematic"] },
+  { key: "blues", label: "Blues", tags: ["blues", "blues-rock"] },
+  { key: "mondo", label: "Reggae e musica del mondo", tags: ["reggae", "dub", "afrobeat", "highlife", "tropicalia", "cumbia", "bossa-nova", "latin"] },
+];
+
 // Controllo di coerenza: slug e alias unici, mood esistenti, pesi validi.
 export function validate() {
+  const known = new Set(TAGS.map((x) => x.slug));
+  for (const f of FAMILIES) {
+    for (const sl of f.tags) if (!known.has(sl)) throw new Error("famiglia " + f.key + ": tag sconosciuto " + sl);
+  }
   const moodKeys = new Set(MOODS.map((m) => m.key));
   const slugs = new Set();
   const aliasOwner = new Map();
