@@ -1,0 +1,10 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import MoodExplorer from "../components/islands/MoodExplorer.jsx";
+---
+<BaseLayout
+  title="Esplora per mood"
+  description="Scopri dischi per stato d'animo, dagli indispensabili alle chicche nascoste."
+>
+  <MoodExplorer client:load />
+</BaseLayout>
