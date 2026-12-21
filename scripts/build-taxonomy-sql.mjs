@@ -1,6 +1,6 @@
 // Genera supabase/seed/taxonomy.sql dalla tassonomia. Rieseguibile in sicurezza.
 import { writeFileSync } from "node:fs";
-import { MOODS, TAGS, validate, aliasesOf } from "./taxonomy/taxonomy.mjs";
+import { MOODS, TAGS, FAMILIES, validate, aliasesOf } from "./taxonomy/taxonomy.mjs";
 
 validate();
 const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
@@ -32,6 +32,21 @@ out.push(al.join(",\n"));
 out.push(") as v(alias, slug) join public.tags t on t.slug = v.slug");
 out.push("on conflict (alias) do update set tag_id = excluded.tag_id;");
 
+out.push("insert into public.genre_families (key, label, sort_order) values");
+out.push(FAMILIES.map((f, i) => `  (${q(f.key)}, ${q(f.label)}, ${i})`).join(",\n"));
+out.push("on conflict (key) do update set label = excluded.label, sort_order = excluded.sort_order;");
+out.push("delete from public.tag_families;");
+const tf = FAMILIES.flatMap((f) => f.tags.map((sl) => `  (${q(sl)}, ${q(f.key)})`));
+out.push("insert into public.tag_families (tag_id, family_key)");
+out.push("select t.id, v.family_key from (values");
+out.push(tf.join(",\n"));
+out.push(") as v(slug, family_key) join public.tags t on t.slug = v.slug;");
+
 out.push("commit;");
 writeFileSync(new URL("../supabase/seed/taxonomy.sql", import.meta.url), out.join("\n") + "\n");
-console.log(`moods: ${MOODS.length} · tag: ${TAGS.length} · pesi mood: ${tm.length} · alias: ${al.length}`);
+writeFileSync(
+  new URL("../src/data/genre-families.js", import.meta.url),
+  "// GENERATO da scripts/build-taxonomy-sql.mjs — non modificare a mano.\n// Famiglie di generi mostrate nella schermata Esplora.\nexport const GENRE_FAMILIES = " +
+    JSON.stringify(FAMILIES.map((f) => ({ key: f.key, label: f.label })), null, 2) + ";\n"
+);
+console.log(`moods: ${MOODS.length} · tag: ${TAGS.length} · pesi mood: ${tm.length} · alias: ${al.length} · famiglie: ${FAMILIES.length} (${tf.length} legami)`);
