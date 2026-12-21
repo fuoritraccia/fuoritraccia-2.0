@@ -9,9 +9,9 @@ import { useLibrary } from "../../hooks/useLibrary";
  * La finestra resta aperta così puoi aggiungerne altri di seguito.
  * Se non lo trovi puoi inserirlo a mano.
  */
-export default function CollectionAddFlow({ defaultFormat = "vinile", onClose }) {
+export default function CollectionAddFlow({ defaultFormat = null, onClose }) {
   useLibrary(); // aggiorna "già in libreria" dopo ogni aggiunta
-  const [format, setFormat] = useState(defaultFormat);
+  const [format, setFormat] = useState(defaultFormat); // null = "Solo salvato", senza copia
   const [status, setStatus] = useState("posseduto");
   const [q, setQ] = useState("");
   const [results, setResults] = useState(null);
@@ -52,14 +52,14 @@ export default function CollectionAddFlow({ defaultFormat = "vinile", onClose })
     setPending(key);
     try {
       const entry = findEntry(album.artist, album.title);
-      if (entry && formatState(entry, format).status !== "none") return;
+      if (entry && (format === null || formatState(entry, format).status !== "none")) return;
       await addToLibrary({
         title: album.title,
         artist: album.artist,
         year: album.year,
         coverUrl: album.thumb || "",
         format,
-        status,
+        status: format === null ? "desiderato" : status,
       });
     } catch (err) {
       setError(err?.message || "Non sono riuscito ad aggiungere l'album.");
@@ -77,16 +77,20 @@ export default function CollectionAddFlow({ defaultFormat = "vinile", onClose })
   return (
     <ModalShell title="Aggiungi alla libreria" onClose={onClose}>
       <div className="flex flex-wrap gap-2 mb-2" role="group" aria-label="Formato">
+        <button type="button" onClick={() => setFormat(null)} className={seg(format === null)}>Solo salvato</button>
         {FORMATS.map((f) => (
           <button key={f.id} type="button" onClick={() => setFormat(f.id)} className={seg(format === f.id)}>
             {f.short}
           </button>
         ))}
       </div>
-      <div className="flex gap-2 mb-4" role="group" aria-label="Stato">
-        <button type="button" onClick={() => setStatus("posseduto")} className={seg(status === "posseduto")}>Ce l'ho</button>
-        <button type="button" onClick={() => setStatus("desiderato")} className={seg(status === "desiderato")}>Lo voglio</button>
-      </div>
+      {format !== null && (
+        <div className="flex gap-2 mb-4" role="group" aria-label="Stato">
+          <button type="button" onClick={() => setStatus("posseduto")} className={seg(status === "posseduto")}>Ce l'ho</button>
+          <button type="button" onClick={() => setStatus("desiderato")} className={seg(status === "desiderato")}>Lo voglio</button>
+        </div>
+      )}
+      {format === null && <div className="mb-4" />}
 
       <input
         value={q}
@@ -108,8 +112,8 @@ export default function CollectionAddFlow({ defaultFormat = "vinile", onClose })
         <ul className="flex flex-col gap-2 mt-3">
           {results.map((a) => {
             const key = `${a.id}`;
-            const st = formatState(findEntry(a.artist, a.title), format).status;
-            const done = st !== "none";
+            const entry = findEntry(a.artist, a.title);
+            const done = format === null ? Boolean(entry) : formatState(entry, format).status !== "none";
             return (
               <li key={key} className="flex items-center gap-3 rounded bg-paper-card p-2.5">
                 <div className="w-12 h-12 rounded bg-paper-deep shrink-0 overflow-hidden">
