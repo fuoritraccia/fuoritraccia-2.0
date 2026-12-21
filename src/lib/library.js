@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from "./supabase";
 import { getAuthState, subscribeAuth } from "./auth";
 import { readCover } from "./coverCache";
+import { addToLibrary, reloadLibrary } from "./collection";
 
 /**
  * Preferiti — legati all'ACCOUNT, non al browser.
@@ -215,6 +216,12 @@ export async function addFavorite(album) {
 
   if (error) throw error;
 
+  // Specchio nel catalogo unico (user_albums): ciò che salvi da Scopri compare anche lì.
+  // Best-effort: se fallisce, il preferito resta salvato comunque.
+  addToLibrary({ title: album.title, artist: album.artist, year: album.year, coverUrl: cover }).catch((e) =>
+    console.warn("catalogo: salvataggio specchio non riuscito", e?.message || e)
+  );
+
   // data è null quando la riga c'era già: teniamo comunque lo store allineato.
   const saved = data
     ? rowToAlbum(data)
@@ -248,6 +255,11 @@ export async function removeFavorite(artist, title) {
     .eq("user_id", user.id)
     .eq("album_key", id);
   if (error) throw error;
+
+  // Specchio: toglie l'album dal catalogo unico solo se non ha copie (vinile/CD/digitale).
+  supabase
+    .rpc("remove_saved_album", { p_title: title, p_artist: artist })
+    .then(({ error: e }) => { if (!e) reloadLibrary(); });
 
   setState({ items: state.items.filter((a) => a.id !== id) });
   emitChange(artist, title, false);
