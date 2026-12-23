@@ -1,0 +1,66 @@
+name: Pulizia
+
+# Si avvia a mano: Actions -> "Pulizia" -> Run workflow.
+# 1) Prima volta: lascia "applica" spento. Fa una PROVA: cancella i file in una copia temporanea,
+#    toglie la libreria xlsx e controlla che il sito compili. Non salva nulla.
+# 2) Se la prova è verde, rilancialo con "applica" acceso: ripete tutto e salva su main.
+on:
+  workflow_dispatch:
+    inputs:
+      applica:
+        description: "Spento = solo prova (non salva nulla). Acceso = cancella davvero e salva su main."
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pulizia
+  cancel-in-progress: false
+
+jobs:
+  pulizia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Cancella i file elencati
+        run: |
+          while IFS= read -r f; do
+            case "$f" in ''|\#*) continue ;; esac
+            if [ -e "$f" ]; then
+              git rm -rq -- "$f" && echo "cancellato: $f"
+            else
+              echo "già assente: $f"
+            fi
+          done < scripts/pulizia/da-cancellare.txt
+
+      - name: Toglie xlsx (usata solo dall'importazione Excel, ormai rimossa) e lo script test:parity
+        run: |
+          npm uninstall xlsx --package-lock-only
+          npm pkg delete scripts.test:parity
+
+      - name: Controlla che il sito compili
+        run: |
+          npm ci
+          npm run build
+
+      - name: Salva su main
+        if: ${{ inputs.applica }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Pulizia: tolti i file non più usati, xlsx e i residui di Netlify"
+          git push
+
+      - name: Esito della prova
+        if: ${{ !inputs.applica }}
+        run: |
+          echo "Prova riuscita - il sito compila senza quei file."
+          echo "Rilancia il workflow con 'applica' acceso per salvare."
