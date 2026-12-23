@@ -54,3 +54,20 @@ export async function discoverAlbums({
     popPct: r.pop_pct,
   }));
 }
+
+/**
+ * Ricerca per testo nel catalogo (migrazione 0017): le parole scritte devono comparire
+ * tutte in artista + titolo, in qualunque ordine, senza badare a maiuscole e accenti.
+ */
+export async function searchCatalogText(q, limit = 12) {
+  if (!isSupabaseConfigured) throw new Error("Il catalogo non è disponibile su questa installazione.");
+  const { data, error } = await supabase.rpc("search_catalog_text", { p_q: q, p_limit: limit });
+  if (error) throw error;
+  return (data || []).map((r) => ({
+    id: r.album_id,
+    title: r.title,
+    artist: r.artist,
+    year: r.year ? String(r.year) : "",
+    thumb: r.cover_url || "",
+  }));
+}
