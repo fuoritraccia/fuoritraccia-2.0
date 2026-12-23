@@ -24,6 +24,9 @@
  *             visibile e la preferenza salvata di qualcuno, quindi cambiarlo
  *             è un problema di migrazione, non di refactor.
  *
+ * Dicembre 2026: restano solo Spotify e Apple Music (scelta dell'utente: più pulito).
+ * YouTube, YouTube Music e Amazon Music sono stati tolti dall'elenco.
+ *
  * NOTA: qui dentro ci sono SOLO piattaforme che possono davvero comparire in
  * una scheda. Per un po' l'elenco ne ha contenute due in più (Tidal, Bandcamp)
  * tenute fuori dalle card da un flag ma offerte lo stesso fra le preferenze:
@@ -49,28 +52,5 @@ export const STREAMING = [
     label: "Apple Music",
     risolta: true,
     url: (q) => `https://music.apple.com/search?term=${q}`,
-  },
-  {
-    id: "ytmusic",
-    label: "YouTube Music",
-    risolta: true,
-    url: (q) => `https://music.youtube.com/search?q=${q}`,
-  },
-  {
-    // YouTube "normale", non Music: e' l'unico di questo elenco che si usa
-    // senza abbonamento, ed e' spesso l'unico posto dove un disco fuori
-    // catalogo si trova davvero. Non e' un doppione di YouTube Music.
-    id: "youtube",
-    label: "YouTube",
-    risolta: true,
-    url: (q) => `https://www.youtube.com/results?search_query=${q}`,
-  },
-  {
-    // Nessuna API self-service per risolvere l'album: qui il link è e resta
-    // una ricerca. Proprio per questo non passa dal backend e non può mancare.
-    id: "amazon",
-    label: "Amazon Music",
-    risolta: false,
-    url: (q) => `https://music.amazon.com/search/${q}`,
   },
 ];

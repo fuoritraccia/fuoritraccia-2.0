@@ -1,8 +1,8 @@
 // Voci di navigazione principali, condivise da bottom nav (mobile) e sidebar
 // (desktop). `match` è il prefisso di pathname che rende attiva la voce.
 //
-// Tre voci, non quattro: al Profilo si arriva dall'avatar in alto (Header su
-// mobile, fondo della SideNav su desktop), non dalla barra.
+// Quattro voci: Home, Scopri (diventerà "Chiedi"), Esplora, Catalogo. Al Profilo si
+// arriva dall'avatar in alto (Header su mobile, fondo della SideNav su desktop), non dalla barra.
 //
 // `raised: true` = voce sollevata: nella bottom nav diventa un disco accent che
 // sfonda il bordo superiore della barra, perché non porta a una pagina di
@@ -19,7 +19,8 @@
 export const NAV_LINKS = [
   { href: "/home", label: "Home", match: "/home", icon: "home" },
   { href: "/", label: "Scopri", match: "/", icon: "compass", raised: true },
-  { href: "/libreria", label: "Libreria", match: "/libreria", icon: "library" },
+  { href: "/esplora", label: "Esplora", match: "/esplora", icon: "search" },
+  { href: "/libreria", label: "Catalogo", match: "/libreria", icon: "library" },
 ];
 
 /** Voce attiva per un dato pathname. */
