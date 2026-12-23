@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import ModalShell from "./ModalShell";
-import { searchAlbums, splitArtistTitle } from "../../lib/discogs";
+import { searchCatalogText } from "../../lib/catalog";
 import { addToLibrary, findEntry, formatState, FORMATS, CHIP_FORMATS } from "../../lib/collection";
 import { useLibrary } from "../../hooks/useLibrary";
+
+// "Artista - Titolo" scritto in un campo solo → due campi (per l'inserimento a mano).
+function splitArtistTitle(q) {
+  const parts = String(q || "").split(/\s[-–—]\s/);
+  if (parts.length >= 2) return { artist: parts[0].trim(), title: parts.slice(1).join(" - ").trim() };
+  return { artist: "", title: String(q || "").trim() };
+}
 
 /**
  * Aggiungi un album alla libreria: cerca, scegli formato e stato, tocca "Aggiungi".
@@ -33,7 +40,7 @@ export default function CollectionAddFlow({ defaultFormat = null, onClose }) {
       setSearching(true);
       setError("");
       try {
-        const r = await searchAlbums(t);
+        const r = await searchCatalogText(t);
         if (id === reqRef.current) setResults(r);
       } catch (e) {
         if (id === reqRef.current) {
@@ -95,7 +102,7 @@ export default function CollectionAddFlow({ defaultFormat = null, onClose }) {
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Cerca per titolo e artista…"
+        placeholder="Cerca nel catalogo per titolo o artista…"
         aria-label="Cerca un album"
         autoFocus
         className={inputCls}

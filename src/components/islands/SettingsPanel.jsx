@@ -1,8 +1,6 @@
 import { useState, useEffect } from "react";
 import { getSettings, saveSettings } from "../../lib/settings";
 import { salvaTema, TEMA_DEFAULT } from "../../lib/tema";
-import { useAuth } from "../../hooks/useAuth";
-import { getProfile, linkDiscogs, unlinkDiscogs } from "../../lib/profile";
 
 export default function SettingsPanel() {
   // Nel pannello è rimasto il tema e basta. Lingua e piattaforma preferita sono
@@ -10,50 +8,13 @@ export default function SettingsPanel() {
   // NASCONDEVA quattro pulsanti d'ascolto su cinque — utile solo a chi ascolta
   // sempre nello stesso posto, una perdita secca per tutti gli altri.
   const [settings, setSettings] = useState({ tema: null });
-  const { user } = useAuth();
-
-  const [profile, setProfile] = useState(null);
-  const [dgInput, setDgInput] = useState("");
-  const [dgBusy, setDgBusy] = useState(false);
-  const [dgMsg, setDgMsg] = useState("");
 
   useEffect(() => {
     setSettings(getSettings());
   }, []);
 
-  useEffect(() => {
-    if (user) getProfile().then(setProfile).catch(() => {});
-    else setProfile(null);
-  }, [user?.id]);
-
   function update(partial) {
     setSettings(saveSettings(partial));
-  }
-
-  async function connectDiscogs() {
-    setDgBusy(true);
-    setDgMsg("");
-    try {
-      const { profile: p, count } = await linkDiscogs(dgInput);
-      setProfile(p);
-      setDgInput("");
-      setDgMsg(count != null ? `Collegato: ${count} dischi trovati su Discogs.` : "Collegato.");
-    } catch (err) {
-      setDgMsg(err.message || "Collegamento non riuscito.");
-    } finally {
-      setDgBusy(false);
-    }
-  }
-
-  async function disconnectDiscogs() {
-    setDgBusy(true);
-    try {
-      await unlinkDiscogs();
-      setProfile((p) => ({ ...(p || {}), discogs_username: null }));
-      setDgMsg("");
-    } finally {
-      setDgBusy(false);
-    }
   }
 
   return (
@@ -97,60 +58,8 @@ export default function SettingsPanel() {
         </div>
       </section>
 
-      {/* Connessioni dati */}
-      {user && (
-        <section id="discogs" className="scroll-mt-24">
-          <h2 className="text-row-title text-ink mb-1">Connessione Discogs</h2>
-          <p className="text-[13px] text-ink-muted mb-4 max-w-prose">
-            Non è un altro modo per accedere: sei già dentro con Google. Serve solo a leggere i tuoi dati.
-          </p>
-
-          <div className="rounded bg-paper-card p-4 max-w-md">
-            {profile?.discogs_username ? (
-              <>
-                <p className="text-sm text-ink-secondary mb-3">
-                  Collegato come <span className="text-ink font-medium">{profile.discogs_username}</span>.
-                  Sincronizzi dalla{" "}
-                  <a href="/libreria?tab=collezione" className="text-accent-text hover:underline">Collezione</a>.
-                </p>
-                <button
-                  onClick={disconnectDiscogs}
-                  disabled={dgBusy}
-                  className="tap text-[13px] font-medium text-ink-muted hover:text-accent-text transition disabled:opacity-50"
-                >
-                  Scollega
-                </button>
-              </>
-            ) : (
-              <>
-                <p className="text-sm text-ink-secondary mb-3">
-                  Inserisci il tuo username Discogs per importare la tua collezione (deve essere pubblica).
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    value={dgInput}
-                    onChange={(e) => setDgInput(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && !dgBusy && connectDiscogs()}
-                    placeholder="username Discogs"
-                    className="flex-1 rounded-pill bg-paper-sunk px-4 py-2 focus:outline-none"
-                  />
-                  <button
-                    onClick={connectDiscogs}
-                    disabled={dgBusy || dgInput.trim().length < 2}
-                    className="tap rounded-pill bg-accent text-accent-ink font-semibold text-sm px-4 py-2.5 transition disabled:opacity-50 shrink-0"
-                  >
-                    {dgBusy ? "…" : "Collega"}
-                  </button>
-                </div>
-              </>
-            )}
-            {dgMsg && <p className="text-[13px] mt-2 text-ink-secondary">{dgMsg}</p>}
-          </div>
-        </section>
-      )}
-
       <p className="text-[13px] text-ink-muted pt-4">
-        La lingua resta su questo dispositivo. Le connessioni sono legate al tuo account.
+        Le impostazioni restano su questo dispositivo.
       </p>
     </div>
   );
