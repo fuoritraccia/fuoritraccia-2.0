@@ -1,0 +1,26 @@
+# File e cartelle che il workflow "Pulizia" cancella. Una voce per riga; le righe con # sono commenti.
+# Ognuna è stata verificata: nessuna pagina del sito la importa più (censimento automatico delle importazioni).
+
+# Componenti della vecchia Libreria/Collezione (sostituiti da CatalogApp)
+src/components/islands/CollectionApp.jsx
+src/components/islands/CollectionFields.jsx
+src/components/islands/CollectionImport.jsx
+src/components/islands/CollectionItemForm.jsx
+src/components/islands/CollectionSync.jsx
+src/components/islands/LibraryApp.jsx
+src/components/islands/LibrarySearchAdd.jsx
+src/components/islands/LibraryTabs.jsx
+# Altri componenti mai collegati
+src/components/islands/AlbumChat.jsx
+src/components/islands/MoodMarquee.jsx
+
+# Discogs lato utente (la ricerca ora usa il catalogo; il collegamento account non esiste più)
+src/lib/discogs.js
+src/lib/profile.js
+api/discogs.js
+
+# Residui di Netlify (il sito è solo su Vercel)
+netlify
+netlify.toml
+public/_redirects
+scripts/compare-functions.mjs
